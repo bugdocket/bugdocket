@@ -52,7 +52,7 @@ export function IssueList({
     navigate({
       to: '/issues/$id',
       params: { id: issue.public_id },
-      search: fromProject ? { from: fromProject } : {},
+      state: fromProject ? { fromProject } : undefined,
     })
   }
 

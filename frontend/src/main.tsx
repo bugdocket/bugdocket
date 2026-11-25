@@ -103,13 +103,9 @@ const issuesRoute = createRoute({
 const issueRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: 'issues/$id',
-  validateSearch: (search: Record<string, unknown>): { from?: string } => ({
-    from: typeof search.from === 'string' && search.from.length > 0 ? search.from : undefined,
-  }),
   component: function IssueRoute() {
     const { id } = issueRoute.useParams()
-    const { from } = issueRoute.useSearch()
-    return <IssuePage id={id} from={from} />
+    return <IssuePage id={id} />
   },
 })
 
@@ -258,6 +254,12 @@ const router = createRouter({ routeTree })
 declare module '@tanstack/react-router' {
   interface Register {
     router: typeof router
+  }
+}
+
+declare module '@tanstack/history' {
+  interface HistoryState {
+    fromProject?: string
   }
 }
 

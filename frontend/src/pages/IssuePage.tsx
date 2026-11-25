@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useRouterState } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -38,7 +38,8 @@ export function IssuesBackLink({ from }: { from?: string }) {
   )
 }
 
-export function IssuePage({ id, from }: { id: string; from?: string }) {
+export function IssuePage({ id }: { id: string }) {
+  const from = useRouterState({ select: (s) => s.location.state.fromProject })
   const qc = useQueryClient()
   const [tab, setTab] = useState<Tab>('details')
   const [eventId, setEventId] = useState<string | undefined>()

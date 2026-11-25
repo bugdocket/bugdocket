@@ -74,7 +74,7 @@ export function IssueInspector({ issue, fromProject }: { issue: Issue; fromProje
           navigate({
             to: '/issues/$id',
             params: { id: issue.public_id },
-            search: fromProject ? { from: fromProject } : {},
+            state: fromProject ? { fromProject } : undefined,
           })
         }
       >
