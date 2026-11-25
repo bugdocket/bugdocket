@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"bugdocket/docs"
+	"bugdocket/internal/slack"
 	"bugdocket/internal/store"
 
 	"github.com/gin-gonic/gin"
@@ -21,6 +22,14 @@ type Server struct {
 	PublicURL string
 	Frontend  string
 	Log       *slog.Logger
+	Slack     *slack.Client
+}
+
+func (s *Server) slackBot() *slack.Client {
+	if s.Slack != nil {
+		return s.Slack
+	}
+	return slack.New()
 }
 
 func (s *Server) log() *slog.Logger {

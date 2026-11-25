@@ -22,12 +22,12 @@ export function TeamDetailPage({ id }: { id: string }) {
   useEffect(() => {
     if (!team) return
     setName(team.name)
-    setSlack(team.slack_webhook_url ?? '')
+    setSlack(team.slack_channel_id ?? '')
     setLinear(team.linear_team_id ?? '')
   }, [team])
 
   const save = useMutation({
-    mutationFn: () => api.updateTeam(id, { name, slack_webhook_url: slack, linear_team_id: linear }),
+    mutationFn: () => api.updateTeam(id, { name, slack_channel_id: slack, linear_team_id: linear }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['teams'] }),
   })
   const archive = useMutation({
@@ -76,13 +76,20 @@ export function TeamDetailPage({ id }: { id: string }) {
         <Field label="Name">
           <Input value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="Slack incoming webhook">
-          <Input value={slack} onChange={(e) => setSlack(e.target.value)} placeholder="https://hooks.slack.com/…" />
+        <Field label="Slack channel">
+          <Input value={slack} onChange={(e) => setSlack(e.target.value)} placeholder="C… or #alerts" />
+          <p className="text-xs text-muted-foreground">
+            Channel id or #name. Invite the bugdocket bot with /invite in that channel before notifications go out.
+          </p>
         </Field>
         <Field label="Linear team id">
           <Input value={linear} onChange={(e) => setLinear(e.target.value)} placeholder="PAY" />
         </Field>
-        {save.error ? <p className="text-sm text-destructive">{save.error.message}</p> : null}
+        {save.error ? (
+          <p role="alert" className="text-sm text-destructive">
+            {save.error.message}
+          </p>
+        ) : null}
         {archive.error ? <p className="text-sm text-destructive">{archive.error.message}</p> : null}
         <Button className="w-fit" onClick={() => save.mutate()} disabled={save.isPending}>
           {save.isPending ? 'Saving…' : 'Save'}

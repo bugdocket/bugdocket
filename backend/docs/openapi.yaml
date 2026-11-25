@@ -1134,6 +1134,9 @@ components:
         linear_api_key:
           type: string
           nullable: true
+        slack_bot_token:
+          type: string
+          nullable: true
     UpdateOrgRequest:
       type: object
       required: [name]
@@ -1144,6 +1147,9 @@ components:
           type: string
           nullable: true
         linear_api_key:
+          type: string
+          nullable: true
+        slack_bot_token:
           type: string
           nullable: true
     UserAdmin:
@@ -1252,7 +1258,7 @@ components:
           type: string
         slug:
           type: string
-        slack_webhook_url:
+        slack_channel_id:
           type: string
           nullable: true
         linear_team_id:
@@ -1278,7 +1284,7 @@ components:
           enum: [archive]
         name:
           type: string
-        slack_webhook_url:
+        slack_channel_id:
           type: string
         linear_team_id:
           type: string

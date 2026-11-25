@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
 
 	"bugdocket/internal/store"
 
@@ -31,11 +33,22 @@ func (s *Server) updateOrg(c *gin.Context) {
 		Name             string  `json:"name"`
 		DefaultProjectID *string `json:"default_project_id"`
 		LinearAPIKey     *string `json:"linear_api_key"`
+		SlackBotToken    *string `json:"slack_bot_token"`
 	}
 	if !bindJSON(c, &body) {
 		return
 	}
-	o, err := s.Store.UpdateOrg(c.Request.Context(), u.OrganisationID, body.Name, body.DefaultProjectID, body.LinearAPIKey)
+	token := ""
+	if body.SlackBotToken != nil {
+		token = strings.TrimSpace(*body.SlackBotToken)
+	}
+	if token != "" {
+		if err := s.slackBot().CheckBotToken(c.Request.Context(), token); err != nil {
+			writeErr(c, fmt.Errorf("%w: %s", store.ErrBadRequest, err.Error()))
+			return
+		}
+	}
+	o, err := s.Store.UpdateOrg(c.Request.Context(), u.OrganisationID, body.Name, body.DefaultProjectID, body.LinearAPIKey, body.SlackBotToken)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -174,10 +187,10 @@ func (s *Server) updateTeam(c *gin.Context) {
 		return
 	}
 	var body struct {
-		Action          string `json:"action"`
-		Name            string `json:"name"`
-		SlackWebhookURL string `json:"slack_webhook_url"`
-		LinearTeamID    string `json:"linear_team_id"`
+		Action         string `json:"action"`
+		Name           string `json:"name"`
+		SlackChannelID string `json:"slack_channel_id"`
+		LinearTeamID   string `json:"linear_team_id"`
 	}
 	if !bindJSON(c, &body) {
 		return
@@ -190,7 +203,7 @@ func (s *Server) updateTeam(c *gin.Context) {
 		writeJSON(c, http.StatusOK, gin.H{"ok": true})
 		return
 	}
-	t, err := s.Store.UpdateTeam(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Name, body.SlackWebhookURL, body.LinearTeamID)
+	t, err := s.Store.UpdateTeam(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Name, body.SlackChannelID, body.LinearTeamID)
 	if err != nil {
 		writeErr(c, err)
 		return

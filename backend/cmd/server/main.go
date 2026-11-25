@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"bugdocket/internal/httpapi"
+	"bugdocket/internal/slack"
 	"bugdocket/internal/store"
 )
 
@@ -32,7 +33,7 @@ func main() {
 	}
 	defer st.Close()
 
-	srv := &httpapi.Server{Store: st, PublicURL: publicURL, Frontend: frontend, Log: log}
+	srv := &httpapi.Server{Store: st, PublicURL: publicURL, Frontend: frontend, Log: log, Slack: slack.New()}
 	log.Info("bugdocket api listening", "addr", listen)
 	s := &http.Server{Addr: listen, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	if err := s.ListenAndServe(); err != nil {

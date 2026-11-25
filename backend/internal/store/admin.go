@@ -21,21 +21,22 @@ type Organisation struct {
 	Name             string  `json:"name"`
 	DefaultProjectID *string `json:"default_project_id"`
 	LinearAPIKey     *string `json:"linear_api_key,omitempty"`
+	SlackBotToken    *string `json:"slack_bot_token,omitempty"`
 }
 
 func (s *Store) GetOrg(ctx context.Context, orgID string) (Organisation, error) {
 	var o Organisation
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, name, default_project_id, linear_api_key
+		SELECT id, name, default_project_id, linear_api_key, slack_bot_token
 		FROM organisations WHERE id = $1`, orgID).
-		Scan(&o.ID, &o.Name, &o.DefaultProjectID, &o.LinearAPIKey)
+		Scan(&o.ID, &o.Name, &o.DefaultProjectID, &o.LinearAPIKey, &o.SlackBotToken)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, ErrNotFound
 	}
 	return o, err
 }
 
-func (s *Store) UpdateOrg(ctx context.Context, orgID, name string, defaultProjectID, linearAPIKey *string) (Organisation, error) {
+func (s *Store) UpdateOrg(ctx context.Context, orgID, name string, defaultProjectID, linearAPIKey, slackBotToken *string) (Organisation, error) {
 	if strings.TrimSpace(name) == "" {
 		return Organisation{}, badRequest("name required")
 	}
@@ -59,9 +60,10 @@ func (s *Store) UpdateOrg(ctx context.Context, orgID, name string, defaultProjec
 			name = $2,
 			default_project_id = $3,
 			linear_api_key = $4,
+			slack_bot_token = $5,
 			updated_at = now()
 		WHERE id = $1`,
-		orgID, strings.TrimSpace(name), nilIfEmptyPtr(defaultProjectID), nilIfEmptyPtr(linearAPIKey))
+		orgID, strings.TrimSpace(name), nilIfEmptyPtr(defaultProjectID), nilIfEmptyPtr(linearAPIKey), nilIfEmptyPtr(slackBotToken))
 	if err != nil {
 		return Organisation{}, err
 	}
@@ -384,19 +386,19 @@ func (s *Store) AcceptInvite(ctx context.Context, token, password string) (User,
 }
 
 type Team struct {
-	ID              string  `json:"id"`
-	Name            string  `json:"name"`
-	Slug            string  `json:"slug"`
-	SlackWebhookURL *string `json:"slack_webhook_url"`
-	LinearTeamID    *string `json:"linear_team_id"`
-	Archived        bool    `json:"archived"`
-	MemberCount     int     `json:"member_count"`
-	ProjectCount    int     `json:"project_count"`
+	ID             string  `json:"id"`
+	Name           string  `json:"name"`
+	Slug           string  `json:"slug"`
+	SlackChannelID *string `json:"slack_channel_id"`
+	LinearTeamID   *string `json:"linear_team_id"`
+	Archived       bool    `json:"archived"`
+	MemberCount    int     `json:"member_count"`
+	ProjectCount   int     `json:"project_count"`
 }
 
 func (s *Store) ListTeams(ctx context.Context, orgID string, includeArchived bool) ([]Team, error) {
 	q := `
-		SELECT t.id, t.name, t.slug, t.slack_webhook_url, t.linear_team_id, t.archived_at IS NOT NULL,
+		SELECT t.id, t.name, t.slug, t.slack_channel_id, t.linear_team_id, t.archived_at IS NOT NULL,
 			(SELECT count(*) FROM team_members tm WHERE tm.team_id = t.id),
 			(SELECT count(*) FROM projects p WHERE p.team_id = t.id AND p.archived_at IS NULL)
 		FROM teams t
@@ -413,7 +415,7 @@ func (s *Store) ListTeams(ctx context.Context, orgID string, includeArchived boo
 	out := []Team{}
 	for rows.Next() {
 		var t Team
-		if err := rows.Scan(&t.ID, &t.Name, &t.Slug, &t.SlackWebhookURL, &t.LinearTeamID, &t.Archived, &t.MemberCount, &t.ProjectCount); err != nil {
+		if err := rows.Scan(&t.ID, &t.Name, &t.Slug, &t.SlackChannelID, &t.LinearTeamID, &t.Archived, &t.MemberCount, &t.ProjectCount); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -450,15 +452,19 @@ func (s *Store) CreateTeam(ctx context.Context, orgID, ownerID, name string) (Te
 	return s.getTeam(ctx, orgID, id)
 }
 
-func (s *Store) UpdateTeam(ctx context.Context, orgID, teamID, name, slack, linear string) (Team, error) {
+func (s *Store) UpdateTeam(ctx context.Context, orgID, teamID, name, slackChannel, linear string) (Team, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return Team{}, badRequest("name required")
 	}
+	slackChannel = strings.TrimSpace(slackChannel)
+	if err := validateSlackChannel(slackChannel); err != nil {
+		return Team{}, err
+	}
 	tag, err := s.pool.Exec(ctx, `
-		UPDATE teams SET name = $3, slack_webhook_url = NULLIF($4, ''), linear_team_id = NULLIF($5, ''), updated_at = now()
+		UPDATE teams SET name = $3, slack_channel_id = NULLIF($4, ''), linear_team_id = NULLIF($5, ''), updated_at = now()
 		WHERE id = $1 AND organisation_id = $2 AND archived_at IS NULL`,
-		teamID, orgID, name, slack, linear)
+		teamID, orgID, name, slackChannel, linear)
 	if err != nil {
 		return Team{}, err
 	}
@@ -531,11 +537,11 @@ func listLiveProjectIDs(ctx context.Context, tx pgx.Tx, orgID, teamID string) ([
 func (s *Store) getTeam(ctx context.Context, orgID, teamID string) (Team, error) {
 	var t Team
 	err := s.pool.QueryRow(ctx, `
-		SELECT t.id, t.name, t.slug, t.slack_webhook_url, t.linear_team_id, t.archived_at IS NOT NULL,
+		SELECT t.id, t.name, t.slug, t.slack_channel_id, t.linear_team_id, t.archived_at IS NOT NULL,
 			(SELECT count(*) FROM team_members tm WHERE tm.team_id = t.id),
 			(SELECT count(*) FROM projects p WHERE p.team_id = t.id AND p.archived_at IS NULL)
 		FROM teams t WHERE t.id = $1 AND t.organisation_id = $2`, teamID, orgID).
-		Scan(&t.ID, &t.Name, &t.Slug, &t.SlackWebhookURL, &t.LinearTeamID, &t.Archived, &t.MemberCount, &t.ProjectCount)
+		Scan(&t.ID, &t.Name, &t.Slug, &t.SlackChannelID, &t.LinearTeamID, &t.Archived, &t.MemberCount, &t.ProjectCount)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return t, ErrNotFound
 	}
@@ -1039,6 +1045,31 @@ func uniqueSlug(ctx context.Context, tx pgx.Tx, orgID, kind, name string) (strin
 		}
 	}
 	return "", conflict("could not allocate a unique slug")
+}
+
+func validateSlackChannel(s string) error {
+	if s == "" {
+		return nil
+	}
+	if strings.Contains(s, "hooks.slack.com") {
+		return badRequest("paste a channel id (C…) or #name, not an incoming webhook URL")
+	}
+	if strings.HasPrefix(s, "xoxb-") {
+		return badRequest("the bot token belongs on organisation settings")
+	}
+	if strings.HasPrefix(s, "#") {
+		if len(s) < 2 {
+			return badRequest("slack channel name is empty")
+		}
+		return nil
+	}
+	if len(s) >= 9 {
+		switch s[0] {
+		case 'C', 'G', 'D', 'c', 'g', 'd':
+			return nil
+		}
+	}
+	return badRequest("slack channel should be a channel id (C…) or #name")
 }
 
 func nilIfEmptyPtr(s *string) any {

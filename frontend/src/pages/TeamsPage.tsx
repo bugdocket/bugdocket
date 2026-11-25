@@ -91,7 +91,7 @@ function TeamRow({ team }: { team: Team }) {
         <span className="block truncate text-sm font-medium">{team.name}</span>
         <span className="block truncate text-xs text-muted-foreground">
           {team.member_count} {team.member_count === 1 ? 'member' : 'members'}
-          {team.slack_webhook_url ? ' · Slack connected' : ''}
+          {team.slack_channel_id ? ' · Slack connected' : ''}
         </span>
       </span>
       <span className="whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">

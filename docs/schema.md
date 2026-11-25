@@ -98,6 +98,7 @@ erDiagram
         text kind
         uuid actor_id FK
         timestamptz created_at
+        jsonb detail
     }
     issues {
         uuid id PK
@@ -138,6 +139,7 @@ erDiagram
         integer next_unassigned_short_id
         timestamptz created_at
         timestamptz updated_at
+        text slack_bot_token
     }
     projects {
         uuid id PK
@@ -180,11 +182,11 @@ erDiagram
         uuid organisation_id FK
         text name
         text slug
-        text slack_webhook_url
         text linear_team_id
         timestamptz archived_at
         timestamptz created_at
         timestamptz updated_at
+        text slack_channel_id
     }
     users {
         uuid id PK
