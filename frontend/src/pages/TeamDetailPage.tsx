@@ -76,13 +76,13 @@ export function TeamDetailPage({ id }: { id: string }) {
         <Field label="Name">
           <Input value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="Slack channel">
+        <Field label="Slack channel (optional)">
           <Input value={slack} onChange={(e) => setSlack(e.target.value)} placeholder="C… or #alerts" />
           <p className="text-xs text-muted-foreground">
             Channel id or #name. Invite the bugdocket bot with /invite in that channel before notifications go out.
           </p>
         </Field>
-        <Field label="Linear team id">
+        <Field label="Linear team id (optional)">
           <Input value={linear} onChange={(e) => setLinear(e.target.value)} placeholder="PAY" />
         </Field>
         {save.error ? (
