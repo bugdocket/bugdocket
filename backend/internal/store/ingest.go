@@ -235,12 +235,14 @@ type slackIssueDest struct {
 	LastRelease     string
 	Culprit         string
 	Assignee        string
+	SlackChannel    string
+	SlackTS         string
 }
 
 func (s *Store) slackIssueDest(ctx context.Context, issueID string) (slackIssueDest, error) {
 	var d slackIssueDest
 	var token, orgChannel, projectChannel, projectName, teamName *string
-	var lastEnv, lastRel, culprit, assigneeName *string
+	var lastEnv, lastRel, culprit, assigneeName, slackChannel, slackTS *string
 	var orgResolved, orgAssigned bool
 	var projResolved, projAssigned *bool
 	err := s.pool.QueryRow(ctx, `
@@ -250,7 +252,8 @@ func (s *Store) slackIssueDest(ctx context.Context, issueID string) (slackIssueD
 			o.slack_notify_resolved, o.slack_notify_assigned,
 			p.slack_notify_resolved, p.slack_notify_assigned,
 			i.last_environment, i.last_release, i.culprit,
-			coalesce(nullif(btrim(au.name), ''), au.email)
+			coalesce(nullif(btrim(au.name), ''), au.email),
+			i.slack_channel, i.slack_ts
 		FROM issues i
 		JOIN organisations o ON o.id = i.organisation_id
 		LEFT JOIN projects p ON p.id = i.project_id
@@ -259,7 +262,7 @@ func (s *Store) slackIssueDest(ctx context.Context, issueID string) (slackIssueD
 		WHERE i.id = $1`, issueID).Scan(
 		&token, &orgChannel, &projectChannel, &d.Quiet, &d.PublicID, &d.Title, &d.Count, &projectName, &teamName,
 		&orgResolved, &orgAssigned, &projResolved, &projAssigned,
-		&lastEnv, &lastRel, &culprit, &assigneeName)
+		&lastEnv, &lastRel, &culprit, &assigneeName, &slackChannel, &slackTS)
 	if err != nil {
 		return d, err
 	}
@@ -276,7 +279,22 @@ func (s *Store) slackIssueDest(ctx context.Context, issueID string) (slackIssueD
 	d.LastRelease = deref(lastRel)
 	d.Culprit = deref(culprit)
 	d.Assignee = deref(assigneeName)
+	d.SlackChannel = strings.TrimSpace(deref(slackChannel))
+	d.SlackTS = strings.TrimSpace(deref(slackTS))
 	return d, nil
+}
+
+// SaveIssueSlackMessage stores the parent Slack message for later thread replies.
+func (s *Store) SaveIssueSlackMessage(ctx context.Context, issueID, channel, ts string) error {
+	issueID = strings.TrimSpace(issueID)
+	ts = strings.TrimSpace(ts)
+	if issueID == "" || ts == "" {
+		return nil
+	}
+	_, err := s.pool.Exec(ctx, `
+		UPDATE issues SET slack_channel = NULLIF($2, ''), slack_ts = $3, updated_at = now()
+		WHERE id = $1`, issueID, strings.TrimSpace(channel), ts)
+	return err
 }
 
 func coalesceBool(override *bool, fallback bool) bool {
@@ -308,6 +326,7 @@ func (s *Store) slackNotifyJob(ctx context.Context, up upsertState, parsed group
 		Token:       d.Token,
 		Channel:     d.Channel,
 		Kind:        kind,
+		IssueID:     up.ID,
 		PublicID:    d.PublicID,
 		Title:       d.Title,
 		Team:        d.Team,
@@ -328,7 +347,14 @@ func (s *Store) slackActionJob(ctx context.Context, issueID string, kind slack.K
 	if err != nil {
 		return nil, err
 	}
-	if d.Token == "" || d.Channel == "" {
+	if d.Token == "" {
+		return nil, nil
+	}
+	channel := d.Channel
+	if channel == "" {
+		channel = d.SlackChannel
+	}
+	if channel == "" {
 		return nil, nil
 	}
 	switch kind {
@@ -343,10 +369,14 @@ func (s *Store) slackActionJob(ctx context.Context, issueID string, kind slack.K
 	default:
 		return nil, nil
 	}
+	if d.SlackChannel != "" && d.SlackTS != "" {
+		channel = d.SlackChannel
+	}
 	return &slack.NotifyJob{
 		Token:       d.Token,
-		Channel:     d.Channel,
+		Channel:     channel,
 		Kind:        kind,
+		IssueID:     issueID,
 		PublicID:    d.PublicID,
 		Title:       d.Title,
 		Team:        d.Team,
@@ -356,6 +386,7 @@ func (s *Store) slackActionJob(ctx context.Context, issueID string, kind slack.K
 		Frame:       d.Culprit,
 		Count:       d.Count,
 		Assignee:    d.Assignee,
+		ThreadTS:    d.SlackTS,
 	}, nil
 }
 

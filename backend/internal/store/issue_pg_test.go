@@ -260,7 +260,7 @@ func TestSlackActionJobsRespectFlags(t *testing.T) {
 		t.Fatal(err)
 	}
 	in.ingest(eventJSON(t, nil))
-	_, job, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil)
+	iss, job, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,11 +273,14 @@ func TestSlackActionJobsRespectFlags(t *testing.T) {
 	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, org.DefaultProjectID, org.LinearAPIKey, &token, &ch, true, true); err != nil {
 		t.Fatal(err)
 	}
+	if err := in.store.SaveIssueSlackMessage(in.ctx, iss.ID, "C123", "123.456"); err != nil {
+		t.Fatal(err)
+	}
 	_, job, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if job == nil || job.Kind != slack.KindResolved || job.Channel != "#alerts" {
+	if job == nil || job.Kind != slack.KindResolved || job.Channel != "C123" || job.ThreadTS != "123.456" {
 		t.Fatalf("resolve job %#v", job)
 	}
 	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "unresolve", nil); err != nil {

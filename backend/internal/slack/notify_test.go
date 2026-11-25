@@ -135,13 +135,13 @@ func TestPostIssue(t *testing.T) {
 			t.Errorf("json: %v", err)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"ok":true}`))
+		_, _ = w.Write([]byte(`{"ok":true,"channel":"C9","ts":"1.2"}`))
 	}))
 	t.Cleanup(srv.Close)
 	cli := New()
 	cli.HTTP = srv.Client()
 	cli.BaseURL = srv.URL
-	err := cli.PostIssue(context.Background(), NotifyJob{
+	posted, err := cli.PostIssue(context.Background(), NotifyJob{
 		Token:       "xoxb-ok",
 		Channel:     "#alerts",
 		Kind:        KindNew,
@@ -157,6 +157,9 @@ func TestPostIssue(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if posted.Channel != "C9" || posted.TS != "1.2" {
+		t.Fatalf("posted %#v", posted)
 	}
 	if body["channel"] != "#alerts" {
 		t.Fatalf("channel %v", body["channel"])
@@ -187,7 +190,7 @@ func TestPostIssueOmitsEmptyLink(t *testing.T) {
 	cli := New()
 	cli.HTTP = srv.Client()
 	cli.BaseURL = srv.URL
-	if err := cli.PostIssue(context.Background(), NotifyJob{
+	if _, err := cli.PostIssue(context.Background(), NotifyJob{
 		Token: "xoxb-ok", Channel: "C12345678", Kind: KindRegression, PublicID: "PAY-1", Count: 1,
 	}); err != nil {
 		t.Fatal(err)
@@ -223,7 +226,7 @@ func TestPostIssueResolvedAndAssignedHeadings(t *testing.T) {
 		cli := New()
 		cli.HTTP = srv.Client()
 		cli.BaseURL = srv.URL
-		if err := cli.PostIssue(context.Background(), NotifyJob{
+		if _, err := cli.PostIssue(context.Background(), NotifyJob{
 			Token: "xoxb-ok", Channel: "#alerts", Kind: tc.kind, PublicID: "PAY-1", Assignee: tc.assignee, Count: 1,
 		}); err != nil {
 			srv.Close()
@@ -234,5 +237,68 @@ func TestPostIssueResolvedAndAssignedHeadings(t *testing.T) {
 		if !strings.Contains(text, tc.want) {
 			t.Fatalf("%s: text %q", tc.want, text)
 		}
+	}
+}
+
+func TestPostIssueThreadsUnderOriginal(t *testing.T) {
+	t.Parallel()
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/chat.postMessage" {
+			t.Errorf("path %s", r.URL.Path)
+		}
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"channel":"C1","ts":"9.9"}`))
+	}))
+	t.Cleanup(srv.Close)
+	cli := New()
+	cli.HTTP = srv.Client()
+	cli.BaseURL = srv.URL
+	if _, err := cli.PostIssue(context.Background(), NotifyJob{
+		Token: "xoxb-ok", Channel: "C1", Kind: KindAssigned, PublicID: "PAY-1", ThreadTS: "1.2", Assignee: "Ada",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if body["thread_ts"] != "1.2" {
+		t.Fatalf("thread_ts %v", body["thread_ts"])
+	}
+}
+
+func TestAddReaction(t *testing.T) {
+	t.Parallel()
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/reactions.add" {
+			t.Errorf("path %s", r.URL.Path)
+		}
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":false,"error":"already_reacted"}`))
+	}))
+	t.Cleanup(srv.Close)
+	cli := New()
+	cli.HTTP = srv.Client()
+	cli.BaseURL = srv.URL
+	if err := cli.AddReaction(context.Background(), "xoxb-ok", "C1", "1.2", "eyes"); err != nil {
+		t.Fatal(err)
+	}
+	if body["name"] != "eyes" || body["timestamp"] != "1.2" || body["channel"] != "C1" {
+		t.Fatalf("body %#v", body)
+	}
+}
+
+func TestReactionFor(t *testing.T) {
+	t.Parallel()
+	if got := ReactionFor(KindAssigned); got != "eyes" {
+		t.Fatalf("assigned %q", got)
+	}
+	if got := ReactionFor(KindResolved); got != "white_check_mark" {
+		t.Fatalf("resolved %q", got)
+	}
+	if got := ReactionFor(KindNew); got != "" {
+		t.Fatalf("new %q", got)
 	}
 }

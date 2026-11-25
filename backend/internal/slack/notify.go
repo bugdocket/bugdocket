@@ -70,11 +70,13 @@ func anyEligible(envs []string, quiet []string) bool {
 	return false
 }
 
-// NotifyJob is a Slack post after ingest. Link is filled by the HTTP layer.
+// NotifyJob is a Slack post after ingest or an issue action. Link is filled
+// by the HTTP layer. ThreadTS is the original ingest message, when we have it.
 type NotifyJob struct {
 	Token       string
 	Channel     string
 	Kind        Kind
+	IssueID     string
 	PublicID    string
 	Title       string
 	Team        string
@@ -85,6 +87,25 @@ type NotifyJob struct {
 	Count       int64
 	Assignee    string
 	Link        string
+	ThreadTS    string
+}
+
+// PostResult is the Slack channel id and message ts from chat.postMessage.
+type PostResult struct {
+	Channel string
+	TS      string
+}
+
+// ReactionFor is the emoji on the original message for an action notify.
+func ReactionFor(kind Kind) string {
+	switch kind {
+	case KindAssigned:
+		return "eyes"
+	case KindResolved:
+		return "white_check_mark"
+	default:
+		return ""
+	}
 }
 
 // IssueURL is the SPA issue page. Frontend origin wins; PUBLIC_URL is fallback.
@@ -99,10 +120,11 @@ func IssueURL(frontend, publicURL, publicID string) string {
 	return base + "/issues/" + publicID
 }
 
-// PostIssue sends a Block Kit message for a notify job.
-func (c *Client) PostIssue(ctx context.Context, job NotifyJob) error {
+// PostIssue sends a Block Kit message for a notify job. Action jobs with
+// ThreadTS reply in that thread instead of posting a new top-level message.
+func (c *Client) PostIssue(ctx context.Context, job NotifyJob) (PostResult, error) {
 	if job.Token == "" || job.Channel == "" {
-		return nil
+		return PostResult{}, nil
 	}
 	heading := actionHeading(job)
 	fallback := heading + " " + job.PublicID
@@ -151,18 +173,41 @@ func (c *Client) PostIssue(ctx context.Context, job NotifyJob) error {
 			"text": map[string]any{"type": "mrkdwn", "text": "<" + job.Link + "|Open in bugdocket>"},
 		})
 	}
-	resp, _, err := c.call(ctx, "chat.postMessage", job.Token, map[string]any{
+	payload := map[string]any{
 		"channel": job.Channel,
 		"text":    fallback,
 		"blocks":  blocks,
-	})
+	}
+	if job.ThreadTS != "" {
+		payload["thread_ts"] = job.ThreadTS
+	}
+	resp, _, err := c.call(ctx, "chat.postMessage", job.Token, payload)
 	if err != nil {
-		return fmt.Errorf("could not reach Slack to post")
+		return PostResult{}, fmt.Errorf("could not reach Slack to post")
 	}
 	if !resp.OK {
-		return fmt.Errorf("Slack rejected the message (%s)", slackErr(resp.Error))
+		return PostResult{}, fmt.Errorf("Slack rejected the message (%s)", slackErr(resp.Error))
 	}
-	return nil
+	return PostResult{Channel: resp.Channel, TS: resp.TS}, nil
+}
+
+// AddReaction puts an emoji on a message. already_reacted is success.
+func (c *Client) AddReaction(ctx context.Context, token, channel, timestamp, name string) error {
+	if token == "" || channel == "" || timestamp == "" || name == "" {
+		return nil
+	}
+	resp, _, err := c.call(ctx, "reactions.add", token, map[string]any{
+		"channel":   channel,
+		"timestamp": timestamp,
+		"name":      name,
+	})
+	if err != nil {
+		return fmt.Errorf("could not reach Slack to add a reaction")
+	}
+	if resp.OK || resp.Error == "already_reacted" {
+		return nil
+	}
+	return fmt.Errorf("Slack rejected the reaction (%s)", slackErr(resp.Error))
 }
 
 func actionHeading(job NotifyJob) string {

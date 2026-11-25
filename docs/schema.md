@@ -131,6 +131,8 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         timestamptz muted_until
+        text slack_channel
+        text slack_ts
     }
     organisations {
         uuid id PK

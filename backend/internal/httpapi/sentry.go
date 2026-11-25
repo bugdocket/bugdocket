@@ -189,8 +189,25 @@ func (s *Server) notifySlack(job *slack.NotifyJob) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
-		if err := s.slackBot().PostIssue(ctx, j); err != nil {
+		cli := s.slackBot()
+		posted, err := cli.PostIssue(ctx, j)
+		if err != nil {
 			s.log().Warn("slack notify", "err", err, "issue", j.PublicID, "channel", j.Channel)
+			return
+		}
+		if s.Store != nil && (j.Kind == slack.KindNew || j.Kind == slack.KindRegression) && j.IssueID != "" && posted.TS != "" {
+			if err := s.Store.SaveIssueSlackMessage(ctx, j.IssueID, posted.Channel, posted.TS); err != nil {
+				s.log().Warn("slack save ts", "err", err, "issue", j.PublicID)
+			}
+		}
+		if name := slack.ReactionFor(j.Kind); name != "" && j.ThreadTS != "" {
+			ch := posted.Channel
+			if ch == "" {
+				ch = j.Channel
+			}
+			if err := cli.AddReaction(ctx, j.Token, ch, j.ThreadTS, name); err != nil {
+				s.log().Warn("slack reaction", "err", err, "issue", j.PublicID, "name", name)
+			}
 		}
 	}()
 }

@@ -12,11 +12,12 @@ import (
 	"time"
 )
 
-// RequiredBotScopes are the bot token scopes bugdocket needs to post and
-// look up public channels. Slack grants these on the *installed* token, not
-// on the app's current scope list — changing scopes without reinstalling
-// leaves the old grants on the existing xoxb- token.
-var RequiredBotScopes = []string{"chat:write", "channels:read"}
+// RequiredBotScopes are the bot token scopes bugdocket needs to post, look
+// up public channels, and react on the original message. Slack grants these
+// on the *installed* token, not on the app's current scope list — changing
+// scopes without reinstalling leaves the old grants on the existing xoxb-
+// token.
+var RequiredBotScopes = []string{"chat:write", "channels:read", "reactions:write"}
 
 const defaultAPI = "https://slack.com/api"
 
@@ -35,9 +36,11 @@ func New() *Client {
 }
 
 type apiResponse struct {
-	OK    bool   `json:"ok"`
-	Error string `json:"error"`
-	BotID string `json:"bot_id"`
+	OK      bool   `json:"ok"`
+	Error   string `json:"error"`
+	BotID   string `json:"bot_id"`
+	Channel string `json:"channel"`
+	TS      string `json:"ts"`
 }
 
 // CheckBotToken verifies token is a bot token with RequiredBotScopes.
@@ -97,6 +100,17 @@ func (c *Client) probeRequiredScopes(ctx context.Context, token string) error {
 	}
 	if !ok {
 		missing = append(missing, "channels:read")
+	}
+	ok, err = c.methodHasScope(ctx, token, "reactions.add", map[string]any{
+		"channel":   "BUGDOCKET_SCOPE_CHECK",
+		"timestamp": "0",
+		"name":      "eyes",
+	}, "channel_not_found", "message_not_found", "invalid_arguments", "invalid_name", "bad_timestamp")
+	if err != nil {
+		return err
+	}
+	if !ok {
+		missing = append(missing, "reactions:write")
 	}
 	if len(missing) == 0 {
 		return nil

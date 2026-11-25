@@ -112,7 +112,9 @@ function AddServiceDialog({
           >
             <span className="block font-medium">Slack</span>
             <span className="block text-xs text-muted-foreground">
-              {slackAdded ? 'Already added' : 'Post to a channel on new issues, regressions, and optional resolve or assign.'}
+              {slackAdded
+                ? 'Already added'
+                : 'Post to a channel on new issues and regressions. Resolve and assign reply in the thread.'}
             </span>
           </button>
           <p className="pt-1 text-xs text-muted-foreground">Coming later</p>

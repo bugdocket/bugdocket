@@ -65,8 +65,9 @@ export function SlackPage() {
         <Field label="Slack bot token (optional)">
           <SecretInput secret="Slack bot token" value={slack} onChange={setSlack} placeholder="xoxb-…" />
           <p className="text-xs text-muted-foreground">
-            Bot User OAuth Token from your Slack app (needs <code>chat:write</code> and{' '}
-            <code>channels:read</code>). The bot must be invited to each channel you use.
+            Bot User OAuth Token from your Slack app (needs <code>chat:write</code>,{' '}
+            <code>channels:read</code>, and <code>reactions:write</code>). The bot must be invited to each
+            channel you use.
           </p>
         </Field>
         <Field label="Default Slack channel (optional)">
