@@ -1511,7 +1511,7 @@ components:
           type: string
     IssueEventSummary:
       type: object
-      required: [event_id, timestamp]
+      required: [event_id, timestamp, tags]
       properties:
         event_id:
           type: string
@@ -1536,6 +1536,10 @@ components:
         platform:
           type: string
           nullable: true
+        tags:
+          type: object
+          additionalProperties:
+            type: string
     DisplayFrame:
       type: object
       properties:

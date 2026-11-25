@@ -747,6 +747,9 @@ export interface components {
             handled?: boolean | null;
             in_app_frame?: string | null;
             platform?: string | null;
+            tags: {
+                [key: string]: string;
+            };
         };
         DisplayFrame: {
             filename?: string;

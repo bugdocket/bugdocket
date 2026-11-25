@@ -115,6 +115,30 @@ func TestTrimPayload(t *testing.T) {
 	}
 }
 
+func TestTagsFromEvent(t *testing.T) {
+	t.Parallel()
+	payload := []byte(`{
+		"environment": "production",
+		"level": "error",
+		"logger": "error-notifier",
+		"server_name": "order-handler",
+		"tags": {"err_type": "operational", "service": "order-handler"}
+	}`)
+	tags := tagsFromEvent(nil, nil, nil, nil, payload)
+	if tags["err_type"] != "operational" || tags["service"] != "order-handler" {
+		t.Fatalf("payload tags: %#v", tags)
+	}
+	if tags["environment"] != "production" || tags["level"] != "error" || tags["logger"] != "error-notifier" {
+		t.Fatalf("deduced tags: %#v", tags)
+	}
+
+	env := "staging"
+	fallback := tagsFromEvent(&env, nil, nil, nil, []byte(`{`))
+	if fallback["environment"] != "staging" {
+		t.Fatalf("unparseable payload should use column values: %#v", fallback)
+	}
+}
+
 func TestAsUUID(t *testing.T) {
 	t.Parallel()
 	got := asUUID("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")

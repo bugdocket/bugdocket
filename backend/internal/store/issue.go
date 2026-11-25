@@ -14,14 +14,15 @@ import (
 
 // IssueEventSummary is API JSON for one row in the issue event list.
 type IssueEventSummary struct {
-	EventID     string    `json:"event_id"`
-	Timestamp   time.Time `json:"timestamp"`
-	Environment *string   `json:"environment"`
-	Release     *string   `json:"release"`
-	Level       *string   `json:"level"`
-	Handled     *bool     `json:"handled"`
-	InAppFrame  *string   `json:"in_app_frame"`
-	Platform    *string   `json:"platform"`
+	EventID     string            `json:"event_id"`
+	Timestamp   time.Time         `json:"timestamp"`
+	Environment *string           `json:"environment"`
+	Release     *string           `json:"release"`
+	Level       *string           `json:"level"`
+	Handled     *bool             `json:"handled"`
+	InAppFrame  *string           `json:"in_app_frame"`
+	Platform    *string           `json:"platform"`
+	Tags        map[string]string `json:"tags"`
 }
 
 // IssueEventDetail is API JSON for the selected event on GET /api/issues/:id. Embeds grouping.Display* inspector fields.
@@ -35,7 +36,6 @@ type IssueEventDetail struct {
 	Exceptions  []grouping.DisplayException  `json:"exceptions"`
 	Request     *grouping.DisplayRequest     `json:"request,omitempty"`
 	User        *grouping.DisplayUser        `json:"user,omitempty"`
-	Tags        map[string]string            `json:"tags"`
 	Breadcrumbs []grouping.DisplayBreadcrumb `json:"breadcrumbs,omitempty"`
 	Contexts    map[string]any               `json:"contexts,omitempty"`
 	Extra       map[string]any               `json:"extra,omitempty"`
@@ -182,7 +182,7 @@ func (s *Store) GetIssueDetail(ctx context.Context, user User, publicID, eventID
 
 func (s *Store) listIssueEvents(ctx context.Context, issueID string) ([]IssueEventSummary, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT event_id::text, timestamp, environment, release, level, handled, in_app_frame, payload->>'platform'
+		SELECT event_id::text, timestamp, environment, release, level, handled, in_app_frame, payload->>'platform', payload
 		FROM events WHERE issue_id = $1
 		ORDER BY timestamp DESC, received_at DESC
 		LIMIT 200`, issueID)
@@ -193,9 +193,11 @@ func (s *Store) listIssueEvents(ctx context.Context, issueID string) ([]IssueEve
 	var out []IssueEventSummary
 	for rows.Next() {
 		var e IssueEventSummary
-		if err := rows.Scan(&e.EventID, &e.Timestamp, &e.Environment, &e.Release, &e.Level, &e.Handled, &e.InAppFrame, &e.Platform); err != nil {
+		var payload []byte
+		if err := rows.Scan(&e.EventID, &e.Timestamp, &e.Environment, &e.Release, &e.Level, &e.Handled, &e.InAppFrame, &e.Platform, &payload); err != nil {
 			return nil, err
 		}
+		e.Tags = tagsFromEvent(e.Environment, e.Release, e.Level, e.Handled, payload)
 		out = append(out, e)
 	}
 	if out == nil {
@@ -281,32 +283,7 @@ func (s *Store) issueTags(ctx context.Context, issueID string) ([]TagGroup, erro
 		if err := rows.Scan(&env, &rel, &level, &handled, &payload); err != nil {
 			return nil, err
 		}
-		parsed, err := grouping.ParseSentryEvent(payload)
-		if err != nil {
-			if env != nil {
-				add("environment", *env)
-			}
-			if rel != nil {
-				add("release", *rel)
-			}
-			if level != nil {
-				add("level", *level)
-			}
-			continue
-		}
-		if env != nil && parsed.Environment == "" {
-			parsed.Environment = *env
-		}
-		if rel != nil && parsed.Release == "" {
-			parsed.Release = *rel
-		}
-		if level != nil && parsed.Level == "" {
-			parsed.Level = *level
-		}
-		if handled != nil && parsed.Handled == nil {
-			parsed.Handled = handled
-		}
-		for k, v := range grouping.DeducedTags(parsed) {
+		for k, v := range tagsFromEvent(env, rel, level, handled, payload) {
 			add(k, v)
 		}
 	}
@@ -342,6 +319,36 @@ func (s *Store) issueTags(ctx context.Context, issueID string) ([]TagGroup, erro
 		out = append(out, TagGroup{Key: k, Values: list, Total: total})
 	}
 	return out, nil
+}
+
+func tagsFromEvent(env, rel, level *string, handled *bool, payload []byte) map[string]string {
+	parsed, err := grouping.ParseSentryEvent(payload)
+	if err != nil {
+		out := map[string]string{}
+		if env != nil && *env != "" {
+			out["environment"] = *env
+		}
+		if rel != nil && *rel != "" {
+			out["release"] = *rel
+		}
+		if level != nil && *level != "" {
+			out["level"] = *level
+		}
+		return out
+	}
+	if env != nil && parsed.Environment == "" {
+		parsed.Environment = *env
+	}
+	if rel != nil && parsed.Release == "" {
+		parsed.Release = *rel
+	}
+	if level != nil && parsed.Level == "" {
+		parsed.Level = *level
+	}
+	if handled != nil && parsed.Handled == nil {
+		parsed.Handled = handled
+	}
+	return grouping.DeducedTags(parsed)
 }
 
 func tagPriority(k string) int {

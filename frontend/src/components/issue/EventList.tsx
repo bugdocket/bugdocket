@@ -38,11 +38,12 @@ export function EventList({
                 <p className="font-mono text-xs text-muted-foreground">{e.event_id}</p>
                 <p className="mt-1 text-sm">{formatWhen(e.timestamp)}</p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {e.environment ? <Badge kind="Environment">{e.environment}</Badge> : null}
-                  {e.release ? <Badge kind="Release">{e.release}</Badge> : null}
-                  {e.level ? <Badge kind="Level">{e.level}</Badge> : null}
-                  {e.handled ? <Badge kind="Handled">yes</Badge> : null}
-                  {e.platform ? <Badge kind="Platform">{e.platform}</Badge> : null}
+                  {sortedTags(e.tags).map(([k, v]) => (
+                    <Badge key={k} kind={k}>
+                      {v}
+                    </Badge>
+                  ))}
+                  {e.platform && !e.tags?.platform ? <Badge kind="platform">{e.platform}</Badge> : null}
                 </div>
                 {e.in_app_frame ? (
                   <p className="mt-1 truncate font-mono text-xs text-muted-foreground">{e.in_app_frame}</p>
@@ -54,4 +55,8 @@ export function EventList({
       </ul>
     </div>
   )
+}
+
+function sortedTags(tags: Record<string, string> | undefined) {
+  return Object.entries(tags ?? {}).sort(([a], [b]) => a.localeCompare(b))
 }
