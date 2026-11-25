@@ -18,6 +18,7 @@ import {
   SidebarMenuSubItem,
 } from '@/components/ui/sidebar'
 import { api, type User } from '@/lib/api'
+import { cn } from '@/lib/utils'
 
 const PROJECT_LIMIT = 10
 
@@ -67,8 +68,17 @@ export function AppSidebar({
                     <SidebarMenuSubItem key={p.id}>
                       <SidebarMenuSubButton asChild isActive={p.key === currentKey}>
                         <Link to="/projects/$key" params={{ key: p.key }} activeOptions={{ exact: true }}>
-                          <span className="font-mono">{p.key}</span>
-                          <span className="truncate text-sidebar-foreground/65">{p.name}</span>
+                          <span className="shrink-0 font-mono">{p.key}</span>
+                          <span className="min-w-0 flex-1 truncate text-sidebar-foreground/65">{p.name}</span>
+                          <span
+                            className={cn(
+                              'ml-auto shrink-0 tabular-nums text-xs',
+                              p.open_count > 0 ? 'font-medium text-accent' : 'text-sidebar-foreground/50',
+                            )}
+                            aria-label={`${p.open_count} open`}
+                          >
+                            {p.open_count}
+                          </span>
                         </Link>
                       </SidebarMenuSubButton>
                     </SidebarMenuSubItem>

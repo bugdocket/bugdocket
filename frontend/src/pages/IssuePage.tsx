@@ -32,6 +32,7 @@ export function IssuePage({ id }: { id: string }) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['issue-detail', id] })
       qc.invalidateQueries({ queryKey: ['issues'] })
+      qc.invalidateQueries({ queryKey: ['projects'] })
     },
   })
 

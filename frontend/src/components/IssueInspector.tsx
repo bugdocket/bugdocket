@@ -17,6 +17,7 @@ export function IssueInspector({ issue }: { issue: Issue }) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['issue-detail', issue.public_id] })
       qc.invalidateQueries({ queryKey: ['issues'] })
+      qc.invalidateQueries({ queryKey: ['projects'] })
     },
   })
 
