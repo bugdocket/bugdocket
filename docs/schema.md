@@ -130,6 +130,7 @@ erDiagram
         timestamptz last_regressed_at
         timestamptz created_at
         timestamptz updated_at
+        timestamptz muted_until
     }
     organisations {
         uuid id PK
