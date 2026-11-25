@@ -72,10 +72,10 @@ export function IssuePage({ id }: { id: string }) {
           <p className="font-mono text-xs text-muted-foreground">{issue.public_id}</p>
           <h1 className="text-xl font-semibold tracking-tight">{issue.title}</h1>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {issue.team_name ? <Badge>Team: {issue.team_name}</Badge> : null}
-            <Badge>Project: {issue.project_name ?? 'Unassigned'}</Badge>
-            <Badge>Status: {issue.status}</Badge>
-            {issue.last_environment ? <Badge>Environment: {issue.last_environment}</Badge> : null}
+            {issue.team_name ? <Badge kind="Team">{issue.team_name}</Badge> : null}
+            <Badge kind="Project">{issue.project_name ?? 'Unassigned'}</Badge>
+            <Badge kind="Status">{issue.status}</Badge>
+            {issue.last_environment ? <Badge kind="Environment">{issue.last_environment}</Badge> : null}
           </div>
         </div>
         <div className="flex gap-2">

@@ -98,7 +98,7 @@ export function EventDetails({
             <div className="flex flex-wrap gap-1.5">
               {tagEntries.map(([k, v]) => (
                 <Badge key={k}>
-                  {k}={v}
+                  <span className="font-bold">{k}</span>={v}
                 </Badge>
               ))}
             </div>
