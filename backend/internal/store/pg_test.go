@@ -201,11 +201,11 @@ func (in *install) ingest(raw []byte) {
 
 func (in *install) list(status, env string, projects, assignees []string) []Issue {
 	in.t.Helper()
-	issues, err := in.store.ListIssues(in.ctx, in.user, status, env, projects, assignees)
+	got, err := in.store.ListIssues(in.ctx, in.user, status, env, projects, assignees, 1, 100)
 	if err != nil {
 		in.t.Fatal(err)
 	}
-	return issues
+	return got.Items
 }
 
 func (in *install) issue(publicID string) Issue {

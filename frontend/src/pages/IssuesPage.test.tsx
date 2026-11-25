@@ -10,6 +10,7 @@ vi.mock('@/components/Shell', () => ({
 
 vi.mock('@/components/IssueList', () => ({
   IssueList: () => <div>list</div>,
+  DEFAULT_PAGE_SIZE: 25,
 }))
 
 vi.mock('@/lib/api', () => ({
@@ -34,7 +35,7 @@ function renderPage() {
 describe('IssuesPage filters', () => {
   beforeEach(() => {
     vi.mocked(api.projects).mockResolvedValue([])
-    vi.mocked(api.issues).mockResolvedValue([])
+    vi.mocked(api.issues).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 25 })
     vi.mocked(api.people).mockResolvedValue([])
   })
 

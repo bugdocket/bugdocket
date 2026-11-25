@@ -88,6 +88,14 @@ type TrendBucket struct {
 	Count int    `json:"count"`
 }
 
+// IssueList is API JSON for GET /api/issues.
+type IssueList struct {
+	Items    []Issue `json:"items"`
+	Total    int     `json:"total"`
+	Page     int     `json:"page"`
+	PageSize int     `json:"page_size"`
+}
+
 // IssueDetail is the API JSON body of GET /api/issues/:id.
 type IssueDetail struct {
 	Issue    Issue               `json:"issue"`

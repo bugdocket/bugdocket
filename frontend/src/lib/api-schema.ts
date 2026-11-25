@@ -213,6 +213,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/{id}/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A person's picture */
+        get: operations["getUserAvatar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/{id}": {
         parameters: {
             query?: never;
@@ -749,6 +766,12 @@ export interface components {
         ReorderRequest: {
             ids: string[];
         };
+        IssueList: {
+            items: components["schemas"]["Issue"][];
+            total: number;
+            page: number;
+            page_size: number;
+        };
         Issue: {
             /** Format: uuid */
             id: string;
@@ -782,6 +805,8 @@ export interface components {
             assignee_email?: string | null;
             assignee_has_avatar?: boolean;
             fingerprint: string;
+            /** Format: date-time */
+            muted_until?: string | null;
         };
         IssueEventSummary: {
             event_id: string;
@@ -919,6 +944,11 @@ export interface components {
             assignee_id?: string | null;
             /** Format: uuid */
             project_id?: string | null;
+            /**
+             * Format: date-time
+             * @description When the mute ends. Omit or null to mute forever.
+             */
+            muted_until?: string | null;
         };
         Person: {
             /** Format: uuid */
@@ -1349,6 +1379,33 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    getUserAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/gif": string;
+                    "image/webp": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     postUser: {
@@ -1845,6 +1902,10 @@ export interface operations {
                 project?: string[];
                 /** @description Repeat for multiple people. User uuid, or `unassigned` for issues with no assignee. */
                 assignee?: string[];
+                /** @description 1-based page. Defaults to 1. */
+                page?: number;
+                /** @description Items per page. Defaults to 25. Max 100. */
+                page_size?: number;
             };
             header?: never;
             path?: never;
@@ -1858,7 +1919,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Issue"][];
+                    "application/json": components["schemas"]["IssueList"];
                 };
             };
             401: components["responses"]["Error"];

@@ -885,15 +885,28 @@ paths:
             type: array
             items:
               type: string
+        - name: page
+          in: query
+          description: 1-based page. Defaults to 1.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          description: Items per page. Defaults to 25. Max 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
       responses:
         "200":
           description: OK
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/Issue"
+                $ref: "#/components/schemas/IssueList"
         "401":
           $ref: "#/components/responses/Error"
   /api/issues/{id}:
@@ -1537,6 +1550,20 @@ components:
           type: array
           items:
             type: string
+    IssueList:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Issue"
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
     Issue:
       type: object
       required:

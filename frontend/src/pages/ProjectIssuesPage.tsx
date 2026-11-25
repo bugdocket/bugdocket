@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { FolderKanban } from 'lucide-react'
-import { useState } from 'react'
-import { IssueList } from '@/components/IssueList'
+import { useEffect, useState } from 'react'
+import { DEFAULT_PAGE_SIZE, IssueList } from '@/components/IssueList'
 import { MultiSelect } from '@/components/MultiSelect'
 import { PageToolbar } from '@/components/PageToolbar'
 import { SelectBox } from '@/components/Field'
@@ -16,12 +16,16 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
   const [status, setStatus] = useState('all')
   const [env, setEnv] = useState('all')
   const [assigneeFilter, setAssigneeFilter] = useState<string[]>([])
+  const [page, setPage] = useState(1)
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
   const people = useQuery({ queryKey: ['people'], queryFn: api.people })
   const issues = useQuery({
-    queryKey: ['issues', status, env, projectKey, assigneeFilter],
-    queryFn: () => api.issues(status, env, projectKey, assigneeFilter),
+    queryKey: ['issues', status, env, projectKey, assigneeFilter, page],
+    queryFn: () => api.issues(status, env, projectKey, assigneeFilter, page, DEFAULT_PAGE_SIZE),
   })
+  useEffect(() => {
+    setPage(1)
+  }, [status, env, projectKey, assigneeFilter])
   const project = projects.data?.find((p) => p.key === projectKey)
 
   return (
@@ -97,7 +101,11 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
       ) : (
         <IssueList
           key={`${status}-${env}-${projectKey}-${assigneeFilter.join(',')}`}
-          issues={issues.data}
+          issues={issues.data?.items}
+          total={issues.data?.total}
+          page={issues.data?.page ?? page}
+          pageSize={issues.data?.page_size ?? DEFAULT_PAGE_SIZE}
+          onPageChange={setPage}
           loading={issues.isLoading}
           empty="No issues on this project."
           hideProject

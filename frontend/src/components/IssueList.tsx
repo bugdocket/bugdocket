@@ -1,30 +1,60 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { IssueInspector } from '@/components/IssueInspector'
 import { StatusPill } from '@/components/StatusPill'
 import { UserAvatar } from '@/components/UserAvatar'
 import { useIsMobile } from '@/hooks/use-mobile'
 import type { Issue } from '@/lib/api'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from '@/components/ui/pagination'
 import { formatCompactWhen, formatWhen } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
-const PAGE_SIZE = 25
+export const DEFAULT_PAGE_SIZE = 25
 
 export function projectKeyFromPath(pathname: string): string | undefined {
   const match = /^\/projects\/([^/]+)$/.exec(pathname)
   return match?.[1]
 }
 
+export function pageWindow(current: number, count: number): (number | 'ellipsis')[] {
+  if (count <= 7) return Array.from({ length: count }, (_, i) => i + 1)
+  const keep = new Set([1, count, current - 1, current, current + 1])
+  const sorted = [...keep].filter((p) => p >= 1 && p <= count).sort((a, b) => a - b)
+  const out: (number | 'ellipsis')[] = []
+  let prev = 0
+  for (const p of sorted) {
+    if (p - prev > 1) out.push('ellipsis')
+    out.push(p)
+    prev = p
+  }
+  return out
+}
+
 export function IssueList({
   issues,
+  total = 0,
+  page = 1,
+  pageSize = DEFAULT_PAGE_SIZE,
+  onPageChange,
   loading,
   empty,
   hideProject,
 }: {
   issues?: Issue[]
+  total?: number
+  page?: number
+  pageSize?: number
+  onPageChange?: (page: number) => void
   loading?: boolean
   empty: string
   hideProject?: boolean
@@ -32,15 +62,11 @@ export function IssueList({
   const navigate = useNavigate()
   const fromProject = useRouterState({ select: (s) => projectKeyFromPath(s.location.pathname) })
   const mobile = useIsMobile()
-  const [page, setPage] = useState(0)
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
-  const all = issues ?? []
-  const total = all.length
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const safePage = Math.min(page, pageCount - 1)
-  const slice = all.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE)
-  const selected = slice.find((i) => i.id === selectedId) ?? slice[0] ?? null
+  const rows = issues ?? []
+  const pageCount = Math.max(1, Math.ceil(total / pageSize))
+  const selected = rows.find((i) => i.id === selectedId) ?? rows[0] ?? null
 
   useEffect(() => {
     if (!selected) {
@@ -66,17 +92,25 @@ export function IssueList({
     setSelectedId(issue.id)
   }
 
+  function goTo(next: number, e: MouseEvent) {
+    e.preventDefault()
+    if (next < 1 || next > pageCount || next === page) return
+    onPageChange?.(next)
+  }
+
   if (loading) return <p className="text-sm text-muted-foreground">Loading…</p>
   if (!total) return <p className="text-sm text-muted-foreground">{empty}</p>
 
-  const from = safePage * PAGE_SIZE + 1
-  const to = Math.min((safePage + 1) * PAGE_SIZE, total)
+  const from = (page - 1) * pageSize + 1
+  const to = Math.min((page - 1) * pageSize + rows.length, total)
+  const atStart = page <= 1
+  const atEnd = page >= pageCount
 
   return (
     <div className="grid gap-3">
       <div className="flex min-w-0 items-start gap-3">
         <div className="min-w-0 flex-1 overflow-hidden rounded-lg border border-border bg-card">
-          {slice.map((issue) => {
+          {rows.map((issue) => {
             const active = !mobile && selected?.id === issue.id
             return (
               <div
@@ -139,32 +173,47 @@ export function IssueList({
         </div>
         {selected && !mobile ? <IssueInspector issue={selected} fromProject={fromProject} /> : null}
       </div>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
           {from}–{to} of {total}
         </p>
-        {pageCount > 1 ? (
-          <div className="flex gap-1">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={safePage === 0}
-              onClick={() => setPage(safePage - 1)}
-            >
-              Previous
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={safePage >= pageCount - 1}
-              onClick={() => setPage(safePage + 1)}
-            >
-              Next
-            </Button>
-          </div>
-        ) : null}
+        <Pagination className="mx-0 w-auto justify-end">
+          <PaginationContent>
+            <PaginationItem>
+              <PaginationPrevious
+                href="#"
+                aria-disabled={atStart}
+                className={atStart ? 'pointer-events-none opacity-50' : undefined}
+                onClick={(e) => goTo(page - 1, e)}
+              />
+            </PaginationItem>
+            {pageWindow(page, pageCount).map((item, i) =>
+              item === 'ellipsis' ? (
+                <PaginationItem key={`e-${i}`}>
+                  <PaginationEllipsis />
+                </PaginationItem>
+              ) : (
+                <PaginationItem key={item}>
+                  <PaginationLink
+                    href="#"
+                    isActive={item === page}
+                    onClick={(e) => goTo(item, e)}
+                  >
+                    {item}
+                  </PaginationLink>
+                </PaginationItem>
+              ),
+            )}
+            <PaginationItem>
+              <PaginationNext
+                href="#"
+                aria-disabled={atEnd}
+                className={atEnd ? 'pointer-events-none opacity-50' : undefined}
+                onClick={(e) => goTo(page + 1, e)}
+              />
+            </PaginationItem>
+          </PaginationContent>
+        </Pagination>
       </div>
     </div>
   )
