@@ -7,7 +7,7 @@ import { IssueActions } from '@/components/IssueActions'
 import { api, type Issue } from '@/lib/api'
 import { formatWhen } from '@/lib/time'
 
-export function IssueInspector({ issue }: { issue: Issue }) {
+export function IssueInspector({ issue, fromProject }: { issue: Issue; fromProject?: string }) {
   const navigate = useNavigate()
   const detail = useQuery({
     queryKey: ['issue-detail', issue.public_id],
@@ -40,13 +40,28 @@ export function IssueInspector({ issue }: { issue: Issue }) {
         </pre>
       ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={() => navigate({ to: '/issues/$id', params: { id: issue.public_id } })}>
+        <Button
+          size="sm"
+          onClick={() =>
+            navigate({
+              to: '/issues/$id',
+              params: { id: issue.public_id },
+              state: fromProject ? { fromProject } : undefined,
+            })
+          }
+        >
           <ArrowUpRight className="size-3.5" />
           Open issue
         </Button>
         <IssueActions
           issue={issue}
-          onMoved={(next) => navigate({ to: '/issues/$id', params: { id: next.public_id } })}
+          onMoved={(next) =>
+            navigate({
+              to: '/issues/$id',
+              params: { id: next.public_id },
+              state: fromProject ? { fromProject } : undefined,
+            })
+          }
         />
       </div>
     </aside>

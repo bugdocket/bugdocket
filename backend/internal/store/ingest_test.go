@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"regexp"
 	"testing"
 	"time"
 )
@@ -131,7 +132,7 @@ func TestIngestUnassignedWhenNoDefaultProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	empty := ""
-	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, &empty, nil); err != nil {
+	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, &empty, org.LinearAPIKey, org.SlackBotToken); err != nil {
 		t.Fatal(err)
 	}
 	in.ingest(eventJSON(t, nil))
@@ -144,10 +145,28 @@ func TestIngestUnassignedWhenNoDefaultProject(t *testing.T) {
 func TestIngestUnauthorized(t *testing.T) {
 	in := setupInstall(t)
 	raw := eventJSON(t, nil)
-	if err := in.store.Ingest(in.ctx, in.dsnID, in.pub, "wrong", raw); !errors.Is(err, ErrUnauthorized) {
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, "wrong", raw); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("bad secret: %v", err)
 	}
-	if err := in.store.Ingest(in.ctx, 999999, in.pub, in.sec, raw); !errors.Is(err, ErrUnauthorized) {
+	if _, err := in.store.Ingest(in.ctx, 999999, in.pub, in.sec, raw); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("bad dsn: %v", err)
+	}
+}
+
+func TestSentryEventID(t *testing.T) {
+	t.Parallel()
+	const hex = "fc6d8c0c43fc4630ad850ee518f1b9d0"
+	if got := sentryEventID(hex); got != hex {
+		t.Fatalf("keep: %q", got)
+	}
+	if got := sentryEventID("FC6D8C0C-43FC-4630-AD85-0EE518F1B9D0"); got != hex {
+		t.Fatalf("hyphenated: %q", got)
+	}
+	got := sentryEventID("")
+	if !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(got) {
+		t.Fatalf("generated: %q", got)
+	}
+	if sentryEventID("short") == "short" {
+		t.Fatal("short should be replaced")
 	}
 }

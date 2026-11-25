@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -22,8 +22,25 @@ const tabs = [
 
 type Tab = (typeof tabs)[number]['id']
 
+export function IssuesBackLink({ from }: { from?: string }) {
+  const className = 'text-sm text-muted-foreground hover:underline'
+  if (from) {
+    return (
+      <Link to="/projects/$key" params={{ key: from }} className={className}>
+        ← Issues
+      </Link>
+    )
+  }
+  return (
+    <Link to="/issues" className={className}>
+      ← Issues
+    </Link>
+  )
+}
+
 export function IssuePage({ id }: { id: string }) {
   const navigate = useNavigate()
+  const from = useRouterState({ select: (s) => s.location.state.fromProject })
   const [tab, setTab] = useState<Tab>('details')
   const [eventId, setEventId] = useState<string | undefined>()
   const q = useQuery({ queryKey: ['issue-detail', id, eventId ?? ''], queryFn: () => api.issue(id, eventId) })
@@ -57,9 +74,7 @@ export function IssuePage({ id }: { id: string }) {
 
   return (
     <Shell>
-      <Link to="/issues" className="text-sm text-muted-foreground hover:underline">
-        ← Issues
-      </Link>
+      <IssuesBackLink from={from} />
       <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="font-mono text-xs text-muted-foreground">{issue.public_id}</p>
@@ -73,7 +88,13 @@ export function IssuePage({ id }: { id: string }) {
         </div>
         <IssueActions
           issue={issue}
-          onMoved={(next) => navigate({ to: '/issues/$id', params: { id: next.public_id } })}
+          onMoved={(next) =>
+            navigate({
+              to: '/issues/$id',
+              params: { id: next.public_id },
+              state: from ? { fromProject: from } : undefined,
+            })
+          }
         />
       </div>
       <p className="mt-3 text-sm text-muted-foreground">
