@@ -485,6 +485,13 @@ export interface components {
         OK: {
             ok: boolean;
         };
+        SentryIngestResponse: {
+            /**
+             * @description Sentry event_id as 32-char lowercase hex, no dashes
+             * @example fc6d8c0c43fc4630ad850ee518f1b9d0
+             */
+            id: string;
+        };
         User: {
             /** Format: uuid */
             id: string;
@@ -1857,12 +1864,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Accepted */
-            202: {
+            /** @description OK */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SentryIngestResponse"];
+                };
             };
             /** @description Bad request */
             400: {
@@ -1905,7 +1914,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SentryIngestResponse"];
+                };
             };
             /** @description Bad request */
             400: {

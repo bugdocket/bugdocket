@@ -20,49 +20,51 @@ type ingestKeyRow struct {
 	SecretKey      string
 }
 
-func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey string, eventJSON []byte) error {
+func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey string, eventJSON []byte) (string, error) {
 	parsed, err := grouping.ParseSentryEvent(eventJSON)
 	if err != nil {
-		return wrap("ingest", err)
+		return "", wrap("ingest", err)
 	}
+	id := sentryEventID(parsed.EventID)
+	parsed.EventID = id
 	if parsed.ExceptionType == "" && parsed.Message == "" {
-		return nil // not an error event
+		return id, nil // not an error event
 	}
 	key, err := s.lookupIngestKey(ctx, dsnID, publicKey, secretKey)
 	if err != nil {
-		return wrap("ingest", err)
+		return "", wrap("ingest", err)
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return wrap("ingest", err)
+		return "", wrap("ingest", err)
 	}
 	defer tx.Rollback(ctx)
 
 	projectID, ruleID, err := routeEvent(ctx, tx, key, parsed)
 	if err != nil {
-		return wrap("ingest", err)
+		return "", wrap("ingest", err)
 	}
 	issueID, created, regressed, ts, err := upsertIssue(ctx, tx, key.OrganisationID, projectID, parsed)
 	if err != nil {
-		return wrap("ingest", err)
+		return "", wrap("ingest", err)
 	}
 	if err := insertEvent(ctx, tx, key, projectID, ruleID, issueID, parsed, ts); err != nil {
-		return wrap("ingest", err)
+		return "", wrap("ingest", err)
 	}
 	if created {
 		if err := insertHistory(ctx, tx, issueID, "first_seen", nil, ts); err != nil {
-			return wrap("ingest", err)
+			return "", wrap("ingest", err)
 		}
 	}
 	if regressed {
 		if err := insertHistory(ctx, tx, issueID, "regression", nil, time.Now().UTC()); err != nil {
-			return wrap("ingest", err)
+			return "", wrap("ingest", err)
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return wrap("ingest", err)
+		return "", wrap("ingest", err)
 	}
-	return nil
+	return id, nil
 }
 
 func (s *Store) lookupIngestKey(ctx context.Context, dsnID int, publicKey, secretKey string) (ingestKeyRow, error) {
@@ -332,10 +334,16 @@ func trimPayload(m map[string]any) map[string]any {
 	return m
 }
 
-func asUUID(s string) string {
+// sentryEventID is the 32-char hex id Sentry SDKs send and expect in {"id": "..."}.
+func sentryEventID(s string) string {
 	s = strings.ReplaceAll(strings.ToLower(s), "-", "")
 	if len(s) != 32 {
-		s = randomHex(16)
+		return randomHex(16)
 	}
+	return s
+}
+
+func asUUID(s string) string {
+	s = sentryEventID(s)
 	return s[0:8] + "-" + s[8:12] + "-" + s[12:16] + "-" + s[16:20] + "-" + s[20:32]
 }
