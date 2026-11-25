@@ -28,7 +28,6 @@ export function IssuesPage() {
     <Shell>
       <PageToolbar
         title="Issues"
-        description="Production is loud. Other environments stay quiet unless you ask."
         onRefresh={() => issues.refetch()}
         refreshing={issues.isFetching}
         filters={
