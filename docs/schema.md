@@ -131,6 +131,8 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         timestamptz muted_until
+        text slack_channel
+        text slack_ts
     }
     organisations {
         uuid id PK
@@ -141,6 +143,10 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         text slack_bot_token
+        text slack_channel_id
+        boolean slack_notify_resolved
+        boolean slack_notify_assigned
+        boolean slack_notify_muted
     }
     projects {
         uuid id PK
@@ -153,6 +159,11 @@ erDiagram
         timestamptz archived_at
         timestamptz created_at
         timestamptz updated_at
+        text slack_channel_id
+        text_array slack_quiet_environments
+        boolean slack_notify_resolved
+        boolean slack_notify_assigned
+        boolean slack_notify_muted
     }
     routing_rules {
         uuid id PK
@@ -187,7 +198,6 @@ erDiagram
         timestamptz archived_at
         timestamptz created_at
         timestamptz updated_at
-        text slack_channel_id
     }
     users {
         uuid id PK

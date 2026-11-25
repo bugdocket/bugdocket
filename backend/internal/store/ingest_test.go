@@ -73,7 +73,7 @@ func TestIngestDuplicateEventIDDoesNotInsertTwice(t *testing.T) {
 func TestIngestRegressesResolvedIssue(t *testing.T) {
 	in := setupInstall(t)
 	in.ingest(eventJSON(t, nil))
-	if _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil); err != nil {
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil); err != nil {
 		t.Fatal(err)
 	}
 	in.ingest(eventJSON(t, nil))
@@ -90,7 +90,7 @@ func TestIngestRegressesResolvedIssue(t *testing.T) {
 func TestIngestKeepsForeverMute(t *testing.T) {
 	in := setupInstall(t)
 	in.ingest(eventJSON(t, nil))
-	if _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "mute", nil); err != nil {
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "mute", nil); err != nil {
 		t.Fatal(err)
 	}
 	in.ingest(eventJSON(t, nil))
@@ -107,7 +107,7 @@ func TestIngestUnmutesExpiredMute(t *testing.T) {
 	in := setupInstall(t)
 	in.ingest(eventJSON(t, nil))
 	until := time.Now().UTC().Add(time.Hour)
-	if _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "mute", &until); err != nil {
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "mute", &until); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := in.store.pool.Exec(in.ctx, `UPDATE issues SET muted_until = $1 WHERE public_id = $2`,
@@ -132,7 +132,7 @@ func TestIngestUnassignedWhenNoDefaultProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	empty := ""
-	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, &empty, org.LinearAPIKey, org.SlackBotToken); err != nil {
+	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, &empty, org.LinearAPIKey, org.SlackBotToken, org.SlackChannelID, org.SlackNotifyResolved, org.SlackNotifyAssigned, org.SlackNotifyMuted); err != nil {
 		t.Fatal(err)
 	}
 	in.ingest(eventJSON(t, nil))

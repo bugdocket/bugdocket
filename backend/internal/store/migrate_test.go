@@ -26,6 +26,15 @@ func TestMigrateAppliesAllAndIsIdempotent(t *testing.T) {
 	if !hasColumn(t, url, "issue_history", "detail") {
 		t.Fatal("expected issue_history.detail after all migrations")
 	}
+	if !hasColumn(t, url, "organisations", "slack_notify_resolved") {
+		t.Fatal("expected organisations.slack_notify_resolved after all migrations")
+	}
+	if !hasColumn(t, url, "organisations", "slack_notify_muted") {
+		t.Fatal("expected organisations.slack_notify_muted after all migrations")
+	}
+	if !hasColumn(t, url, "issues", "slack_ts") {
+		t.Fatal("expected issues.slack_ts after all migrations")
+	}
 	if got, want := gooseVersion(t, url), int64(migrationCount(t)); got != want {
 		t.Fatalf("goose version %d, want %d", got, want)
 	}

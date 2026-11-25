@@ -2,12 +2,16 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
+
+	"bugdocket/internal/slack"
 
 	"github.com/gin-gonic/gin"
 )
@@ -34,13 +38,14 @@ func (s *Server) envelope(c *gin.Context) {
 	}
 	var id string
 	for _, ev := range events {
-		eid, err := s.Store.Ingest(c.Request.Context(), dsnID, pub, sec, ev)
+		res, err := s.Store.Ingest(c.Request.Context(), dsnID, pub, sec, ev)
 		if err != nil {
 			writeErr(c, err)
 			return
 		}
+		s.notifySlack(res.Notify)
 		if id == "" {
-			id = eid
+			id = res.EventID
 		}
 	}
 	writeSentryID(c, id)
@@ -58,12 +63,13 @@ func (s *Server) storeJSON(c *gin.Context) {
 		writeJSON(c, http.StatusBadRequest, gin.H{"error": "read"})
 		return
 	}
-	id, err := s.Store.Ingest(c.Request.Context(), dsnID, pub, sec, body)
+	res, err := s.Store.Ingest(c.Request.Context(), dsnID, pub, sec, body)
 	if err != nil {
 		writeErr(c, err)
 		return
 	}
-	writeSentryID(c, id)
+	s.notifySlack(res.Notify)
+	writeSentryID(c, res.EventID)
 }
 
 func writeSentryID(c *gin.Context, id string) {
@@ -172,6 +178,44 @@ func parseEnvelope(body []byte) [][]byte {
 		}
 	}
 	return events
+}
+
+func (s *Server) notifySlack(job *slack.NotifyJob) {
+	if job == nil {
+		return
+	}
+	j := *job
+	j.Link = slack.IssueURL(s.Frontend, s.PublicURL, j.PublicID)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		cli := s.slackBot()
+		posted, err := cli.PostIssue(ctx, j)
+		if err != nil {
+			s.log().Warn("slack notify", "err", err, "issue", j.PublicID, "channel", j.Channel)
+			return
+		}
+		if s.Store != nil && (j.Kind == slack.KindNew || j.Kind == slack.KindRegression) && j.IssueID != "" && posted.TS != "" {
+			if err := s.Store.SaveIssueSlackMessage(ctx, j.IssueID, posted.Channel, posted.TS); err != nil {
+				s.log().Warn("slack save ts", "err", err, "issue", j.PublicID)
+			}
+		}
+		if name, add := slack.ReactionChange(j.Kind); name != "" && j.ThreadTS != "" {
+			ch := posted.Channel
+			if ch == "" {
+				ch = j.Channel
+			}
+			var err error
+			if add {
+				err = cli.AddReaction(ctx, j.Token, ch, j.ThreadTS, name)
+			} else {
+				err = cli.RemoveReaction(ctx, j.Token, ch, j.ThreadTS, name)
+			}
+			if err != nil {
+				s.log().Warn("slack reaction", "err", err, "issue", j.PublicID, "name", name)
+			}
+		}
+	}()
 }
 
 func cutLine(b []byte) (line, rest []byte, ok bool) {

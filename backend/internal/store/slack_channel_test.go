@@ -38,3 +38,14 @@ func TestValidateSlackChannel(t *testing.T) {
 		}
 	}
 }
+
+func TestParseQuietEnvironments(t *testing.T) {
+	t.Parallel()
+	got := parseQuietEnvironments([]string{" staging, test ", "prod", "", "  "})
+	if len(got) != 3 || got[0] != "staging" || got[1] != "test" || got[2] != "prod" {
+		t.Fatalf("got %#v", got)
+	}
+	if len(parseQuietEnvironments(nil)) != 0 {
+		t.Fatal("nil should be empty")
+	}
+}

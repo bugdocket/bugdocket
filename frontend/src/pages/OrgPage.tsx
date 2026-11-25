@@ -13,14 +13,12 @@ export function OrgPage() {
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
   const [name, setName] = useState('')
   const [defaultProject, setDefaultProject] = useState('')
-  const [slack, setSlack] = useState('')
   const [linear, setLinear] = useState('')
 
   useEffect(() => {
     if (!org.data) return
     setName(org.data.name)
     setDefaultProject(org.data.default_project_id ?? '')
-    setSlack(org.data.slack_bot_token ?? '')
     setLinear(org.data.linear_api_key ?? '')
   }, [org.data])
 
@@ -29,8 +27,12 @@ export function OrgPage() {
       api.updateOrg({
         name,
         default_project_id: defaultProject || null,
-        slack_bot_token: slack,
         linear_api_key: linear,
+        slack_bot_token: org.data?.slack_bot_token ?? '',
+        slack_channel_id: org.data?.slack_channel_id ?? '',
+        slack_notify_resolved: org.data?.slack_notify_resolved ?? false,
+        slack_notify_assigned: org.data?.slack_notify_assigned ?? false,
+        slack_notify_muted: org.data?.slack_notify_muted ?? false,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['org'] })
@@ -64,13 +66,6 @@ export function OrgPage() {
           <p className="text-xs text-muted-foreground">
             If set, unmatched events land here. Otherwise they stay unassigned on the main Issues page. You
             cannot archive this project until you pick another or none.
-          </p>
-        </Field>
-        <Field label="Slack bot token (optional)">
-          <SecretInput secret="Slack bot token" value={slack} onChange={setSlack} placeholder="xoxb-…" />
-          <p className="text-xs text-muted-foreground">
-            Bot User OAuth Token from your Slack app (needs <code>chat:write</code> and{' '}
-            <code>channels:read</code>). Each team still needs a channel, and the bot must be invited there.
           </p>
         </Field>
         <Field label="Linear API key (optional)">

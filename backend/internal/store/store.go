@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode"
 
+	"bugdocket/internal/slack"
 	"bugdocket/migrations"
 
 	"github.com/jackc/pgx/v5"
@@ -698,10 +699,10 @@ func ParseMutedUntil(raw *string, now time.Time) (*time.Time, error) {
 	return &t, nil
 }
 
-func (s *Store) SetIssueStatus(ctx context.Context, user User, publicID, action string, mutedUntil *time.Time) (Issue, error) {
+func (s *Store) SetIssueStatus(ctx context.Context, user User, publicID, action string, mutedUntil *time.Time) (Issue, *slack.NotifyJob, error) {
 	issue, err := s.lookupIssue(ctx, user, publicID)
 	if err != nil {
-		return issue, err
+		return issue, nil, err
 	}
 	kind := ""
 	switch action {
@@ -714,18 +715,18 @@ func (s *Store) SetIssueStatus(ctx context.Context, user User, publicID, action 
 	case "unmute":
 		kind = "unmuted"
 	default:
-		return issue, fmt.Errorf("unknown action")
+		return issue, nil, fmt.Errorf("unknown action")
 	}
 	if issue.Status == "resolved" && action == "resolve" || issue.Status == "muted" && action == "mute" {
-		return issue, nil
+		return issue, nil, nil
 	}
 	if issue.Status == "open" && (action == "unresolve" || action == "unmute") {
-		return issue, nil
+		return issue, nil, nil
 	}
 	now := time.Now().UTC()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return issue, err
+		return issue, nil, err
 	}
 	defer tx.Rollback(ctx)
 	switch action {
@@ -739,7 +740,7 @@ func (s *Store) SetIssueStatus(ctx context.Context, user User, publicID, action 
 		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'open', muted_at = NULL, muted_until = NULL, updated_at = $2 WHERE id = $1`, issue.ID, now)
 	}
 	if err != nil {
-		return issue, err
+		return issue, nil, err
 	}
 	actor := user.ID
 	if action == "mute" {
@@ -754,12 +755,33 @@ func (s *Store) SetIssueStatus(ctx context.Context, user User, publicID, action 
 		err = insertHistory(ctx, tx, issue.ID, kind, &actor, now)
 	}
 	if err != nil {
-		return issue, err
+		return issue, nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return issue, err
+		return issue, nil, err
 	}
-	return s.lookupIssue(ctx, user, publicID)
+	out, err := s.lookupIssue(ctx, user, publicID)
+	if err != nil {
+		return out, nil, err
+	}
+	var slackKind slack.Kind
+	switch action {
+	case "resolve":
+		slackKind = slack.KindResolved
+	case "unresolve":
+		slackKind = slack.KindUnresolved
+	case "mute":
+		slackKind = slack.KindMuted
+	case "unmute":
+		slackKind = slack.KindUnmuted
+	default:
+		return out, nil, nil
+	}
+	job, jerr := s.slackActionJob(ctx, out.ID, slackKind)
+	if jerr != nil {
+		return out, nil, nil
+	}
+	return out, job, nil
 }
 
 const issueSelect = `

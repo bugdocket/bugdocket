@@ -6,6 +6,7 @@ import { api } from '@/lib/api'
 
 const links = [
   { to: '/settings', label: 'Organisation' },
+  { to: '/settings/notifications', label: 'Notifications' },
   { to: '/settings/teams', label: 'Teams' },
   { to: '/settings/people', label: 'People' },
   { to: '/settings/ingest', label: 'Ingest keys' },

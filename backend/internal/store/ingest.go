@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"bugdocket/internal/grouping"
+	"bugdocket/internal/slack"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -20,56 +21,65 @@ type ingestKeyRow struct {
 	SecretKey      string
 }
 
-func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey string, eventJSON []byte) (string, error) {
+type IngestResult struct {
+	EventID string
+	Notify  *slack.NotifyJob
+}
+
+func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey string, eventJSON []byte) (IngestResult, error) {
 	parsed, err := grouping.ParseSentryEvent(eventJSON)
 	if err != nil {
-		return "", wrap("ingest", err)
+		return IngestResult{}, wrap("ingest", err)
 	}
 	id := sentryEventID(parsed.EventID)
 	parsed.EventID = id
 	if parsed.ExceptionType == "" && parsed.Message == "" {
-		return id, nil // not an error event
+		return IngestResult{EventID: id}, nil // not an error event
 	}
 	key, err := s.lookupIngestKey(ctx, dsnID, publicKey, secretKey)
 	if err != nil {
-		return "", wrap("ingest", err)
+		return IngestResult{}, wrap("ingest", err)
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return "", wrap("ingest", err)
+		return IngestResult{}, wrap("ingest", err)
 	}
 	defer tx.Rollback(ctx)
 
 	projectID, ruleID, err := routeEvent(ctx, tx, key, parsed)
 	if err != nil {
-		return "", wrap("ingest", err)
+		return IngestResult{}, wrap("ingest", err)
 	}
-	issueID, created, regressed, muteExpired, ts, err := upsertIssue(ctx, tx, key.OrganisationID, projectID, parsed)
+	up, err := upsertIssue(ctx, tx, key.OrganisationID, projectID, parsed)
 	if err != nil {
-		return "", wrap("ingest", err)
+		return IngestResult{}, wrap("ingest", err)
 	}
-	if err := insertEvent(ctx, tx, key, projectID, ruleID, issueID, parsed, ts); err != nil {
-		return "", wrap("ingest", err)
+	if err := insertEvent(ctx, tx, key, projectID, ruleID, up.ID, parsed, up.TS); err != nil {
+		return IngestResult{}, wrap("ingest", err)
 	}
-	if created {
-		if err := insertHistory(ctx, tx, issueID, "first_seen", nil, ts); err != nil {
-			return "", wrap("ingest", err)
+	if up.Created {
+		if err := insertHistory(ctx, tx, up.ID, "first_seen", nil, up.TS); err != nil {
+			return IngestResult{}, wrap("ingest", err)
 		}
 	}
-	if regressed {
-		if err := insertHistory(ctx, tx, issueID, "regression", nil, time.Now().UTC()); err != nil {
-			return "", wrap("ingest", err)
+	if up.Regressed {
+		if err := insertHistory(ctx, tx, up.ID, "regression", nil, time.Now().UTC()); err != nil {
+			return IngestResult{}, wrap("ingest", err)
 		}
 	}
-	if muteExpired {
-		if err := insertHistoryDetail(ctx, tx, issueID, "unmuted", nil, time.Now().UTC(), map[string]any{"reason": "expired"}); err != nil {
-			return "", wrap("ingest", err)
+	if up.MuteExpired {
+		if err := insertHistoryDetail(ctx, tx, up.ID, "unmuted", nil, time.Now().UTC(), map[string]any{"reason": "expired"}); err != nil {
+			return IngestResult{}, wrap("ingest", err)
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return "", wrap("ingest", err)
+		return IngestResult{}, wrap("ingest", err)
 	}
-	return id, nil
+	job, err := s.slackNotifyJob(ctx, up, parsed)
+	if err != nil {
+		return IngestResult{EventID: id}, nil
+	}
+	return IngestResult{EventID: id, Notify: job}, nil
 }
 
 func (s *Store) lookupIngestKey(ctx context.Context, dsnID int, publicKey, secretKey string) (ingestKeyRow, error) {
@@ -93,7 +103,18 @@ func (s *Store) lookupIngestKey(ctx context.Context, dsnID int, publicKey, secre
 	return key, nil
 }
 
-func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string, parsed grouping.ParsedEvent) (issueID string, created, regressed, muteExpired bool, ts time.Time, err error) {
+type upsertState struct {
+	ID          string
+	Created     bool
+	Regressed   bool
+	MuteExpired bool
+	TS          time.Time
+	PrevEnvs    []string
+	Status      string
+}
+
+func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string, parsed grouping.ParsedEvent) (upsertState, error) {
+	var out upsertState
 	fp := grouping.GroupingKey(parsed)
 	env := parsed.Environment
 	rel := parsed.Release
@@ -103,29 +124,30 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 		title = parsed.ExceptionType + ": " + truncate(parsed.Message, 180)
 	}
 	now := time.Now().UTC()
-	ts = now
+	out.TS = now
 	if parsed.Timestamp != "" {
 		if t, parseErr := time.Parse(time.RFC3339Nano, parsed.Timestamp); parseErr == nil {
-			ts = t
+			out.TS = t
 		}
 	}
 
-	var status string
+	var handled bool
 	var mutedUntil *time.Time
+	var err error
 	if projectID != nil {
 		err = tx.QueryRow(ctx, `
-			SELECT id, status, handled, muted_until FROM issues WHERE project_id = $1 AND fingerprint = $2 FOR UPDATE`,
-			*projectID, fp).Scan(&issueID, &status, new(bool), &mutedUntil)
+			SELECT id, status, handled, environments, muted_until FROM issues WHERE project_id = $1 AND fingerprint = $2 FOR UPDATE`,
+			*projectID, fp).Scan(&out.ID, &out.Status, &handled, &out.PrevEnvs, &mutedUntil)
 	} else {
 		err = tx.QueryRow(ctx, `
-			SELECT id, status, handled, muted_until FROM issues
+			SELECT id, status, handled, environments, muted_until FROM issues
 			WHERE organisation_id = $1 AND project_id IS NULL AND fingerprint = $2 FOR UPDATE`,
-			orgID, fp).Scan(&issueID, &status, new(bool), &mutedUntil)
+			orgID, fp).Scan(&out.ID, &out.Status, &handled, &out.PrevEnvs, &mutedUntil)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		shortID, publicID, allocErr := allocIssueID(ctx, tx, orgID, projectID)
 		if allocErr != nil {
-			return "", false, false, false, ts, allocErr
+			return out, allocErr
 		}
 		envs := []string{}
 		if env != "" {
@@ -140,27 +162,32 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 				$1,$2,$3,$4,$5,'open',$6,$7,$8,$9,1,1,$10,$10,$11,$11,$12,$13,$14
 			) RETURNING id`,
 			orgID, projectID, publicID, fp, shortID, title, nullIfEmpty(parsed.ExceptionType),
-			nullIfEmpty(parsed.Culprit), nullIfEmpty(parsed.Level), ts, nullIfEmpty(rel),
+			nullIfEmpty(parsed.Culprit), nullIfEmpty(parsed.Level), out.TS, nullIfEmpty(rel),
 			nullIfEmpty(env), envs, issueHandled,
-		).Scan(&issueID)
+		).Scan(&out.ID)
 		if err != nil {
-			return "", false, false, false, ts, err
+			return out, err
 		}
-		return issueID, true, false, false, ts, nil
+		out.Created = true
+		out.Status = "open"
+		return out, nil
 	}
 	if err != nil {
-		return "", false, false, false, ts, err
+		return out, err
+	}
+	if out.PrevEnvs == nil {
+		out.PrevEnvs = []string{}
 	}
 
-	newStatus := status
+	newStatus := out.Status
 	var lastRegressed any
-	if status == "resolved" {
+	if out.Status == "resolved" {
 		newStatus = "open"
 		lastRegressed = now
-		regressed = true
-	} else if status == "muted" && mutedUntil != nil && !mutedUntil.After(now) {
+		out.Regressed = true
+	} else if out.Status == "muted" && mutedUntil != nil && !mutedUntil.After(now) {
 		newStatus = "open"
-		muteExpired = true
+		out.MuteExpired = true
 	}
 	_, err = tx.Exec(ctx, `
 		UPDATE issues SET
@@ -185,11 +212,196 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 			muted_until = CASE WHEN $10 THEN NULL ELSE muted_until END,
 			updated_at = now()
 		WHERE id = $1`,
-		issueID, rel, ts, nullIfEmpty(rel), env, issueHandled, newStatus, lastRegressed, nullIfEmpty(parsed.Level), muteExpired)
+		out.ID, rel, out.TS, nullIfEmpty(rel), env, issueHandled, newStatus, lastRegressed, nullIfEmpty(parsed.Level), out.MuteExpired)
 	if err != nil {
-		return "", false, false, false, ts, err
+		return out, err
 	}
-	return issueID, false, regressed, muteExpired, ts, nil
+	out.Status = newStatus
+	return out, nil
+}
+
+type slackIssueDest struct {
+	Token           string
+	Channel         string
+	Quiet           []string
+	PublicID        string
+	Title           string
+	Team            string
+	Service         string
+	Count           int64
+	NotifyResolved  bool
+	NotifyAssigned  bool
+	NotifyMuted     bool
+	MutedUntil      *time.Time
+	LastEnvironment string
+	LastRelease     string
+	Culprit         string
+	Assignee        string
+	SlackChannel    string
+	SlackTS         string
+}
+
+func (s *Store) slackIssueDest(ctx context.Context, issueID string) (slackIssueDest, error) {
+	var d slackIssueDest
+	var token, orgChannel, projectChannel, projectName, teamName *string
+	var lastEnv, lastRel, culprit, assigneeName, slackChannel, slackTS *string
+	var mutedUntil *time.Time
+	var orgResolved, orgAssigned, orgMuted bool
+	var projResolved, projAssigned, projMuted *bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT o.slack_bot_token, o.slack_channel_id, p.slack_channel_id,
+			coalesce(p.slack_quiet_environments, '{}'),
+			i.public_id, i.title, i.count, p.name, t.name,
+			o.slack_notify_resolved, o.slack_notify_assigned, o.slack_notify_muted,
+			p.slack_notify_resolved, p.slack_notify_assigned, p.slack_notify_muted,
+			i.last_environment, i.last_release, i.culprit,
+			coalesce(nullif(btrim(au.name), ''), au.email),
+			i.slack_channel, i.slack_ts, i.muted_until
+		FROM issues i
+		JOIN organisations o ON o.id = i.organisation_id
+		LEFT JOIN projects p ON p.id = i.project_id
+		LEFT JOIN teams t ON t.id = p.team_id
+		LEFT JOIN users au ON au.id = i.assignee_id
+		WHERE i.id = $1`, issueID).Scan(
+		&token, &orgChannel, &projectChannel, &d.Quiet, &d.PublicID, &d.Title, &d.Count, &projectName, &teamName,
+		&orgResolved, &orgAssigned, &orgMuted, &projResolved, &projAssigned, &projMuted,
+		&lastEnv, &lastRel, &culprit, &assigneeName, &slackChannel, &slackTS, &mutedUntil)
+	if err != nil {
+		return d, err
+	}
+	d.Token = deref(token)
+	d.Channel = strings.TrimSpace(deref(orgChannel))
+	if override := strings.TrimSpace(deref(projectChannel)); override != "" {
+		d.Channel = override
+	}
+	d.Team = deref(teamName)
+	d.Service = deref(projectName)
+	d.NotifyResolved = coalesceBool(projResolved, orgResolved)
+	d.NotifyAssigned = coalesceBool(projAssigned, orgAssigned)
+	d.NotifyMuted = coalesceBool(projMuted, orgMuted)
+	d.MutedUntil = mutedUntil
+	d.LastEnvironment = deref(lastEnv)
+	d.LastRelease = deref(lastRel)
+	d.Culprit = deref(culprit)
+	d.Assignee = deref(assigneeName)
+	d.SlackChannel = strings.TrimSpace(deref(slackChannel))
+	d.SlackTS = strings.TrimSpace(deref(slackTS))
+	return d, nil
+}
+
+// SaveIssueSlackMessage stores the parent Slack message for later thread replies.
+func (s *Store) SaveIssueSlackMessage(ctx context.Context, issueID, channel, ts string) error {
+	issueID = strings.TrimSpace(issueID)
+	ts = strings.TrimSpace(ts)
+	if issueID == "" || ts == "" {
+		return nil
+	}
+	_, err := s.pool.Exec(ctx, `
+		UPDATE issues SET slack_channel = NULLIF($2, ''), slack_ts = $3, updated_at = now()
+		WHERE id = $1`, issueID, strings.TrimSpace(channel), ts)
+	return err
+}
+
+func coalesceBool(override *bool, fallback bool) bool {
+	if override != nil {
+		return *override
+	}
+	return fallback
+}
+
+func (s *Store) slackNotifyJob(ctx context.Context, up upsertState, parsed grouping.ParsedEvent) (*slack.NotifyJob, error) {
+	d, err := s.slackIssueDest(ctx, up.ID)
+	if err != nil {
+		return nil, err
+	}
+	kind := slack.Decide(slack.DecisionInput{
+		Token:     d.Token,
+		Channel:   d.Channel,
+		Quiet:     d.Quiet,
+		EventEnv:  parsed.Environment,
+		Status:    up.Status,
+		Created:   up.Created,
+		Regressed: up.Regressed,
+		PrevEnvs:  up.PrevEnvs,
+	})
+	if kind == slack.KindNone {
+		return nil, nil
+	}
+	job := &slack.NotifyJob{
+		Token:       d.Token,
+		Channel:     d.Channel,
+		Kind:        kind,
+		IssueID:     up.ID,
+		PublicID:    d.PublicID,
+		Title:       d.Title,
+		Team:        d.Team,
+		Service:     d.Service,
+		Environment: parsed.Environment,
+		Release:     parsed.Release,
+		Frame:       parsed.InAppFrame,
+		Count:       d.Count,
+	}
+	if job.Frame == "" {
+		job.Frame = parsed.Culprit
+	}
+	return job, nil
+}
+
+func (s *Store) slackActionJob(ctx context.Context, issueID string, kind slack.Kind) (*slack.NotifyJob, error) {
+	d, err := s.slackIssueDest(ctx, issueID)
+	if err != nil {
+		return nil, err
+	}
+	if d.Token == "" || d.SlackTS == "" {
+		return nil, nil
+	}
+	channel := d.SlackChannel
+	if channel == "" {
+		channel = d.Channel
+	}
+	if channel == "" {
+		return nil, nil
+	}
+	switch kind {
+	case slack.KindResolved, slack.KindUnresolved:
+		if !d.NotifyResolved {
+			return nil, nil
+		}
+	case slack.KindAssigned, slack.KindUnassigned:
+		if !d.NotifyAssigned {
+			return nil, nil
+		}
+	case slack.KindMuted, slack.KindUnmuted:
+		if !d.NotifyMuted {
+			return nil, nil
+		}
+	default:
+		return nil, nil
+	}
+	return &slack.NotifyJob{
+		Token:       d.Token,
+		Channel:     channel,
+		Kind:        kind,
+		IssueID:     issueID,
+		PublicID:    d.PublicID,
+		Title:       d.Title,
+		Team:        d.Team,
+		Service:     d.Service,
+		Environment: d.LastEnvironment,
+		Release:     d.LastRelease,
+		Frame:       d.Culprit,
+		Count:       d.Count,
+		Assignee:    d.Assignee,
+		ThreadTS:    d.SlackTS,
+		MuteUntil:   d.MutedUntil,
+	}, nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func allocIssueID(ctx context.Context, tx pgx.Tx, orgID string, projectID *string) (shortID int, publicID string, err error) {

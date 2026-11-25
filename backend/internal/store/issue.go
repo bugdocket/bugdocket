@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"bugdocket/internal/grouping"
+	"bugdocket/internal/slack"
+
 	"github.com/jackc/pgx/v5"
 )
 
@@ -500,22 +502,22 @@ func (s *Store) listAssigneesForProject(ctx context.Context, orgID string, proje
 	return out, rows.Err()
 }
 
-func (s *Store) AssignIssue(ctx context.Context, user User, publicID string, assigneeID *string) (Issue, error) {
+func (s *Store) AssignIssue(ctx context.Context, user User, publicID string, assigneeID *string) (Issue, *slack.NotifyJob, error) {
 	issue, err := s.lookupIssue(ctx, user, publicID)
 	if err != nil {
-		return issue, err
+		return issue, nil, err
 	}
 	if assigneeID != nil && *assigneeID == "" {
 		assigneeID = nil
 	}
 	if sameOpt(issue.AssigneeID, assigneeID) {
-		return issue, nil
+		return issue, nil, nil
 	}
 	var person *Person
 	if assigneeID != nil {
 		people, err := s.listAssigneesForProject(ctx, user.OrganisationID, issue.ProjectID)
 		if err != nil {
-			return issue, err
+			return issue, nil, err
 		}
 		found := false
 		for i := range people {
@@ -526,18 +528,18 @@ func (s *Store) AssignIssue(ctx context.Context, user User, publicID string, ass
 			}
 		}
 		if !found {
-			return issue, badRequest("person is not assignable on this project")
+			return issue, nil, badRequest("person is not assignable on this project")
 		}
 	}
 	now := time.Now().UTC()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return issue, err
+		return issue, nil, err
 	}
 	defer tx.Rollback(ctx)
 	_, err = tx.Exec(ctx, `UPDATE issues SET assignee_id = $2, updated_at = $3 WHERE id = $1`, issue.ID, assigneeID, now)
 	if err != nil {
-		return issue, err
+		return issue, nil, err
 	}
 	kind := "unassigned"
 	var detail any
@@ -549,12 +551,24 @@ func (s *Store) AssignIssue(ctx context.Context, user User, publicID string, ass
 	}
 	actor := user.ID
 	if err := insertHistoryDetail(ctx, tx, issue.ID, kind, &actor, now, detail); err != nil {
-		return issue, err
+		return issue, nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return issue, err
+		return issue, nil, err
 	}
-	return s.lookupIssue(ctx, user, publicID)
+	out, err := s.lookupIssue(ctx, user, publicID)
+	if err != nil {
+		return out, nil, err
+	}
+	slackKind := slack.KindAssigned
+	if person == nil {
+		slackKind = slack.KindUnassigned
+	}
+	job, jerr := s.slackActionJob(ctx, out.ID, slackKind)
+	if jerr != nil {
+		return out, nil, nil
+	}
+	return out, job, nil
 }
 
 func (s *Store) MoveIssue(ctx context.Context, user User, publicID string, projectID *string) (Issue, error) {

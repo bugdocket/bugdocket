@@ -16,18 +16,16 @@ export function TeamDetailPage({ id }: { id: string }) {
   const teams = useQuery({ queryKey: ['teams'], queryFn: api.teams })
   const team = teams.data?.find((t) => t.id === id)
   const [name, setName] = useState('')
-  const [slack, setSlack] = useState('')
   const [linear, setLinear] = useState('')
 
   useEffect(() => {
     if (!team) return
     setName(team.name)
-    setSlack(team.slack_channel_id ?? '')
     setLinear(team.linear_team_id ?? '')
   }, [team])
 
   const save = useMutation({
-    mutationFn: () => api.updateTeam(id, { name, slack_channel_id: slack, linear_team_id: linear }),
+    mutationFn: () => api.updateTeam(id, { name, linear_team_id: linear }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['teams'] }),
   })
   const archive = useMutation({
@@ -75,12 +73,6 @@ export function TeamDetailPage({ id }: { id: string }) {
       <Card className="grid max-w-xl gap-3">
         <Field label="Name">
           <Input value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <Field label="Slack channel (optional)">
-          <Input value={slack} onChange={(e) => setSlack(e.target.value)} placeholder="C… or #alerts" />
-          <p className="text-xs text-muted-foreground">
-            Channel id or #name. Invite the bugdocket bot with /invite in that channel before notifications go out.
-          </p>
         </Field>
         <Field label="Linear team id (optional)">
           <Input value={linear} onChange={(e) => setLinear(e.target.value)} placeholder="PAY" />

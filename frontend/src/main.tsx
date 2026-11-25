@@ -20,6 +20,11 @@ import { IssuePage } from '@/pages/IssuePage'
 import { IssuesPage } from '@/pages/IssuesPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { OrgPage } from '@/pages/OrgPage'
+import { SlackPage } from '@/pages/SlackPage'
+import { NotificationsPage } from '@/pages/NotificationsPage'
+import { ProjectSettingsLayout } from '@/components/ProjectSettingsLayout'
+import { ProjectNotificationsPage } from '@/pages/ProjectNotificationsPage'
+import { ProjectSlackPage } from '@/pages/ProjectSlackPage'
 import { PeoplePage } from '@/pages/PeoplePage'
 import { PersonDetailPage } from '@/pages/PersonDetailPage'
 import { ProjectDetailPage } from '@/pages/ProjectDetailPage'
@@ -115,12 +120,47 @@ const projectListRoute = createRoute({
   component: ProjectListPage,
 })
 
-const projectDetailRoute = createRoute({
+const projectSettingsRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: 'projects/$key/detail',
-  component: function ProjectDetailRoute() {
-    const { key } = projectDetailRoute.useParams()
+  component: function ProjectSettingsRoute() {
+    const { key } = projectSettingsRoute.useParams()
+    return <ProjectSettingsLayout projectKey={key} />
+  },
+})
+
+const projectIdentityRoute = createRoute({
+  getParentRoute: () => projectSettingsRoute,
+  path: '/',
+  component: function ProjectIdentityRoute() {
+    const { key } = projectIdentityRoute.useParams()
     return <ProjectDetailPage projectKey={key} />
+  },
+})
+
+const projectNotificationsRoute = createRoute({
+  getParentRoute: () => projectSettingsRoute,
+  path: 'notifications',
+  component: function ProjectNotificationsRoute() {
+    const { key } = projectNotificationsRoute.useParams()
+    return <ProjectNotificationsPage projectKey={key} />
+  },
+})
+
+const projectNotificationsSlackRoute = createRoute({
+  getParentRoute: () => projectSettingsRoute,
+  path: 'notifications/slack',
+  component: function ProjectNotificationsSlackRoute() {
+    const { key } = projectNotificationsSlackRoute.useParams()
+    return <ProjectSlackPage projectKey={key} />
+  },
+})
+
+const projectSlackRedirect = createRoute({
+  getParentRoute: () => projectSettingsRoute,
+  path: 'slack',
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: '/projects/$key/detail/notifications', params: { key: params.key } })
   },
 })
 
@@ -161,6 +201,26 @@ const orgRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: '/',
   component: OrgPage,
+})
+
+const notificationsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'notifications',
+  component: NotificationsPage,
+})
+
+const notificationsSlackRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'notifications/slack',
+  component: SlackPage,
+})
+
+const slackSettingsRedirect = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'slack',
+  beforeLoad: () => {
+    throw redirect({ to: '/settings/notifications' })
+  },
 })
 
 const teamsRoute = createRoute({
@@ -232,11 +292,19 @@ const routeTree = rootRoute.addChildren([
     issuesRoute,
     issueRoute,
     projectListRoute,
-    projectDetailRoute,
+    projectSettingsRoute.addChildren([
+      projectIdentityRoute,
+      projectNotificationsRoute,
+      projectNotificationsSlackRoute,
+      projectSlackRedirect,
+    ]),
     projectIssuesRoute,
     accountRoute.addChildren([accountProfileRoute, accountTokensRoute]),
     settingsRoute.addChildren([
       orgRoute,
+      notificationsRoute,
+      notificationsSlackRoute,
+      slackSettingsRedirect,
       teamsRoute,
       teamDetailRoute,
       peopleRoute,
