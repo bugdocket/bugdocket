@@ -19,3 +19,5 @@ That starts Postgres (Docker), the Go API, and the Vite UI. Ctrl+C or `make stop
 Open http://localhost:5173 — setup wizard, then DSN on the DSN page. Point a Sentry SDK at that DSN (`http://127.0.0.1:8080/...`).
 
 OpenAPI spec is `backend/docs/openapi.yaml`. After changing it: `make generate-api`.
+
+Schema ER diagram is `docs/schema.md` (Mermaid). After a migration: `make erd`.
