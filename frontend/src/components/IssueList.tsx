@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { IssueInspector } from '@/components/IssueInspector'
 import { StatusPill } from '@/components/StatusPill'
+import { initials } from '@/components/UserAvatar'
 import { useIsMobile } from '@/hooks/use-mobile'
 import type { Issue } from '@/lib/api'
 import { formatCompactWhen } from '@/lib/time'
@@ -77,7 +78,7 @@ export function IssueList({
                   if (e.key === 'Enter') open(issue)
                 }}
                 className={cn(
-                  'grid cursor-pointer grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-3 py-2.5 last:border-b-0 md:grid-cols-[4.5rem_minmax(0,1fr)_auto_2.75rem_3.25rem]',
+                  'grid cursor-pointer grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-3 py-2.5 last:border-b-0 md:grid-cols-[4.5rem_minmax(0,1fr)_auto_1.75rem_2.75rem_3.25rem]',
                   active && 'bg-navy-wash',
                 )}
               >
@@ -91,6 +92,18 @@ export function IssueList({
                   )}
                 </span>
                 <StatusPill status={issue.status} />
+                <span className="hidden md:flex md:justify-end">
+                  {issue.assignee_id ? (
+                    <span
+                      title={issue.assignee_name?.trim() || issue.assignee_email || 'Assigned'}
+                      className="flex size-6 items-center justify-center rounded-full bg-primary text-[10px] font-medium text-primary-foreground"
+                    >
+                      {initials(issue.assignee_name ?? undefined, issue.assignee_email ?? undefined)}
+                    </span>
+                  ) : (
+                    <span className="size-6" />
+                  )}
+                </span>
                 <span
                   className={cn(
                     'hidden text-right text-xs tabular-nums md:block',

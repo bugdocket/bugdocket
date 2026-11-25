@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { FolderKanban } from 'lucide-react'
 import { useState } from 'react'
 import { IssueList } from '@/components/IssueList'
+import { MultiSelect } from '@/components/MultiSelect'
 import { PageToolbar } from '@/components/PageToolbar'
 import { SelectBox } from '@/components/Field'
 import { Shell } from '@/components/Shell'
@@ -14,10 +15,12 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
   const navigate = useNavigate()
   const [status, setStatus] = useState('all')
   const [env, setEnv] = useState('all')
+  const [assigneeFilter, setAssigneeFilter] = useState<string[]>([])
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
+  const people = useQuery({ queryKey: ['people'], queryFn: api.people })
   const issues = useQuery({
-    queryKey: ['issues', status, env, projectKey],
-    queryFn: () => api.issues(status, env, projectKey),
+    queryKey: ['issues', status, env, projectKey, assigneeFilter],
+    queryFn: () => api.issues(status, env, projectKey, assigneeFilter),
   })
   const project = projects.data?.find((p) => p.key === projectKey)
 
@@ -49,7 +52,7 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
           </DropdownMenuItem>
         }
         filters={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <SelectBox
               aria-label="Status"
               className="w-36"
@@ -72,6 +75,20 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
                 { value: '', label: 'Production' },
               ]}
             />
+            <MultiSelect
+              aria-label="Assignee"
+              className="w-52"
+              placeholder="All people"
+              value={assigneeFilter}
+              onChange={setAssigneeFilter}
+              options={[
+                { value: 'unassigned', label: 'Unassigned' },
+                ...(people.data ?? []).map((p) => ({
+                  value: p.id,
+                  label: p.name.trim() || p.email,
+                })),
+              ]}
+            />
           </div>
         }
       />
@@ -79,7 +96,7 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
         <p className="text-sm text-destructive">Project not found.</p>
       ) : (
         <IssueList
-          key={`${status}-${env}-${projectKey}`}
+          key={`${status}-${env}-${projectKey}-${assigneeFilter.join(',')}`}
           issues={issues.data}
           loading={issues.isLoading}
           empty="No issues on this project."

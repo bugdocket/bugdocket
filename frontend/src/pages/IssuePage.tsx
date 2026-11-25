@@ -1,15 +1,15 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { EventDetails } from '@/components/issue/EventDetails'
 import { EventList } from '@/components/issue/EventList'
 import { GroupingPanel } from '@/components/issue/GroupingPanel'
 import { HistoryList } from '@/components/issue/HistoryList'
 import { TagBreakdown } from '@/components/issue/TagBreakdown'
-import { api, type IssueAction } from '@/lib/api'
+import { IssueActions } from '@/components/IssueActions'
+import { api } from '@/lib/api'
 import { Shell } from '@/components/Shell'
 
 const tabs = [
@@ -23,18 +23,10 @@ const tabs = [
 type Tab = (typeof tabs)[number]['id']
 
 export function IssuePage({ id }: { id: string }) {
-  const qc = useQueryClient()
+  const navigate = useNavigate()
   const [tab, setTab] = useState<Tab>('details')
   const [eventId, setEventId] = useState<string | undefined>()
   const q = useQuery({ queryKey: ['issue-detail', id, eventId ?? ''], queryFn: () => api.issue(id, eventId) })
-  const act = useMutation({
-    mutationFn: (action: IssueAction) => api.issueAction(id, action),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['issue-detail', id] })
-      qc.invalidateQueries({ queryKey: ['issues'] })
-      qc.invalidateQueries({ queryKey: ['projects'] })
-    },
-  })
 
   if (q.isLoading) {
     return (
@@ -79,26 +71,10 @@ export function IssuePage({ id }: { id: string }) {
             {issue.last_environment ? <Badge kind="Environment">{issue.last_environment}</Badge> : null}
           </div>
         </div>
-        <div className="flex gap-2">
-          {issue.status !== 'resolved' ? (
-            <Button size="sm" onClick={() => act.mutate('resolve')}>
-              Resolve
-            </Button>
-          ) : (
-            <Button size="sm" variant="secondary" onClick={() => act.mutate('unresolve')}>
-              Unresolve
-            </Button>
-          )}
-          {issue.status !== 'muted' ? (
-            <Button size="sm" variant="outline" onClick={() => act.mutate('mute')}>
-              Mute
-            </Button>
-          ) : (
-            <Button size="sm" variant="outline" onClick={() => act.mutate('unmute')}>
-              Unmute
-            </Button>
-          )}
-        </div>
+        <IssueActions
+          issue={issue}
+          onMoved={(next) => navigate({ to: '/issues/$id', params: { id: next.public_id } })}
+        />
       </div>
       <p className="mt-3 text-sm text-muted-foreground">
         {issue.count} times

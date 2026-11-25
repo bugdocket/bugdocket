@@ -1,24 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { StatusPill } from '@/components/StatusPill'
-import { api, type Issue, type IssueAction } from '@/lib/api'
+import { IssueActions } from '@/components/IssueActions'
+import { api, type Issue } from '@/lib/api'
 import { formatWhen } from '@/lib/time'
 
 export function IssueInspector({ issue }: { issue: Issue }) {
   const navigate = useNavigate()
-  const qc = useQueryClient()
   const detail = useQuery({
     queryKey: ['issue-detail', issue.public_id],
     queryFn: () => api.issue(issue.public_id),
-  })
-  const act = useMutation({
-    mutationFn: (action: IssueAction) => api.issueAction(issue.public_id, action),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['issue-detail', issue.public_id] })
-      qc.invalidateQueries({ queryKey: ['issues'] })
-      qc.invalidateQueries({ queryKey: ['projects'] })
-    },
   })
 
   const event = detail.data?.event
@@ -46,25 +38,11 @@ export function IssueInspector({ issue }: { issue: Issue }) {
           {frames.map((f) => `\n  ${f.filename ?? f.abs_path}${f.lineno != null ? `, line ${f.lineno}` : ''}`).join('')}
         </pre>
       ) : null}
-      <div className="mt-3 flex flex-wrap gap-2">
-        {issue.status !== 'resolved' ? (
-          <Button size="sm" onClick={() => act.mutate('resolve')} disabled={act.isPending}>
-            Resolve
-          </Button>
-        ) : (
-          <Button size="sm" variant="secondary" onClick={() => act.mutate('unresolve')} disabled={act.isPending}>
-            Unresolve
-          </Button>
-        )}
-        {issue.status !== 'muted' ? (
-          <Button size="sm" variant="outline" onClick={() => act.mutate('mute')} disabled={act.isPending}>
-            Mute
-          </Button>
-        ) : (
-          <Button size="sm" variant="outline" onClick={() => act.mutate('unmute')} disabled={act.isPending}>
-            Unmute
-          </Button>
-        )}
+      <div className="mt-3">
+        <IssueActions
+          issue={issue}
+          onMoved={(next) => navigate({ to: '/issues/$id', params: { id: next.public_id } })}
+        />
       </div>
       <Button
         size="sm"
