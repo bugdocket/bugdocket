@@ -59,6 +59,21 @@ func TestListIssuesFilters(t *testing.T) {
 	if len(unassignedPeople) != 2 {
 		t.Fatalf("unassigned people: %d", len(unassignedPeople))
 	}
+
+	openAndResolved, err := in.store.ListIssues(in.ctx, in.user, []string{"open", "resolved"}, []string{"all"}, nil, nil, 1, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(openAndResolved.Items) != 2 {
+		t.Fatalf("open+resolved all-env: %d", len(openAndResolved.Items))
+	}
+	prodAndStaging, err := in.store.ListIssues(in.ctx, in.user, []string{"all"}, []string{"production", "staging"}, nil, nil, 1, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(prodAndStaging.Items) != 2 {
+		t.Fatalf("production+staging: %d", len(prodAndStaging.Items))
+	}
 }
 
 func TestListIssuesPagination(t *testing.T) {
@@ -69,7 +84,7 @@ func TestListIssuesPagination(t *testing.T) {
 		}))
 	}
 
-	first, err := in.store.ListIssues(in.ctx, in.user, "open", "", nil, nil, 0, 0)
+	first, err := in.store.ListIssues(in.ctx, in.user, []string{"open"}, []string{""}, nil, nil, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +92,7 @@ func TestListIssuesPagination(t *testing.T) {
 		t.Fatalf("page 1 default: total=%d page=%d size=%d n=%d", first.Total, first.Page, first.PageSize, len(first.Items))
 	}
 
-	second, err := in.store.ListIssues(in.ctx, in.user, "open", "", nil, nil, 2, 25)
+	second, err := in.store.ListIssues(in.ctx, in.user, []string{"open"}, []string{""}, nil, nil, 2, 25)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +103,7 @@ func TestListIssuesPagination(t *testing.T) {
 		t.Fatalf("page 2 repeated %s", second.Items[0].PublicID)
 	}
 
-	clamped, err := in.store.ListIssues(in.ctx, in.user, "open", "", nil, nil, 99, 25)
+	clamped, err := in.store.ListIssues(in.ctx, in.user, []string{"open"}, []string{""}, nil, nil, 99, 25)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +129,7 @@ func TestListIssuesAssigneeAndMemberVisibility(t *testing.T) {
 	if len(ownerSees) != 1 {
 		t.Fatalf("owner: %d", len(ownerSees))
 	}
-	memberList, err := in.store.ListIssues(in.ctx, member, "open", "", nil, nil, 1, 100)
+	memberList, err := in.store.ListIssues(in.ctx, member, []string{"open"}, []string{""}, nil, nil, 1, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +161,7 @@ func TestListIssuesAssigneeAndMemberVisibility(t *testing.T) {
 	if moved.PublicID != "PAY-1" {
 		t.Fatalf("moved id %s", moved.PublicID)
 	}
-	memberList, err = in.store.ListIssues(in.ctx, member, "open", "", nil, nil, 1, 100)
+	memberList, err = in.store.ListIssues(in.ctx, member, []string{"open"}, []string{""}, nil, nil, 1, 100)
 	if err != nil {
 		t.Fatal(err)
 	}

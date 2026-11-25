@@ -404,7 +404,7 @@ func (s *Server) issues(c *gin.Context) {
 	}
 	page, _ := strconv.Atoi(c.Query("page"))
 	pageSize, _ := strconv.Atoi(c.Query("page_size"))
-	list, err := s.Store.ListIssues(c.Request.Context(), u, c.Query("status"), c.Query("env"), c.QueryArray("project"), c.QueryArray("assignee"), page, pageSize)
+	list, err := s.Store.ListIssues(c.Request.Context(), u, c.QueryArray("status"), c.QueryArray("env"), c.QueryArray("project"), c.QueryArray("assignee"), page, pageSize)
 	if err != nil {
 		writeErr(c, err)
 		return

@@ -1911,9 +1911,10 @@ export interface operations {
     getIssues: {
         parameters: {
             query?: {
-                status?: "open" | "muted" | "resolved" | "all";
-                /** @description Empty means production/prod. `all` means every environment. */
-                env?: string;
+                /** @description Repeat for multiple statuses. Empty defaults to open. `all` means every status. */
+                status?: ("open" | "muted" | "resolved" | "all")[];
+                /** @description Repeat for multiple environments. Empty means production/prod. `all` means every environment. `production` matches production and prod. */
+                env?: string[];
                 /** @description Repeat for multiple keys (APP, PAY). `unassigned` includes issues with no project. Empty means all. */
                 project?: string[];
                 /** @description Repeat for multiple people. User uuid, or `unassigned` for issues with no assignee. */

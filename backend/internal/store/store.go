@@ -551,6 +551,69 @@ func parseAssigneeFilter(raw []string) (ids []string, includeUnassigned bool) {
 	return ids, includeUnassigned
 }
 
+func parseStatusFilter(raw []string) (statuses []string, all bool) {
+	if len(raw) == 0 {
+		return []string{"open"}, false
+	}
+	seen := map[string]bool{}
+	for _, r := range raw {
+		for _, part := range strings.Split(r, ",") {
+			s := strings.ToLower(strings.TrimSpace(part))
+			if s == "" {
+				continue
+			}
+			if s == "all" {
+				return nil, true
+			}
+			if s != "open" && s != "muted" && s != "resolved" {
+				continue
+			}
+			if seen[s] {
+				continue
+			}
+			seen[s] = true
+			statuses = append(statuses, s)
+		}
+	}
+	if len(statuses) == 0 {
+		return []string{"open"}, false
+	}
+	return statuses, false
+}
+
+func parseEnvFilter(raw []string) (names []string, all, prod bool) {
+	if len(raw) == 0 {
+		return nil, false, true
+	}
+	seen := map[string]bool{}
+	for _, r := range raw {
+		for _, part := range strings.Split(r, ",") {
+			s := strings.TrimSpace(part)
+			if s == "" {
+				prod = true
+				continue
+			}
+			lower := strings.ToLower(s)
+			if lower == "all" {
+				return nil, true, false
+			}
+			if lower == "production" || lower == "prod" {
+				prod = true
+				continue
+			}
+			if seen[lower] {
+				continue
+			}
+			seen[lower] = true
+			names = append(names, s)
+		}
+	}
+	if !prod && len(names) == 0 {
+		return nil, false, true
+	}
+	return names, false, prod
+}
+
 var assigneeIDRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 const (
@@ -571,10 +634,9 @@ func clampIssuePage(page, pageSize int) (int, int) {
 	return page, pageSize
 }
 
-func issueListScope(user User, status, env string, projectKeys, assignees []string) (where string, args []any) {
-	if status == "" {
-		status = "open"
-	}
+func issueListScope(user User, statuses, envs, projectKeys, assignees []string) (where string, args []any) {
+	statusList, allStatus := parseStatusFilter(statuses)
+	envNames, allEnv, prod := parseEnvFilter(envs)
 	where = `
 		WHERE i.organisation_id = $1`
 	args = []any{user.OrganisationID}
@@ -608,27 +670,34 @@ func issueListScope(user User, status, env string, projectKeys, assignees []stri
 		args = append(args, assigneeIDs)
 		n++
 	}
-	if status != "all" {
-		where += ` AND i.status = $` + itoa(n)
-		args = append(args, status)
+	if !allStatus {
+		where += ` AND i.status = ANY($` + itoa(n) + `)`
+		args = append(args, statusList)
 		n++
 	}
-	if env == "" {
-		where += ` AND i.environments && ARRAY['production','prod']`
-	} else if env != "all" {
-		where += ` AND $` + itoa(n) + ` = ANY (i.environments)`
-		args = append(args, env)
+	if !allEnv {
+		if prod && len(envNames) > 0 {
+			where += ` AND (i.environments && ARRAY['production','prod'] OR i.environments && $` + itoa(n) + `)`
+			args = append(args, envNames)
+			n++
+		} else if prod {
+			where += ` AND i.environments && ARRAY['production','prod']`
+		} else {
+			where += ` AND i.environments && $` + itoa(n)
+			args = append(args, envNames)
+			n++
+		}
 	}
 	return where, args
 }
 
-func (s *Store) ListIssues(ctx context.Context, user User, status, env string, projectKeys, assignees []string, page, pageSize int) (IssueList, error) {
+func (s *Store) ListIssues(ctx context.Context, user User, statuses, envs, projectKeys, assignees []string, page, pageSize int) (IssueList, error) {
 	var out IssueList
 	if err := s.expireMutes(ctx, user.OrganisationID); err != nil {
 		return out, err
 	}
 	page, pageSize = clampIssuePage(page, pageSize)
-	where, args := issueListScope(user, status, env, projectKeys, assignees)
+	where, args := issueListScope(user, statuses, envs, projectKeys, assignees)
 	countQ := `SELECT COUNT(*) FROM issues i
 		LEFT JOIN projects p ON p.id = i.project_id
 		LEFT JOIN teams t ON t.id = p.team_id` + where

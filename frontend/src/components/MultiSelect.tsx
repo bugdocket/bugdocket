@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 export type SelectOption = { value: string; label: string }
 
 export const selectTriggerClass =
-  'flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-card px-3 text-left text-sm outline-none ring-primary/30 focus-visible:ring-2'
+  'flex h-8 w-full items-center justify-between gap-1.5 rounded-lg border border-input bg-card py-2 pr-2 pl-2.5 text-left text-sm whitespace-nowrap outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
 
 function SelectTrigger({
   children,
@@ -28,7 +28,7 @@ function SelectTrigger({
   return (
     <DropdownMenuTrigger type="button" aria-label={ariaLabel} className={cn(selectTriggerClass, className)}>
       <span className={cn('min-w-0 truncate', muted && 'text-muted-foreground')}>{children}</span>
-      <ChevronDownIcon className="size-4 shrink-0 opacity-70" />
+      <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" />
     </DropdownMenuTrigger>
   )
 }
