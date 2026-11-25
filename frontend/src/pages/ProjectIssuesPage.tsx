@@ -36,8 +36,8 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
         description={
           project ? (
             <div className="mt-1.5 flex flex-wrap gap-1.5">
-              <Badge>{project.team_name}</Badge>
-              {project.is_default ? <Badge>default</Badge> : null}
+              <Badge kind="Team">{project.team_name}</Badge>
+              {project.is_default ? <Badge kind="Default">yes</Badge> : null}
             </div>
           ) : undefined
         }
