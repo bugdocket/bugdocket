@@ -85,7 +85,7 @@ export function IssueList({
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium">{issue.title}</span>
                   {hideProject ? null : (
-                    <Badge variant="secondary" className="mt-0.5 max-w-full">
+                    <Badge className="mt-0.5 max-w-full">
                       <span className="truncate">{issue.project_name ?? 'Unassigned'}</span>
                     </Badge>
                   )}
