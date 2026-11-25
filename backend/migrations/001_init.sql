@@ -1,3 +1,4 @@
+-- +goose Up
 CREATE EXTENSION IF NOT EXISTS citext;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
@@ -210,3 +211,8 @@ CREATE TABLE api_tokens (
 );
 
 CREATE INDEX api_tokens_user_id_idx ON api_tokens (user_id);
+
+-- +goose Down
+DROP TABLE IF EXISTS api_tokens, events, issue_history, issues, routing_rules, projects, ingest_keys, invite_teams, invites, team_members, teams, sessions, users, organisations CASCADE;
+DROP EXTENSION IF EXISTS pgcrypto;
+DROP EXTENSION IF EXISTS citext;

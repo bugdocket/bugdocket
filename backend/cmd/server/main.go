@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"path/filepath"
 	"time"
 
 	"bugdocket/internal/httpapi"
@@ -22,11 +21,7 @@ func main() {
 	frontend := getenv("FRONTEND_ORIGIN", "http://localhost:5173")
 
 	ctx := context.Background()
-	migrations := os.Getenv("MIGRATIONS_DIR")
-	if migrations == "" {
-		migrations = findMigrations()
-	}
-	if err := store.Migrate(ctx, dbURL, migrations); err != nil {
+	if err := store.Migrate(ctx, dbURL); err != nil {
 		log.Error("migrate", "err", err)
 		os.Exit(1)
 	}
@@ -51,14 +46,4 @@ func getenv(k, def string) string {
 		return v
 	}
 	return def
-}
-
-func findMigrations() string {
-	candidates := []string{"migrations", "backend/migrations"}
-	for _, c := range candidates {
-		if _, err := os.Stat(filepath.Join(c, "001_init.sql")); err == nil {
-			return c
-		}
-	}
-	return "migrations"
 }

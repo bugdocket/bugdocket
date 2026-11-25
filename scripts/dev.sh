@@ -74,7 +74,6 @@ echo "API  http://127.0.0.1:8080  (Swagger /swagger/)"
   export DATABASE_URL="${DATABASE_URL:-postgres://bugdocket:bugdocket@127.0.0.1:5432/bugdocket?sslmode=disable}"
   export PUBLIC_URL="${PUBLIC_URL:-http://127.0.0.1:8080}"
   export FRONTEND_ORIGIN="${FRONTEND_ORIGIN:-http://localhost:5173}"
-  export MIGRATIONS_DIR="${MIGRATIONS_DIR:-migrations}"
   exec go run ./cmd/server
 ) &
 api_pid=$!

@@ -5,19 +5,21 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 	"unicode"
 
+	"bugdocket/migrations"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -67,52 +69,21 @@ func Connect(ctx context.Context, url string) (*Store, error) {
 
 func (s *Store) Close() { s.pool.Close() }
 
-func Migrate(ctx context.Context, url, migrationsDir string) error {
-	cfg, err := pgxpool.ParseConfig(url)
+func Migrate(ctx context.Context, url string) error {
+	db, err := sql.Open("pgx", url)
 	if err != nil {
-		return wrap("migrate parse url", err)
+		return wrap("migrate open", err)
 	}
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	defer db.Close()
+	if err := db.PingContext(ctx); err != nil {
+		return wrap("migrate ping", err)
+	}
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS)
 	if err != nil {
-		return wrap("migrate connect", err)
+		return wrap("migrate provider", err)
 	}
-	defer pool.Close()
-	_, err = pool.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
-		filename text PRIMARY KEY,
-		applied_at timestamptz NOT NULL DEFAULT now()
-	)`)
-	if err != nil {
-		return wrap("migrate schema table", err)
-	}
-	entries, err := os.ReadDir(migrationsDir)
-	if err != nil {
-		return wrap("migrate read dir", err)
-	}
-	var files []string
-	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), ".sql") {
-			files = append(files, e.Name())
-		}
-	}
-	sort.Strings(files)
-	for _, name := range files {
-		var applied bool
-		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE filename = $1)`, name).Scan(&applied); err != nil {
-			return wrap("migrate check applied", err)
-		}
-		if applied {
-			continue
-		}
-		body, err := os.ReadFile(filepath.Join(migrationsDir, name))
-		if err != nil {
-			return wrap("migrate read "+name, err)
-		}
-		if _, err := pool.Exec(ctx, string(body)); err != nil {
-			return fmt.Errorf("%s: %w", name, err)
-		}
-		if _, err := pool.Exec(ctx, `INSERT INTO schema_migrations (filename) VALUES ($1)`, name); err != nil {
-			return wrap("migrate record "+name, err)
-		}
+	if _, err := provider.Up(ctx); err != nil {
+		return wrap("migrate up", err)
 	}
 	return nil
 }
