@@ -189,12 +189,7 @@ func render(tables []table, fks []foreignKey) string {
 			b.WriteString(mermaidType(c.dataType))
 			b.WriteByte(' ')
 			b.WriteString(c.name)
-			if c.pk {
-				b.WriteString(" PK")
-			}
-			if c.fk {
-				b.WriteString(" FK")
-			}
+			b.WriteString(mermaidKeys(c))
 			b.WriteByte('\n')
 		}
 		b.WriteString("    }\n")
@@ -218,6 +213,20 @@ func writeRelationships(b *strings.Builder, fks []foreignKey) {
 		seen[line] = true
 		b.WriteString(line)
 	}
+}
+
+func mermaidKeys(c column) string {
+	var keys []string
+	if c.pk {
+		keys = append(keys, "PK")
+	}
+	if c.fk {
+		keys = append(keys, "FK")
+	}
+	if len(keys) == 0 {
+		return ""
+	}
+	return " " + strings.Join(keys, ", ")
 }
 
 func mermaidType(t string) string {

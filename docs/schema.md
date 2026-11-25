@@ -78,8 +78,8 @@ erDiagram
         timestamptz updated_at
     }
     invite_teams {
-        uuid invite_id PK FK
-        uuid team_id PK FK
+        uuid invite_id PK, FK
+        uuid team_id PK, FK
     }
     invites {
         uuid id PK
@@ -171,8 +171,8 @@ erDiagram
         timestamptz last_seen_at
     }
     team_members {
-        uuid team_id PK FK
-        uuid user_id PK FK
+        uuid team_id PK, FK
+        uuid user_id PK, FK
         timestamptz created_at
     }
     teams {

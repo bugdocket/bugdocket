@@ -2,6 +2,19 @@ package main
 
 import "testing"
 
+func TestMermaidKeys(t *testing.T) {
+	t.Parallel()
+	if got := mermaidKeys(column{pk: true, fk: true}); got != " PK, FK" {
+		t.Fatalf("pk+fk: %q", got)
+	}
+	if got := mermaidKeys(column{pk: true}); got != " PK" {
+		t.Fatalf("pk: %q", got)
+	}
+	if got := mermaidKeys(column{}); got != "" {
+		t.Fatalf("none: %q", got)
+	}
+}
+
 func TestMermaidType(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
