@@ -22,7 +22,23 @@ const tabs = [
 
 type Tab = (typeof tabs)[number]['id']
 
-export function IssuePage({ id }: { id: string }) {
+export function IssuesBackLink({ from }: { from?: string }) {
+  const className = 'text-sm text-muted-foreground hover:underline'
+  if (from) {
+    return (
+      <Link to="/projects/$key" params={{ key: from }} className={className}>
+        ← Issues
+      </Link>
+    )
+  }
+  return (
+    <Link to="/issues" className={className}>
+      ← Issues
+    </Link>
+  )
+}
+
+export function IssuePage({ id, from }: { id: string; from?: string }) {
   const qc = useQueryClient()
   const [tab, setTab] = useState<Tab>('details')
   const [eventId, setEventId] = useState<string | undefined>()
@@ -65,9 +81,7 @@ export function IssuePage({ id }: { id: string }) {
 
   return (
     <Shell>
-      <Link to="/issues" className="text-sm text-muted-foreground hover:underline">
-        ← Issues
-      </Link>
+      <IssuesBackLink from={from} />
       <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="font-mono text-xs text-muted-foreground">{issue.public_id}</p>

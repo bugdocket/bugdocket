@@ -5,7 +5,7 @@ import { StatusPill } from '@/components/StatusPill'
 import { api, type Issue, type IssueAction } from '@/lib/api'
 import { formatWhen } from '@/lib/time'
 
-export function IssueInspector({ issue }: { issue: Issue }) {
+export function IssueInspector({ issue, fromProject }: { issue: Issue; fromProject?: string }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const detail = useQuery({
@@ -70,7 +70,13 @@ export function IssueInspector({ issue }: { issue: Issue }) {
         size="sm"
         variant="ghost"
         className="mt-2 px-0"
-        onClick={() => navigate({ to: '/issues/$id', params: { id: issue.public_id } })}
+        onClick={() =>
+          navigate({
+            to: '/issues/$id',
+            params: { id: issue.public_id },
+            search: fromProject ? { from: fromProject } : {},
+          })
+        }
       >
         Open issue
       </Button>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { IssueInspector } from '@/components/IssueInspector'
@@ -10,6 +10,11 @@ import { formatCompactWhen } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 const PAGE_SIZE = 25
+
+export function projectKeyFromPath(pathname: string): string | undefined {
+  const match = /^\/projects\/([^/]+)$/.exec(pathname)
+  return match?.[1]
+}
 
 export function IssueList({
   issues,
@@ -23,6 +28,7 @@ export function IssueList({
   hideProject?: boolean
 }) {
   const navigate = useNavigate()
+  const fromProject = useRouterState({ select: (s) => projectKeyFromPath(s.location.pathname) })
   const mobile = useIsMobile()
   const [page, setPage] = useState(0)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -43,7 +49,11 @@ export function IssueList({
   }, [selected, selectedId])
 
   function open(issue: Issue) {
-    navigate({ to: '/issues/$id', params: { id: issue.public_id } })
+    navigate({
+      to: '/issues/$id',
+      params: { id: issue.public_id },
+      search: fromProject ? { from: fromProject } : {},
+    })
   }
 
   function onRow(issue: Issue) {
@@ -106,7 +116,7 @@ export function IssueList({
             )
           })}
         </div>
-        {selected && !mobile ? <IssueInspector issue={selected} /> : null}
+        {selected && !mobile ? <IssueInspector issue={selected} fromProject={fromProject} /> : null}
       </div>
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
