@@ -1,0 +1,134 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { useState } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { EventDetails } from '@/components/issue/EventDetails'
+import { EventList } from '@/components/issue/EventList'
+import { GroupingPanel } from '@/components/issue/GroupingPanel'
+import { HistoryList } from '@/components/issue/HistoryList'
+import { TagBreakdown } from '@/components/issue/TagBreakdown'
+import { api, type IssueAction } from '@/lib/api'
+import { Shell } from '@/components/Shell'
+
+const tabs = [
+  { id: 'details', label: 'Event details' },
+  { id: 'events', label: 'Event list' },
+  { id: 'tags', label: 'Tags' },
+  { id: 'grouping', label: 'Grouping' },
+  { id: 'history', label: 'History' },
+] as const
+
+type Tab = (typeof tabs)[number]['id']
+
+export function IssuePage({ id }: { id: string }) {
+  const qc = useQueryClient()
+  const [tab, setTab] = useState<Tab>('details')
+  const [eventId, setEventId] = useState<string | undefined>()
+  const q = useQuery({ queryKey: ['issue-detail', id, eventId ?? ''], queryFn: () => api.issue(id, eventId) })
+  const act = useMutation({
+    mutationFn: (action: IssueAction) => api.issueAction(id, action),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['issue-detail', id] })
+      qc.invalidateQueries({ queryKey: ['issues'] })
+    },
+  })
+
+  if (q.isLoading) {
+    return (
+      <Shell>
+        <p className="text-sm text-muted-foreground">Loading…</p>
+      </Shell>
+    )
+  }
+  if (q.error || !q.data?.issue || !q.data.events || !q.data.trend) {
+    return (
+      <Shell>
+        <p className="text-sm text-destructive">{q.error?.message ?? 'Not found'}</p>
+      </Shell>
+    )
+  }
+
+  const { issue } = q.data
+
+  function selectEvent(eid: string) {
+    setEventId(eid)
+    setTab('details')
+  }
+
+  function selectDate(date: string) {
+    const match = q.data?.events.find((e) => e.timestamp.slice(0, 10) === date)
+    if (match) selectEvent(match.event_id)
+  }
+
+  return (
+    <Shell>
+      <Link to="/issues" className="text-sm text-muted-foreground hover:underline">
+        ← Issues
+      </Link>
+      <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="font-mono text-xs text-muted-foreground">{issue.public_id}</p>
+          <h1 className="text-xl font-semibold tracking-tight">{issue.title}</h1>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {issue.team_name ? <Badge>{issue.team_name}</Badge> : null}
+            <Badge>{issue.project_name ?? 'Unassigned'}</Badge>
+            <Badge>{issue.status}</Badge>
+            {issue.last_environment ? <Badge>{issue.last_environment}</Badge> : null}
+          </div>
+        </div>
+        <div className="flex gap-2">
+          {issue.status !== 'resolved' ? (
+            <Button size="sm" onClick={() => act.mutate('resolve')}>
+              Resolve
+            </Button>
+          ) : (
+            <Button size="sm" variant="secondary" onClick={() => act.mutate('unresolve')}>
+              Unresolve
+            </Button>
+          )}
+          {issue.status !== 'muted' ? (
+            <Button size="sm" variant="outline" onClick={() => act.mutate('mute')}>
+              Mute
+            </Button>
+          ) : (
+            <Button size="sm" variant="outline" onClick={() => act.mutate('unmute')}>
+              Unmute
+            </Button>
+          )}
+        </div>
+      </div>
+      <p className="mt-3 text-sm text-muted-foreground">
+        {issue.count} times
+        {issue.last_release ? ` · ${issue.count_in_current_release} since the ${issue.last_release} release` : ''}
+        {issue.culprit ? ` · ${issue.culprit}` : ''}
+      </p>
+
+      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="mt-6 gap-0">
+        <TabsList variant="line" className="h-auto w-full justify-start rounded-none border-b border-border bg-transparent p-0">
+          {tabs.map((t) => (
+            <TabsTrigger key={t.id} value={t.id} className="rounded-none">
+              {t.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="details" className="mt-6">
+          <EventDetails data={q.data} onSelectEvent={selectEvent} onSelectDate={selectDate} />
+        </TabsContent>
+        <TabsContent value="events" className="mt-6">
+          <EventList data={q.data} onSelect={selectEvent} />
+        </TabsContent>
+        <TabsContent value="tags" className="mt-6">
+          <TagBreakdown tags={q.data.tags} />
+        </TabsContent>
+        <TabsContent value="grouping" className="mt-6">
+          <GroupingPanel grouping={q.data.grouping} />
+        </TabsContent>
+        <TabsContent value="history" className="mt-6">
+          <HistoryList history={q.data.history} />
+        </TabsContent>
+      </Tabs>
+    </Shell>
+  )
+}

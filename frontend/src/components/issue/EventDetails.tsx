@@ -1,0 +1,162 @@
+import type { ReactNode } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Stack } from '@/components/issue/Stack'
+import { TrendChart } from '@/components/issue/TrendChart'
+import type { IssueDetail, IssueEventSummary } from '@/lib/api'
+import { formatWhen } from '@/lib/time'
+
+export function EventDetails({
+  data,
+  onSelectEvent,
+  onSelectDate,
+}: {
+  data: IssueDetail
+  onSelectEvent: (id: string) => void
+  onSelectDate: (date: string) => void
+}) {
+  const event = data.event
+  const idx = event ? data.events.findIndex((e) => e.event_id === event.event_id) : -1
+  const newer: IssueEventSummary | undefined = idx > 0 ? data.events[idx - 1] : undefined
+  const older: IssueEventSummary | undefined = idx >= 0 ? data.events[idx + 1] : undefined
+
+  if (!event) {
+    return <p className="text-sm text-muted-foreground">No retained events.</p>
+  }
+
+  const tagEntries = Object.entries(event.tags ?? {})
+
+  return (
+    <div className="grid gap-6">
+      <Card>
+        <TrendChart trend={data.trend} onSelectDate={onSelectDate} />
+      </Card>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="text-sm text-muted-foreground">
+          <span className="font-mono text-xs">{event.event_id}</span>
+          <span className="mx-2">·</span>
+          {formatWhen(event.timestamp)}
+          {event.platform ? (
+            <>
+              <span className="mx-2">·</span>
+              {event.platform}
+            </>
+          ) : null}
+        </div>
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" disabled={!newer} onClick={() => newer && onSelectEvent(newer.event_id)}>
+            Newer
+          </Button>
+          <Button size="sm" variant="outline" disabled={!older} onClick={() => older && onSelectEvent(older.event_id)}>
+            Older
+          </Button>
+        </div>
+      </div>
+
+      {event.exceptions?.length ? (
+        <Stack exceptions={event.exceptions} />
+      ) : event.message ? (
+        <pre className="overflow-auto rounded-lg border border-border bg-card p-4 font-mono text-sm">{event.message}</pre>
+      ) : (
+        <p className="text-sm text-muted-foreground">No stacktrace on this event.</p>
+      )}
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <MetaCard title="Event">
+          <Row k="environment" v={event.environment} />
+          <Row k="release" v={event.release} />
+          <Row k="level" v={event.level} />
+          <Row k="handled" v={event.handled == null ? null : String(event.handled)} />
+          <Row k="transaction" v={event.transaction} />
+          <Row k="server" v={event.server_name} />
+          <Row k="logger" v={event.logger} />
+          <Row k="culprit" v={event.culprit} />
+        </MetaCard>
+        {event.user ? (
+          <MetaCard title="User">
+            <Row k="id" v={event.user.id} />
+            <Row k="email" v={event.user.email} />
+            <Row k="username" v={event.user.username} />
+            <Row k="ip" v={event.user.ip_address} />
+          </MetaCard>
+        ) : null}
+        {event.request ? (
+          <MetaCard title="Request">
+            <Row k="method" v={event.request.method} />
+            <Row k="url" v={event.request.url} />
+            <Row k="query" v={event.request.query_string} />
+            {event.request.headers
+              ? Object.entries(event.request.headers).map(([k, v]) => <Row key={k} k={k} v={v} />)
+              : null}
+          </MetaCard>
+        ) : null}
+        {tagEntries.length ? (
+          <MetaCard title="Tags">
+            <div className="flex flex-wrap gap-1.5">
+              {tagEntries.map(([k, v]) => (
+                <Badge key={k}>
+                  {k}={v}
+                </Badge>
+              ))}
+            </div>
+          </MetaCard>
+        ) : null}
+      </div>
+
+      {event.contexts && Object.keys(event.contexts).length > 0 ? (
+        <Card>
+          <h2 className="mb-2 text-sm font-medium">Contexts</h2>
+          <pre className="overflow-auto font-mono text-xs">{JSON.stringify(event.contexts, null, 2)}</pre>
+        </Card>
+      ) : null}
+      {event.extra && Object.keys(event.extra).length > 0 ? (
+        <Card>
+          <h2 className="mb-2 text-sm font-medium">Extra</h2>
+          <pre className="overflow-auto font-mono text-xs">{JSON.stringify(event.extra, null, 2)}</pre>
+        </Card>
+      ) : null}
+      {event.breadcrumbs?.length ? (
+        <Card>
+          <h2 className="mb-3 text-sm font-medium">Breadcrumbs</h2>
+          <ol className="grid gap-2">
+            {event.breadcrumbs.map((b, i) => (
+              <li key={i} className="border-l-2 border-border pl-3 font-mono text-xs">
+                <span className="text-muted-foreground">
+                  {[b.timestamp, b.category, b.level, b.type].filter(Boolean).join(' · ')}
+                </span>
+                {b.message ? <div>{b.message}</div> : null}
+                {b.data ? <pre className="text-muted-foreground">{JSON.stringify(b.data)}</pre> : null}
+              </li>
+            ))}
+          </ol>
+        </Card>
+      ) : null}
+
+      <details className="rounded-lg border border-border bg-card p-4">
+        <summary className="cursor-pointer text-sm font-medium">Raw event</summary>
+        <pre className="mt-3 max-h-[480px] overflow-auto font-mono text-xs">{JSON.stringify(event.payload, null, 2)}</pre>
+      </details>
+    </div>
+  )
+}
+
+function MetaCard({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Card className="grid gap-1.5">
+      <h2 className="text-sm font-medium">{title}</h2>
+      {children}
+    </Card>
+  )
+}
+
+function Row({ k, v }: { k: string; v?: string | null }) {
+  if (!v) return null
+  return (
+    <div className="grid grid-cols-[7rem_1fr] gap-2 text-sm">
+      <dt className="text-muted-foreground">{k}</dt>
+      <dd className="break-all font-mono text-xs">{v}</dd>
+    </div>
+  )
+}

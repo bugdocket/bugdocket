@@ -1,0 +1,116 @@
+import { useQuery } from '@tanstack/react-query'
+import { Link, useRouterState } from '@tanstack/react-router'
+import { Bug, FolderKanban, Settings } from 'lucide-react'
+import { BrandMark } from '@/components/BrandMark'
+import { UserMenu } from '@/components/UserMenu'
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+} from '@/components/ui/sidebar'
+import { api, type User } from '@/lib/api'
+
+const PROJECT_LIMIT = 10
+
+export function AppSidebar({
+  role,
+  user,
+  avatarRev,
+}: {
+  role?: string
+  user?: User
+  avatarRev?: number
+}) {
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
+  const listed = projects.data?.slice(0, PROJECT_LIMIT) ?? []
+  const currentKey = pathname.startsWith('/projects/') ? pathname.slice('/projects/'.length).split('/')[0] : ''
+  const issuesActive = pathname === '/issues' || pathname.startsWith('/issues/')
+  const projectsSectionActive = pathname === '/projects' || pathname.startsWith('/projects/')
+  const settingsActive = pathname.startsWith('/settings')
+
+  return (
+    <Sidebar collapsible="icon">
+      <SidebarHeader>
+        <Link
+          to="/issues"
+          className="flex items-center gap-2 overflow-hidden rounded-md px-1.5 py-1 text-sidebar-foreground group-data-[collapsible=icon]:px-0"
+        >
+          <BrandMark className="bg-sidebar-primary" />
+          <span className="truncate font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
+            bugdocket
+          </span>
+        </Link>
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={projectsSectionActive && !currentKey} tooltip="Projects">
+                  <Link to="/projects" activeOptions={{ exact: true }}>
+                    <FolderKanban />
+                    <span>Projects</span>
+                  </Link>
+                </SidebarMenuButton>
+                <SidebarMenuSub>
+                  {listed.map((p) => (
+                    <SidebarMenuSubItem key={p.id}>
+                      <SidebarMenuSubButton asChild isActive={p.key === currentKey}>
+                        <Link to="/projects/$key" params={{ key: p.key }} activeOptions={{ exact: true }}>
+                          <span className="font-mono">{p.key}</span>
+                          <span className="truncate text-sidebar-foreground/65">{p.name}</span>
+                        </Link>
+                      </SidebarMenuSubButton>
+                    </SidebarMenuSubItem>
+                  ))}
+                  {(projects.data?.length ?? 0) > PROJECT_LIMIT ? (
+                    <SidebarMenuSubItem>
+                      <SidebarMenuSubButton asChild isActive={pathname === '/projects'}>
+                        <Link to="/projects" activeOptions={{ exact: true }}>
+                          More
+                        </Link>
+                      </SidebarMenuSubButton>
+                    </SidebarMenuSubItem>
+                  ) : null}
+                </SidebarMenuSub>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={issuesActive} tooltip="Issues">
+                  <Link to="/issues" activeOptions={{ exact: true }}>
+                    <Bug />
+                    <span>Issues</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              {role === 'owner' ? (
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild isActive={settingsActive} tooltip="Settings">
+                    <Link to="/settings" activeOptions={{ exact: true }}>
+                      <Settings />
+                      <span>Settings</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ) : null}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+      {user?.email ? (
+        <SidebarFooter>
+          <UserMenu email={user.email} name={user.name} hasAvatar={user.has_avatar} avatarRev={avatarRev} />
+        </SidebarFooter>
+      ) : null}
+    </Sidebar>
+  )
+}

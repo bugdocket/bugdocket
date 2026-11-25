@@ -1,0 +1,762 @@
+// Package store is the Postgres persistence layer for bugdocket.
+package store
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/crypto/bcrypt"
+)
+
+var ErrNotFound = errors.New("not found")
+var ErrConflict = errors.New("conflict")
+var ErrUnauthorized = errors.New("unauthorized")
+var ErrForbidden = errors.New("forbidden")
+var ErrBadRequest = errors.New("bad request")
+
+func badRequest(msg string) error {
+	return fmt.Errorf("%w: %s", ErrBadRequest, msg)
+}
+
+func conflict(msg string) error {
+	return fmt.Errorf("%w: %s", ErrConflict, msg)
+}
+
+func wrap(op string, err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrUnauthorized) || errors.Is(err, ErrForbidden) || errors.Is(err, ErrConflict) || errors.Is(err, ErrBadRequest) {
+		return err
+	}
+	return fmt.Errorf("%s: %w", op, err)
+}
+
+type Store struct {
+	pool *pgxpool.Pool
+}
+
+func Connect(ctx context.Context, url string) (*Store, error) {
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, wrap("parse database url", err)
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, wrap("connect database", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, wrap("ping database", err)
+	}
+	return &Store{pool: pool}, nil
+}
+
+func (s *Store) Close() { s.pool.Close() }
+
+func Migrate(ctx context.Context, url, migrationsDir string) error {
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return wrap("migrate parse url", err)
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return wrap("migrate connect", err)
+	}
+	defer pool.Close()
+	_, err = pool.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
+		filename text PRIMARY KEY,
+		applied_at timestamptz NOT NULL DEFAULT now()
+	)`)
+	if err != nil {
+		return wrap("migrate schema table", err)
+	}
+	entries, err := os.ReadDir(migrationsDir)
+	if err != nil {
+		return wrap("migrate read dir", err)
+	}
+	var files []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".sql") {
+			files = append(files, e.Name())
+		}
+	}
+	sort.Strings(files)
+	for _, name := range files {
+		var applied bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE filename = $1)`, name).Scan(&applied); err != nil {
+			return wrap("migrate check applied", err)
+		}
+		if applied {
+			continue
+		}
+		body, err := os.ReadFile(filepath.Join(migrationsDir, name))
+		if err != nil {
+			return wrap("migrate read "+name, err)
+		}
+		if _, err := pool.Exec(ctx, string(body)); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO schema_migrations (filename) VALUES ($1)`, name); err != nil {
+			return wrap("migrate record "+name, err)
+		}
+	}
+	return nil
+}
+
+func (s *Store) NeedsSetup(ctx context.Context) (bool, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&n)
+	return n == 0, wrap("needs setup", err)
+}
+
+type SetupInput struct {
+	Email       string
+	Password    string
+	OrgName     string
+	TeamName    string
+	ProjectName string
+	ProjectKey  string
+}
+
+type SetupResult struct {
+	DSN        string
+	PublicKey  string
+	ProjectKey string
+}
+
+func (s *Store) Setup(ctx context.Context, in SetupInput, publicURL string) (SetupResult, error) {
+	var out SetupResult
+	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return out, err
+	}
+	pub, sec, err := randomKeyPair()
+	if err != nil {
+		return out, err
+	}
+	key := in.ProjectKey
+	if key == "" {
+		key = projectKeyFromName(in.ProjectName)
+	}
+	slug := slugify(in.ProjectName)
+	teamSlug := slugify(in.TeamName)
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return out, err
+	}
+	defer tx.Rollback(ctx)
+
+	var orgID, userID, teamID, projectID string
+	if err := tx.QueryRow(ctx, `INSERT INTO organisations (name) VALUES ($1) RETURNING id`, in.OrgName).Scan(&orgID); err != nil {
+		return out, err
+	}
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO users (organisation_id, email, password_hash, role)
+		VALUES ($1, $2, $3, 'owner') RETURNING id`, orgID, in.Email, string(hash)).Scan(&userID); err != nil {
+		return out, err
+	}
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO teams (organisation_id, name, slug) VALUES ($1, $2, $3) RETURNING id`,
+		orgID, in.TeamName, teamSlug).Scan(&teamID); err != nil {
+		return out, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, teamID, userID); err != nil {
+		return out, err
+	}
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO projects (organisation_id, team_id, name, slug, key)
+		VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+		orgID, teamID, in.ProjectName, slug, key).Scan(&projectID); err != nil {
+		return out, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE organisations SET default_project_id = $1 WHERE id = $2`, projectID, orgID); err != nil {
+		return out, err
+	}
+	var dsnID int
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO ingest_keys (organisation_id, name, public_key, secret_key)
+		VALUES ($1, 'Default', $2, $3) RETURNING dsn_id`, orgID, pub, sec).Scan(&dsnID); err != nil {
+		return out, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return out, err
+	}
+	out.DSN = formatDSN(publicURL, pub, sec, dsnID)
+	out.PublicKey = pub
+	out.ProjectKey = key
+	return out, nil
+}
+
+type User struct {
+	ID             string `json:"id"`
+	OrganisationID string `json:"organisation_id"`
+	Email          string `json:"email"`
+	Name           string `json:"name"`
+	Role           string `json:"role"`
+	HasAvatar      bool   `json:"has_avatar"`
+}
+
+func (s *Store) Login(ctx context.Context, email, password string) (User, string, error) {
+	var u User
+	var hash string
+	err := s.pool.QueryRow(ctx, `
+		SELECT id, organisation_id, email, name, role, password_hash, avatar IS NOT NULL
+		FROM users WHERE email = $1 AND disabled_at IS NULL`, email).
+		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &hash, &u.HasAvatar)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return u, "", ErrUnauthorized
+	}
+	if err != nil {
+		return u, "", err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
+		return u, "", ErrUnauthorized
+	}
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return u, "", err
+	}
+	token := hex.EncodeToString(raw)
+	sum := sha256.Sum256([]byte(token))
+	_, err = s.pool.Exec(ctx, `
+		INSERT INTO sessions (user_id, token_hash, expires_at)
+		VALUES ($1, $2, $3)`, u.ID, sum[:], time.Now().Add(30*24*time.Hour))
+	return u, token, err
+}
+
+func (s *Store) UserBySession(ctx context.Context, token string) (User, error) {
+	var u User
+	if token == "" {
+		return u, ErrUnauthorized
+	}
+	sum := sha256.Sum256([]byte(token))
+	err := s.pool.QueryRow(ctx, `
+		SELECT u.id, u.organisation_id, u.email, u.name, u.role, u.avatar IS NOT NULL
+		FROM sessions s
+		JOIN users u ON u.id = s.user_id
+		WHERE s.token_hash = $1 AND s.expires_at > now() AND u.disabled_at IS NULL`, sum[:]).
+		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &u.HasAvatar)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return u, ErrUnauthorized
+	}
+	return u, err
+}
+
+func (s *Store) UpdateMe(ctx context.Context, userID, name, email, currentPassword, newPassword string) (User, error) {
+	name = strings.TrimSpace(name)
+	email = strings.TrimSpace(email)
+	if email == "" {
+		return User{}, badRequest("email required")
+	}
+
+	var hash string
+	var u User
+	err := s.pool.QueryRow(ctx, `
+		SELECT id, organisation_id, email, name, role, coalesce(password_hash, ''), avatar IS NOT NULL
+		FROM users WHERE id = $1 AND disabled_at IS NULL`, userID).
+		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &hash, &u.HasAvatar)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, ErrUnauthorized
+	}
+	if err != nil {
+		return User{}, err
+	}
+
+	var newHash *string
+	if newPassword != "" {
+		if currentPassword == "" {
+			return User{}, badRequest("current password required")
+		}
+		if bcrypt.CompareHashAndPassword([]byte(hash), []byte(currentPassword)) != nil {
+			return User{}, badRequest("current password is wrong")
+		}
+		b, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+		if err != nil {
+			return User{}, err
+		}
+		s := string(b)
+		newHash = &s
+	}
+
+	err = s.pool.QueryRow(ctx, `
+		UPDATE users
+		SET name = $2, email = $3, password_hash = coalesce($4, password_hash), updated_at = now()
+		WHERE id = $1
+		RETURNING id, organisation_id, email, name, role, avatar IS NOT NULL`,
+		userID, name, email, newHash).
+		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &u.HasAvatar)
+	if err != nil {
+		if strings.Contains(err.Error(), "unique") {
+			return User{}, conflict("a user with that email already exists")
+		}
+		return User{}, err
+	}
+	return u, nil
+}
+
+func (s *Store) GetAvatar(ctx context.Context, userID string) ([]byte, string, error) {
+	var data []byte
+	var typ *string
+	err := s.pool.QueryRow(ctx, `
+		SELECT avatar, avatar_type FROM users WHERE id = $1 AND disabled_at IS NULL`, userID).
+		Scan(&data, &typ)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, "", ErrNotFound
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	if len(data) == 0 {
+		return nil, "", ErrNotFound
+	}
+	ct := "image/jpeg"
+	if typ != nil && *typ != "" {
+		ct = *typ
+	}
+	return data, ct, nil
+}
+
+func (s *Store) SetAvatar(ctx context.Context, userID string, data []byte, contentType string) (User, error) {
+	if len(data) == 0 {
+		return User{}, badRequest("picture required")
+	}
+	_, err := s.pool.Exec(ctx, `
+		UPDATE users SET avatar = $2, avatar_type = $3, updated_at = now()
+		WHERE id = $1 AND disabled_at IS NULL`, userID, data, contentType)
+	if err != nil {
+		return User{}, err
+	}
+	return s.userByID(ctx, userID)
+}
+
+func (s *Store) ClearAvatar(ctx context.Context, userID string) (User, error) {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE users SET avatar = NULL, avatar_type = NULL, updated_at = now()
+		WHERE id = $1 AND disabled_at IS NULL`, userID)
+	if err != nil {
+		return User{}, err
+	}
+	return s.userByID(ctx, userID)
+}
+
+func (s *Store) userByID(ctx context.Context, userID string) (User, error) {
+	var u User
+	err := s.pool.QueryRow(ctx, `
+		SELECT id, organisation_id, email, name, role, avatar IS NOT NULL
+		FROM users WHERE id = $1 AND disabled_at IS NULL`, userID).
+		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &u.HasAvatar)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, ErrUnauthorized
+	}
+	return u, err
+}
+
+func (s *Store) DeleteSession(ctx context.Context, token string) error {
+	sum := sha256.Sum256([]byte(token))
+	_, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE token_hash = $1`, sum[:])
+	return err
+}
+
+const apiTokenPrefix = "bdkt_"
+
+type APIToken struct {
+	ID          string     `json:"id"`
+	Name        string     `json:"name"`
+	TokenPrefix string     `json:"token_prefix"`
+	Token       string     `json:"token,omitempty"`
+	LastUsedAt  *time.Time `json:"last_used_at"`
+	CreatedAt   time.Time  `json:"created_at"`
+}
+
+func (s *Store) UserByAPIToken(ctx context.Context, token string) (User, error) {
+	var u User
+	if token == "" {
+		return u, ErrUnauthorized
+	}
+	sum := sha256.Sum256([]byte(token))
+	err := s.pool.QueryRow(ctx, `
+		SELECT u.id, u.organisation_id, u.email, u.name, u.role, u.avatar IS NOT NULL
+		FROM api_tokens t
+		JOIN users u ON u.id = t.user_id
+		WHERE t.token_hash = $1 AND u.disabled_at IS NULL`, sum[:]).
+		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &u.HasAvatar)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return u, ErrUnauthorized
+	}
+	if err != nil {
+		return u, err
+	}
+	_, _ = s.pool.Exec(ctx, `UPDATE api_tokens SET last_used_at = now() WHERE token_hash = $1`, sum[:])
+	return u, nil
+}
+
+func (s *Store) ListAPITokens(ctx context.Context, userID string) ([]APIToken, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, name, token_prefix, last_used_at, created_at
+		FROM api_tokens WHERE user_id = $1
+		ORDER BY created_at DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []APIToken{}
+	for rows.Next() {
+		var t APIToken
+		if err := rows.Scan(&t.ID, &t.Name, &t.TokenPrefix, &t.LastUsedAt, &t.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) CreateAPIToken(ctx context.Context, userID, name string) (APIToken, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return APIToken{}, badRequest("name required")
+	}
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return APIToken{}, err
+	}
+	secret := apiTokenPrefix + hex.EncodeToString(raw)
+	sum := sha256.Sum256([]byte(secret))
+	prefix := secret[:12]
+	var t APIToken
+	err := s.pool.QueryRow(ctx, `
+		INSERT INTO api_tokens (user_id, name, token_prefix, token_hash)
+		VALUES ($1, $2, $3, $4)
+		RETURNING id, name, token_prefix, last_used_at, created_at`,
+		userID, name, prefix, sum[:]).
+		Scan(&t.ID, &t.Name, &t.TokenPrefix, &t.LastUsedAt, &t.CreatedAt)
+	if err != nil {
+		return APIToken{}, err
+	}
+	t.Token = secret
+	return t, nil
+}
+
+func (s *Store) RevokeAPIToken(ctx context.Context, userID, tokenID string) error {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM api_tokens WHERE id = $1 AND user_id = $2`, tokenID, userID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+type IngestKey struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	DSNID     int    `json:"dsn_id"`
+	PublicKey string `json:"public_key"`
+	DSN       string `json:"dsn"`
+}
+
+func (s *Store) ListIngestKeys(ctx context.Context, orgID, publicURL string) ([]IngestKey, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, name, dsn_id, public_key, secret_key
+		FROM ingest_keys WHERE organisation_id = $1 AND archived_at IS NULL
+		ORDER BY dsn_id`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []IngestKey{}
+	for rows.Next() {
+		var k IngestKey
+		var secret string
+		if err := rows.Scan(&k.ID, &k.Name, &k.DSNID, &k.PublicKey, &secret); err != nil {
+			return nil, err
+		}
+		k.DSN = formatDSN(publicURL, k.PublicKey, secret, k.DSNID)
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}
+
+type Issue struct {
+	ID                    string    `json:"id"`
+	PublicID              string    `json:"public_id"`
+	ProjectID             *string   `json:"project_id"`
+	ProjectName           *string   `json:"project_name"`
+	ProjectKey            *string   `json:"project_key"`
+	TeamName              *string   `json:"team_name"`
+	Status                string    `json:"status"`
+	Title                 string    `json:"title"`
+	ExceptionType         *string   `json:"exception_type"`
+	Culprit               *string   `json:"culprit"`
+	Level                 *string   `json:"level"`
+	Count                 int64     `json:"count"`
+	CountInCurrentRelease int64     `json:"count_in_current_release"`
+	FirstSeen             time.Time `json:"first_seen"`
+	LastSeen              time.Time `json:"last_seen"`
+	FirstRelease          *string   `json:"first_release"`
+	LastRelease           *string   `json:"last_release"`
+	LastEnvironment       *string   `json:"last_environment"`
+	Environments          []string  `json:"environments"`
+	Handled               bool      `json:"handled"`
+	AssigneeID            *string   `json:"assignee_id"`
+	Fingerprint           string    `json:"fingerprint"`
+}
+
+func parseProjectFilter(projectKeys []string) (keys []string, includeUnassigned bool) {
+	seen := map[string]bool{}
+	for _, raw := range projectKeys {
+		for _, part := range strings.Split(raw, ",") {
+			k := strings.TrimSpace(part)
+			if k == "" {
+				continue
+			}
+			id := strings.ToLower(k)
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			if id == "unassigned" {
+				includeUnassigned = true
+				continue
+			}
+			keys = append(keys, strings.ToUpper(k))
+		}
+	}
+	return keys, includeUnassigned
+}
+
+func (s *Store) ListIssues(ctx context.Context, user User, status, env string, projectKeys []string) ([]Issue, error) {
+	if status == "" {
+		status = "open"
+	}
+	q := issueSelect + `
+		WHERE i.organisation_id = $1`
+	args := []any{user.OrganisationID}
+	n := 2
+	if user.Role != "owner" {
+		q += ` AND (i.project_id IS NULL OR t.id IN (SELECT team_id FROM team_members WHERE user_id = $` + itoa(n) + `))`
+		args = append(args, user.ID)
+		n++
+	}
+	keys, includeUnassigned := parseProjectFilter(projectKeys)
+	if includeUnassigned && len(keys) > 0 {
+		q += ` AND (i.project_id IS NULL OR p.key = ANY($` + itoa(n) + `))`
+		args = append(args, keys)
+		n++
+	} else if includeUnassigned {
+		q += ` AND i.project_id IS NULL`
+	} else if len(keys) > 0 {
+		q += ` AND p.key = ANY($` + itoa(n) + `)`
+		args = append(args, keys)
+		n++
+	}
+	if status != "all" {
+		q += ` AND i.status = $` + itoa(n)
+		args = append(args, status)
+		n++
+	}
+	if env == "" {
+		q += ` AND i.environments && ARRAY['production','prod']`
+	} else if env != "all" {
+		q += ` AND $` + itoa(n) + ` = ANY (i.environments)`
+		args = append(args, env)
+	}
+	q += ` ORDER BY i.last_seen DESC LIMIT 100`
+	rows, err := s.pool.Query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanIssues(rows)
+}
+
+func (s *Store) SetIssueStatus(ctx context.Context, user User, publicID, action string) (Issue, error) {
+	issue, err := s.lookupIssue(ctx, user, publicID)
+	if err != nil {
+		return issue, err
+	}
+	kind := ""
+	switch action {
+	case "resolve":
+		kind = "resolved"
+	case "unresolve":
+		kind = "unresolved"
+	case "mute":
+		kind = "muted"
+	case "unmute":
+		kind = "unmuted"
+	default:
+		return issue, fmt.Errorf("unknown action")
+	}
+	if issue.Status == "resolved" && action == "resolve" || issue.Status == "muted" && action == "mute" {
+		return issue, nil
+	}
+	if issue.Status == "open" && (action == "unresolve" || action == "unmute") {
+		return issue, nil
+	}
+	now := time.Now().UTC()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return issue, err
+	}
+	defer tx.Rollback(ctx)
+	switch action {
+	case "resolve":
+		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'resolved', resolved_at = $2, updated_at = $2 WHERE id = $1`, issue.ID, now)
+	case "unresolve":
+		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'open', resolved_at = NULL, updated_at = $2 WHERE id = $1`, issue.ID, now)
+	case "mute":
+		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'muted', muted_at = $2, updated_at = $2 WHERE id = $1`, issue.ID, now)
+	case "unmute":
+		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'open', muted_at = NULL, updated_at = $2 WHERE id = $1`, issue.ID, now)
+	}
+	if err != nil {
+		return issue, err
+	}
+	actor := user.ID
+	if err := insertHistory(ctx, tx, issue.ID, kind, &actor, now); err != nil {
+		return issue, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return issue, err
+	}
+	return s.lookupIssue(ctx, user, publicID)
+}
+
+const issueSelect = `
+		SELECT i.id, i.public_id, i.project_id, p.name, p.key, t.name, i.status, i.title,
+		       i.exception_type, i.culprit, i.level, i.count, i.count_in_current_release,
+		       i.first_seen, i.last_seen, i.first_release, i.last_release, i.last_environment,
+		       i.environments, i.handled, i.assignee_id, i.fingerprint
+		FROM issues i
+		LEFT JOIN projects p ON p.id = i.project_id
+		LEFT JOIN teams t ON t.id = p.team_id`
+
+func scanIssues(rows pgx.Rows) ([]Issue, error) {
+	var out []Issue
+	for rows.Next() {
+		var i Issue
+		if err := rows.Scan(
+			&i.ID, &i.PublicID, &i.ProjectID, &i.ProjectName, &i.ProjectKey, &i.TeamName, &i.Status, &i.Title,
+			&i.ExceptionType, &i.Culprit, &i.Level, &i.Count, &i.CountInCurrentRelease,
+			&i.FirstSeen, &i.LastSeen, &i.FirstRelease, &i.LastRelease, &i.LastEnvironment,
+			&i.Environments, &i.Handled, &i.AssigneeID, &i.Fingerprint,
+		); err != nil {
+			return nil, err
+		}
+		if i.Environments == nil {
+			i.Environments = []string{}
+		}
+		out = append(out, i)
+	}
+	return out, rows.Err()
+}
+
+func issuePublicID(projectKey string, shortID int) string {
+	if projectKey == "" {
+		return fmt.Sprintf("U-%d", shortID)
+	}
+	return fmt.Sprintf("%s-%d", projectKey, shortID)
+}
+
+func formatDSN(publicURL, pub, sec string, dsnID int) string {
+	host := strings.TrimRight(publicURL, "/")
+	host = strings.TrimPrefix(host, "https://")
+	host = strings.TrimPrefix(host, "http://")
+	scheme := "http"
+	if strings.HasPrefix(publicURL, "https://") {
+		scheme = "https"
+	}
+	return fmt.Sprintf("%s://%s:%s@%s/%d", scheme, pub, sec, host, dsnID)
+}
+
+func randomKeyPair() (string, string, error) {
+	return randomHex(16), randomHex(16), nil
+}
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func slugify(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	var b strings.Builder
+	prevDash := false
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+			prevDash = false
+			continue
+		}
+		if !prevDash {
+			b.WriteByte('-')
+			prevDash = true
+		}
+	}
+	out := strings.Trim(b.String(), "-")
+	if out == "" {
+		out = "project"
+	}
+	return out
+}
+
+func projectKeyFromName(name string) string {
+	var b strings.Builder
+	for _, r := range strings.ToUpper(name) {
+		if r >= 'A' && r <= 'Z' {
+			b.WriteRune(r)
+		}
+		if r >= '0' && r <= '9' && b.Len() > 0 {
+			b.WriteRune(r)
+		}
+		if b.Len() == 6 {
+			break
+		}
+	}
+	k := b.String()
+	if len(k) < 2 {
+		k = (k + "APP")[:3]
+		k = strings.ToUpper(k)
+		if !regexp.MustCompile(`^[A-Z][A-Z0-9]{1,5}$`).MatchString(k) {
+			return "APP"
+		}
+	}
+	return k
+}
+
+func nullIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+func eqFold(a, b string) bool {
+	return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
+}
+
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "…"
+}
+
+func itoa(n int) string { return fmt.Sprintf("%d", n) }

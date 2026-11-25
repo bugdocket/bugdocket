@@ -1,0 +1,1764 @@
+openapi: 3.0.3
+info:
+  title: bugdocket API
+  version: 0.1.0
+  description: "Self-hosted error tracker. Session cookie `bugdocket_session` after login, or Authorization Bearer with a personal API token."
+servers:
+  - url: /
+tags:
+  - name: meta
+  - name: auth
+  - name: org
+  - name: people
+  - name: teams
+  - name: projects
+  - name: ingest
+  - name: routing
+  - name: issues
+  - name: sentry
+paths:
+  /api/health:
+    get:
+      tags: [meta]
+      summary: Health
+      operationId: getHealth
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+  /api/bootstrap:
+    get:
+      tags: [auth]
+      summary: Bootstrap
+      operationId: getBootstrap
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bootstrap"
+  /api/setup:
+    post:
+      tags: [auth]
+      summary: First-run setup
+      operationId: postSetup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetupRequest"
+      responses:
+        "200":
+          description: Created and signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SetupResponse"
+        "400":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/login:
+    post:
+      tags: [auth]
+      summary: Sign in
+      operationId: postLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/logout:
+    post:
+      tags: [auth]
+      summary: Sign out
+      operationId: postLogout
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OK"
+  /api/me:
+    get:
+      tags: [auth]
+      summary: Current user
+      operationId: getMe
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [auth]
+      summary: Update current user
+      operationId: postMe
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMeRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/me/avatar:
+    get:
+      tags: [auth]
+      summary: Current user picture
+      operationId: getMeAvatar
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200":
+          description: Image
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [auth]
+      summary: Upload current user picture
+      operationId: postMeAvatar
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [auth]
+      summary: Remove current user picture
+      operationId: deleteMeAvatar
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/me/tokens:
+    get:
+      tags: [auth]
+      summary: List personal API tokens
+      operationId: getMeTokens
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/APIToken"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [auth]
+      summary: Create personal API token
+      operationId: postMeTokens
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAPITokenRequest"
+      responses:
+        "200":
+          description: Created; token is shown only this once
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedAPIToken"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/me/tokens/{id}:
+    post:
+      tags: [auth]
+      summary: Revoke personal API token
+      operationId: postMeToken
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevokeAPITokenRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OK"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/org:
+    get:
+      tags: [org]
+      summary: Organisation
+      operationId: getOrg
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organisation"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [org]
+      summary: Update organisation
+      operationId: postOrg
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOrgRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organisation"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/users:
+    get:
+      tags: [people]
+      summary: List people
+      operationId: getUsers
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UserAdmin"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/users/{id}:
+    post:
+      tags: [people]
+      summary: Update a person
+      operationId: postUser
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserAdmin"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/invites:
+    get:
+      tags: [people]
+      summary: Pending invites
+      operationId: getInvites
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Invite"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [people]
+      summary: Create invite
+      operationId: postInvites
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInviteRequest"
+      responses:
+        "200":
+          description: Token is returned once
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invite"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/invite/{token}:
+    get:
+      tags: [people]
+      summary: Preview invite
+      operationId: getInvite
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitePreview"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [people]
+      summary: Accept invite
+      operationId: postInvite
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AcceptInviteRequest"
+      responses:
+        "200":
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/teams:
+    get:
+      tags: [teams]
+      summary: List teams
+      operationId: getTeams
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: archived
+          in: query
+          schema:
+            type: string
+            enum: ["1"]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Team"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [teams]
+      summary: Create team
+      operationId: postTeams
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTeamRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/teams/{id}:
+    post:
+      tags: [teams]
+      summary: Update or archive team
+      operationId: postTeam
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTeamRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Team"
+                  - $ref: "#/components/schemas/OK"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/projects:
+    get:
+      tags: [projects]
+      summary: List projects
+      operationId: getProjects
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: archived
+          in: query
+          schema:
+            type: string
+            enum: ["1"]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Project"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [projects]
+      summary: Create project
+      operationId: postProjects
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProjectRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/projects/{id}:
+    post:
+      tags: [projects]
+      summary: Update or archive project
+      operationId: postProject
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProjectRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Project"
+                  - $ref: "#/components/schemas/OK"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/ingest-keys:
+    get:
+      tags: [ingest]
+      summary: List ingest keys
+      operationId: getIngestKeys
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/IngestKey"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [ingest]
+      summary: Create ingest key
+      operationId: postIngestKeys
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateIngestKeyRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IngestKey"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/ingest-keys/{id}:
+    post:
+      tags: [ingest]
+      summary: Revoke ingest key
+      operationId: postIngestKey
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActionArchive"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OK"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/routing-rules:
+    get:
+      tags: [routing]
+      summary: List routing rules
+      operationId: getRoutingRules
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RoutingRule"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [routing]
+      summary: Create routing rule
+      operationId: postRoutingRules
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoutingRuleInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoutingRule"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/routing-rules/reorder:
+    post:
+      tags: [routing]
+      summary: Reorder routing rules
+      operationId: postRoutingRulesReorder
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReorderRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OK"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/routing-rules/{id}:
+    post:
+      tags: [routing]
+      summary: Update or delete a routing rule
+      operationId: postRoutingRule
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRoutingRuleRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/RoutingRule"
+                  - $ref: "#/components/schemas/OK"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/issues:
+    get:
+      tags: [issues]
+      summary: List issues
+      operationId: getIssues
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, muted, resolved, all]
+            default: open
+        - name: env
+          in: query
+          description: Empty means production/prod. `all` means every environment.
+          schema:
+            type: string
+        - name: project
+          in: query
+          description: Repeat for multiple keys (APP, PAY). `unassigned` includes issues with no project. Empty means all.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Issue"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/issues/{id}:
+    get:
+      tags: [issues]
+      summary: Get issue
+      operationId: getIssue
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Public id, e.g. APP-1
+          schema:
+            type: string
+        - name: event
+          in: query
+          description: Sentry event id to show on Event details
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [issues]
+      summary: Issue action
+      operationId: postIssue
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IssueActionRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Issue"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/{dsn_id}/envelope/:
+    post:
+      tags: [sentry]
+      summary: Sentry envelope ingest
+      operationId: postEnvelope
+      parameters:
+        - name: dsn_id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: sentry_key
+          in: query
+          schema:
+            type: string
+        - name: sentry_secret
+          in: query
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/x-sentry-envelope:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "202":
+          description: Accepted
+        "400":
+          description: Bad request
+        "401":
+          description: Unauthorized
+  /api/{dsn_id}/store/:
+    post:
+      tags: [sentry]
+      summary: Sentry store ingest
+      operationId: postStore
+      parameters:
+        - name: dsn_id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: sentry_key
+          in: query
+          schema:
+            type: string
+        - name: sentry_secret
+          in: query
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: Bad request
+        "401":
+          description: Unauthorized
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: bugdocket_session
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    ID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    OK:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+    User:
+      type: object
+      required: [id, organisation_id, email, name, role, has_avatar]
+      properties:
+        id:
+          type: string
+          format: uuid
+        organisation_id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          enum: [owner, member]
+        has_avatar:
+          type: boolean
+    UpdateMeRequest:
+      type: object
+      required: [email]
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        current_password:
+          type: string
+        new_password:
+          type: string
+    APIToken:
+      type: object
+      required: [id, name, token_prefix, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        token_prefix:
+          type: string
+        last_used_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    CreatedAPIToken:
+      allOf:
+        - $ref: "#/components/schemas/APIToken"
+        - type: object
+          required: [token]
+          properties:
+            token:
+              type: string
+    CreateAPITokenRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+    RevokeAPITokenRequest:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [revoke]
+    Bootstrap:
+      type: object
+      required: [needs_setup, user]
+      properties:
+        needs_setup:
+          type: boolean
+        user:
+          allOf:
+            - $ref: "#/components/schemas/User"
+          nullable: true
+    SetupRequest:
+      type: object
+      required: [email, password, org_name, team_name, project_name]
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+        org_name:
+          type: string
+        team_name:
+          type: string
+        project_name:
+          type: string
+        project_key:
+          type: string
+    SetupResponse:
+      type: object
+      required: [dsn, project_key, user]
+      properties:
+        dsn:
+          type: string
+        project_key:
+          type: string
+        user:
+          $ref: "#/components/schemas/User"
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+    LoginResponse:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+    Organisation:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        default_project_id:
+          type: string
+          format: uuid
+          nullable: true
+        linear_api_key:
+          type: string
+          nullable: true
+    UpdateOrgRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        default_project_id:
+          type: string
+          nullable: true
+        linear_api_key:
+          type: string
+          nullable: true
+    UserAdmin:
+      type: object
+      required: [id, email, role, disabled, team_ids, team_names, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        role:
+          type: string
+          enum: [owner, member]
+        disabled:
+          type: boolean
+        team_ids:
+          type: array
+          items:
+            type: string
+        team_names:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+    UpdateUserRequest:
+      type: object
+      properties:
+        role:
+          type: string
+          enum: [owner, member]
+        disabled:
+          type: boolean
+        team_ids:
+          type: array
+          items:
+            type: string
+    Invite:
+      type: object
+      required: [id, email, role, team_ids, expires_at, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        role:
+          type: string
+          enum: [owner, member]
+        team_ids:
+          type: array
+          items:
+            type: string
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        token:
+          type: string
+    CreateInviteRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+        role:
+          type: string
+          enum: [owner, member]
+        team_ids:
+          type: array
+          items:
+            type: string
+    InvitePreview:
+      type: object
+      required: [email, role, org_name, expires_at, accepted]
+      properties:
+        email:
+          type: string
+        role:
+          type: string
+        org_name:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        accepted:
+          type: boolean
+    AcceptInviteRequest:
+      type: object
+      required: [password]
+      properties:
+        password:
+          type: string
+    Team:
+      type: object
+      required: [id, name, slug, archived, member_count, project_count]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        slug:
+          type: string
+        slack_webhook_url:
+          type: string
+          nullable: true
+        linear_team_id:
+          type: string
+          nullable: true
+        archived:
+          type: boolean
+        member_count:
+          type: integer
+        project_count:
+          type: integer
+    CreateTeamRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+    UpdateTeamRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          enum: [archive]
+        name:
+          type: string
+        slack_webhook_url:
+          type: string
+        linear_team_id:
+          type: string
+    Project:
+      type: object
+      required: [id, name, slug, key, team_id, team_name, is_default, archived, open_count]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        slug:
+          type: string
+        key:
+          type: string
+        team_id:
+          type: string
+          format: uuid
+        team_name:
+          type: string
+        is_default:
+          type: boolean
+        archived:
+          type: boolean
+        open_count:
+          type: integer
+    CreateProjectRequest:
+      type: object
+      required: [name, key, team_id]
+      properties:
+        name:
+          type: string
+        key:
+          type: string
+        team_id:
+          type: string
+    UpdateProjectRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          enum: [archive]
+        name:
+          type: string
+        team_id:
+          type: string
+    IngestKey:
+      type: object
+      required: [id, name, dsn_id, public_key, dsn]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        dsn_id:
+          type: integer
+        public_key:
+          type: string
+        dsn:
+          type: string
+    CreateIngestKeyRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+    ActionArchive:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [archive]
+    RuleCondition:
+      type: object
+      required: [field, value]
+      properties:
+        field:
+          type: string
+          enum: [environment, tag, ingest_key_id]
+        key:
+          type: string
+        op:
+          type: string
+          enum: [eq]
+        value:
+          type: string
+    RuleConditions:
+      type: object
+      required: [all]
+      properties:
+        all:
+          type: array
+          items:
+            $ref: "#/components/schemas/RuleCondition"
+    RoutingRule:
+      type: object
+      required: [id, name, project_id, project_name, position, enabled, conditions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        project_id:
+          type: string
+          format: uuid
+        project_name:
+          type: string
+        position:
+          type: integer
+        enabled:
+          type: boolean
+        conditions:
+          $ref: "#/components/schemas/RuleConditions"
+    RoutingRuleInput:
+      type: object
+      required: [name, project_id, enabled, conditions]
+      properties:
+        name:
+          type: string
+        project_id:
+          type: string
+        enabled:
+          type: boolean
+        conditions:
+          $ref: "#/components/schemas/RuleConditions"
+    UpdateRoutingRuleRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          enum: [delete]
+        name:
+          type: string
+        project_id:
+          type: string
+        enabled:
+          type: boolean
+        conditions:
+          $ref: "#/components/schemas/RuleConditions"
+    ReorderRequest:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+    Issue:
+      type: object
+      required:
+        - id
+        - public_id
+        - status
+        - title
+        - count
+        - count_in_current_release
+        - first_seen
+        - last_seen
+        - environments
+        - handled
+        - fingerprint
+      properties:
+        id:
+          type: string
+          format: uuid
+        public_id:
+          type: string
+        project_id:
+          type: string
+          format: uuid
+          nullable: true
+        project_name:
+          type: string
+          nullable: true
+        project_key:
+          type: string
+          nullable: true
+        team_name:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [open, muted, resolved]
+        title:
+          type: string
+        exception_type:
+          type: string
+          nullable: true
+        culprit:
+          type: string
+          nullable: true
+        level:
+          type: string
+          nullable: true
+        count:
+          type: integer
+          format: int64
+        count_in_current_release:
+          type: integer
+          format: int64
+        first_seen:
+          type: string
+          format: date-time
+        last_seen:
+          type: string
+          format: date-time
+        first_release:
+          type: string
+          nullable: true
+        last_release:
+          type: string
+          nullable: true
+        last_environment:
+          type: string
+          nullable: true
+        environments:
+          type: array
+          items:
+            type: string
+        handled:
+          type: boolean
+        assignee_id:
+          type: string
+          nullable: true
+        fingerprint:
+          type: string
+    IssueEventSummary:
+      type: object
+      required: [event_id, timestamp]
+      properties:
+        event_id:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        environment:
+          type: string
+          nullable: true
+        release:
+          type: string
+          nullable: true
+        level:
+          type: string
+          nullable: true
+        handled:
+          type: boolean
+          nullable: true
+        in_app_frame:
+          type: string
+          nullable: true
+        platform:
+          type: string
+          nullable: true
+    DisplayFrame:
+      type: object
+      properties:
+        filename:
+          type: string
+        abs_path:
+          type: string
+        function:
+          type: string
+        module:
+          type: string
+        lineno:
+          type: integer
+        colno:
+          type: integer
+        in_app:
+          type: boolean
+        context_line:
+          type: string
+        pre_context:
+          type: array
+          items:
+            type: string
+        post_context:
+          type: array
+          items:
+            type: string
+        vars:
+          type: object
+          additionalProperties: true
+    DisplayException:
+      type: object
+      required: [type, frames]
+      properties:
+        type:
+          type: string
+        value:
+          type: string
+        module:
+          type: string
+        handled:
+          type: boolean
+        frames:
+          type: array
+          items:
+            $ref: "#/components/schemas/DisplayFrame"
+    DisplayRequest:
+      type: object
+      properties:
+        method:
+          type: string
+        url:
+          type: string
+        query_string:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+    DisplayUser:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        username:
+          type: string
+        ip_address:
+          type: string
+    DisplayBreadcrumb:
+      type: object
+      properties:
+        timestamp:
+          type: string
+        type:
+          type: string
+        category:
+          type: string
+        level:
+          type: string
+        message:
+          type: string
+        data:
+          type: object
+          additionalProperties: true
+    IssueEventDetail:
+      allOf:
+        - $ref: "#/components/schemas/IssueEventSummary"
+        - type: object
+          required: [exceptions, tags, payload]
+          properties:
+            message:
+              type: string
+            culprit:
+              type: string
+            logger:
+              type: string
+            server_name:
+              type: string
+            transaction:
+              type: string
+            exceptions:
+              type: array
+              items:
+                $ref: "#/components/schemas/DisplayException"
+            request:
+              $ref: "#/components/schemas/DisplayRequest"
+            user:
+              $ref: "#/components/schemas/DisplayUser"
+            tags:
+              type: object
+              additionalProperties:
+                type: string
+            breadcrumbs:
+              type: array
+              items:
+                $ref: "#/components/schemas/DisplayBreadcrumb"
+            contexts:
+              type: object
+              additionalProperties: true
+            extra:
+              type: object
+              additionalProperties: true
+            sdk:
+              type: object
+              additionalProperties: true
+            payload:
+              type: object
+              additionalProperties: true
+    TagValue:
+      type: object
+      required: [value, count]
+      properties:
+        value:
+          type: string
+        count:
+          type: integer
+    TagGroup:
+      type: object
+      required: [key, values, total]
+      properties:
+        key:
+          type: string
+        values:
+          type: array
+          items:
+            $ref: "#/components/schemas/TagValue"
+        total:
+          type: integer
+    HistoryEntry:
+      type: object
+      required: [id, kind, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [first_seen, resolved, unresolved, muted, unmuted, regression]
+        actor_email:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    GroupingInfo:
+      type: object
+      required: [fingerprint, exception_type, culprit, message, normalised_message, algorithm]
+      properties:
+        fingerprint:
+          type: string
+        exception_type:
+          type: string
+        culprit:
+          type: string
+        message:
+          type: string
+        normalised_message:
+          type: string
+        algorithm:
+          type: string
+    TrendBucket:
+      type: object
+      required: [date, count]
+      properties:
+        date:
+          type: string
+          format: date
+        count:
+          type: integer
+    IssueDetail:
+      type: object
+      required: [issue, grouping, events, tags, history, trend]
+      properties:
+        issue:
+          $ref: "#/components/schemas/Issue"
+        grouping:
+          $ref: "#/components/schemas/GroupingInfo"
+        event:
+          allOf:
+            - $ref: "#/components/schemas/IssueEventDetail"
+          nullable: true
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/IssueEventSummary"
+        tags:
+          type: array
+          items:
+            $ref: "#/components/schemas/TagGroup"
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/HistoryEntry"
+        trend:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrendBucket"
+    IssueActionRequest:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [resolve, unresolve, mute, unmute]

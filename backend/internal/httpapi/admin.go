@@ -1,0 +1,379 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"bugdocket/internal/store"
+
+	"github.com/gin-gonic/gin"
+)
+
+func (s *Server) org(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	o, err := s.Store.GetOrg(c.Request.Context(), u.OrganisationID)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, o)
+}
+
+func (s *Server) updateOrg(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Name             string  `json:"name"`
+		DefaultProjectID *string `json:"default_project_id"`
+		LinearAPIKey     *string `json:"linear_api_key"`
+	}
+	if !bindJSON(c, &body) {
+		return
+	}
+	o, err := s.Store.UpdateOrg(c.Request.Context(), u.OrganisationID, body.Name, body.DefaultProjectID, body.LinearAPIKey)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, o)
+}
+
+func (s *Server) users(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	list, err := s.Store.ListUsers(c.Request.Context(), u.OrganisationID)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, list)
+}
+
+func (s *Server) updateUser(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Role     *string   `json:"role"`
+		Disabled *bool     `json:"disabled"`
+		TeamIDs  *[]string `json:"team_ids"`
+	}
+	if !bindJSON(c, &body) {
+		return
+	}
+	out, err := s.Store.UpdateUser(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Role, body.Disabled, body.TeamIDs)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, out)
+}
+
+func (s *Server) invites(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	list, err := s.Store.ListInvites(c.Request.Context(), u.OrganisationID)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, list)
+}
+
+func (s *Server) createInvite(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Email   string   `json:"email"`
+		Role    string   `json:"role"`
+		TeamIDs []string `json:"team_ids"`
+	}
+	if !bindJSON(c, &body) {
+		return
+	}
+	inv, err := s.Store.CreateInvite(c.Request.Context(), u.OrganisationID, u.ID, body.Email, body.Role, body.TeamIDs)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, inv)
+}
+
+func (s *Server) invitePreview(c *gin.Context) {
+	p, err := s.Store.InvitePreview(c.Request.Context(), c.Param("token"))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, p)
+}
+
+func (s *Server) acceptInvite(c *gin.Context) {
+	var body struct {
+		Password string `json:"password"`
+	}
+	if !bindJSON(c, &body) {
+		return
+	}
+	u, token, err := s.Store.AcceptInvite(c.Request.Context(), c.Param("token"), body.Password)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	setSession(c, token)
+	writeJSON(c, http.StatusOK, gin.H{"user": u})
+}
+
+func (s *Server) teams(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	list, err := s.Store.ListTeams(c.Request.Context(), u.OrganisationID, c.Query("archived") == "1")
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, list)
+}
+
+func (s *Server) createTeam(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Name string `json:"name"`
+	}
+	if !bindJSON(c, &body) {
+		return
+	}
+	t, err := s.Store.CreateTeam(c.Request.Context(), u.OrganisationID, u.ID, body.Name)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, t)
+}
+
+func (s *Server) updateTeam(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Action          string `json:"action"`
+		Name            string `json:"name"`
+		SlackWebhookURL string `json:"slack_webhook_url"`
+		LinearTeamID    string `json:"linear_team_id"`
+	}
+	if !bindJSON(c, &body) {
+		return
+	}
+	if body.Action == "archive" {
+		if err := s.Store.ArchiveTeam(c.Request.Context(), u.OrganisationID, c.Param("id")); err != nil {
+			writeErr(c, err)
+			return
+		}
+		writeJSON(c, http.StatusOK, gin.H{"ok": true})
+		return
+	}
+	t, err := s.Store.UpdateTeam(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Name, body.SlackWebhookURL, body.LinearTeamID)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, t)
+}
+
+func (s *Server) projects(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	list, err := s.Store.ListProjects(c.Request.Context(), u, c.Query("archived") == "1")
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, list)
+}
+
+func (s *Server) createProject(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Name   string `json:"name"`
+		Key    string `json:"key"`
+		TeamID string `json:"team_id"`
+	}
+	if !bindJSON(c, &body) {
+		return
+	}
+	p, err := s.Store.CreateProject(c.Request.Context(), u.OrganisationID, body.TeamID, body.Name, body.Key)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, p)
+}
+
+func (s *Server) updateProject(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Action string `json:"action"`
+		Name   string `json:"name"`
+		TeamID string `json:"team_id"`
+	}
+	if !bindJSON(c, &body) {
+		return
+	}
+	if body.Action == "archive" {
+		if err := s.Store.ArchiveProject(c.Request.Context(), u.OrganisationID, c.Param("id")); err != nil {
+			writeErr(c, err)
+			return
+		}
+		writeJSON(c, http.StatusOK, gin.H{"ok": true})
+		return
+	}
+	p, err := s.Store.UpdateProject(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Name, body.TeamID)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, p)
+}
+
+func (s *Server) createIngestKey(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Name string `json:"name"`
+	}
+	if !bindJSON(c, &body) {
+		return
+	}
+	k, err := s.Store.CreateIngestKey(c.Request.Context(), u.OrganisationID, body.Name, s.PublicURL)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, k)
+}
+
+func (s *Server) updateIngestKey(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Action string `json:"action"`
+	}
+	if !bindJSON(c, &body) || body.Action != "archive" {
+		writeJSON(c, http.StatusBadRequest, gin.H{"error": "action required"})
+		return
+	}
+	if err := s.Store.ArchiveIngestKey(c.Request.Context(), u.OrganisationID, c.Param("id")); err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, gin.H{"ok": true})
+}
+
+func (s *Server) routingRules(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	list, err := s.Store.ListRoutingRules(c.Request.Context(), u.OrganisationID)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, list)
+}
+
+func (s *Server) createRoutingRule(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	var body store.RoutingRule
+	if !bindJSON(c, &body) {
+		return
+	}
+	out, err := s.Store.CreateRoutingRule(c.Request.Context(), u.OrganisationID, body.Name, body.ProjectID, body.Enabled, body.Conditions)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, out)
+}
+
+func (s *Server) updateRoutingRule(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Action     string          `json:"action"`
+		Name       string          `json:"name"`
+		ProjectID  string          `json:"project_id"`
+		Enabled    bool            `json:"enabled"`
+		Conditions json.RawMessage `json:"conditions"`
+	}
+	if !bindJSON(c, &body) {
+		return
+	}
+	if body.Action == "delete" {
+		if err := s.Store.DeleteRoutingRule(c.Request.Context(), u.OrganisationID, c.Param("id")); err != nil {
+			writeErr(c, err)
+			return
+		}
+		writeJSON(c, http.StatusOK, gin.H{"ok": true})
+		return
+	}
+	out, err := s.Store.UpdateRoutingRule(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Name, body.ProjectID, body.Enabled, body.Conditions)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, out)
+}
+
+func (s *Server) reorderRoutingRules(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		IDs []string `json:"ids"`
+	}
+	if !bindJSON(c, &body) {
+		return
+	}
+	if err := s.Store.ReorderRoutingRules(c.Request.Context(), u.OrganisationID, body.IDs); err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, gin.H{"ok": true})
+}

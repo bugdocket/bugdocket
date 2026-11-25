@@ -1,0 +1,90 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { Ban, CircleCheck } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Field, SelectBox } from '@/components/Field'
+import { MultiSelect } from '@/components/MultiSelect'
+import { ActionsMenu } from '@/components/PageToolbar'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { api, type User } from '@/lib/api'
+
+export function PersonDetailPage({ id }: { id: string }) {
+  const qc = useQueryClient()
+  const users = useQuery({ queryKey: ['users'], queryFn: api.users })
+  const teams = useQuery({ queryKey: ['teams'], queryFn: api.teams })
+  const user = users.data?.find((u) => u.id === id)
+  const [role, setRole] = useState<User['role']>('member')
+  const [teamIDs, setTeamIDs] = useState<string[]>([])
+
+  useEffect(() => {
+    if (!user) return
+    setRole(user.role)
+    setTeamIDs(user.team_ids)
+  }, [user])
+
+  const save = useMutation({
+    mutationFn: () => api.updateUser(id, { role, team_ids: teamIDs }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
+  })
+  const disable = useMutation({
+    mutationFn: () => api.updateUser(id, { disabled: !user!.disabled }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
+  })
+
+  if (users.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
+  if (!user) return <p className="text-sm text-destructive">Person not found.</p>
+
+  return (
+    <div>
+      <Link to="/settings/people" activeOptions={{ exact: true }} className="text-sm text-muted-foreground hover:underline">
+        ← People
+      </Link>
+      <div className="mt-3 mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">{user.email}</h1>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            <Badge>{user.role}</Badge>
+            {user.disabled ? <Badge>disabled</Badge> : null}
+            {user.team_names.map((n) => (
+              <Badge key={n}>{n}</Badge>
+            ))}
+          </div>
+        </div>
+        <ActionsMenu>
+          <DropdownMenuItem disabled={disable.isPending} onSelect={() => disable.mutate()}>
+            {user.disabled ? <CircleCheck /> : <Ban />}
+            {user.disabled ? 'Enable' : 'Disable'}
+          </DropdownMenuItem>
+        </ActionsMenu>
+      </div>
+      <Card className="grid max-w-xl gap-3">
+        <Field label="Role">
+          <SelectBox
+            value={role}
+            onValueChange={(v) => setRole(v as User['role'])}
+            options={[
+              { value: 'member', label: 'Member' },
+              { value: 'owner', label: 'Owner' },
+            ]}
+          />
+        </Field>
+        <Field label="Teams">
+          <MultiSelect
+            placeholder="Select"
+            options={(teams.data ?? []).map((t) => ({ value: t.id, label: t.name }))}
+            value={teamIDs}
+            onChange={setTeamIDs}
+          />
+        </Field>
+        {save.error ? <p className="text-sm text-destructive">{save.error.message}</p> : null}
+        {disable.error ? <p className="text-sm text-destructive">{disable.error.message}</p> : null}
+        <Button className="w-fit" onClick={() => save.mutate()} disabled={save.isPending}>
+          {save.isPending ? 'Saving…' : 'Save'}
+        </Button>
+      </Card>
+    </div>
+  )
+}

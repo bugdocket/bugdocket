@@ -1,0 +1,1052 @@
+package store
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"golang.org/x/crypto/bcrypt"
+)
+
+type Organisation struct {
+	ID               string  `json:"id"`
+	Name             string  `json:"name"`
+	DefaultProjectID *string `json:"default_project_id"`
+	LinearAPIKey     *string `json:"linear_api_key,omitempty"`
+}
+
+func (s *Store) GetOrg(ctx context.Context, orgID string) (Organisation, error) {
+	var o Organisation
+	err := s.pool.QueryRow(ctx, `
+		SELECT id, name, default_project_id, linear_api_key
+		FROM organisations WHERE id = $1`, orgID).
+		Scan(&o.ID, &o.Name, &o.DefaultProjectID, &o.LinearAPIKey)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return o, ErrNotFound
+	}
+	return o, err
+}
+
+func (s *Store) UpdateOrg(ctx context.Context, orgID, name string, defaultProjectID, linearAPIKey *string) (Organisation, error) {
+	if strings.TrimSpace(name) == "" {
+		return Organisation{}, badRequest("name required")
+	}
+	if defaultProjectID != nil && *defaultProjectID != "" {
+		var archived *time.Time
+		err := s.pool.QueryRow(ctx, `
+			SELECT archived_at FROM projects WHERE id = $1 AND organisation_id = $2`,
+			*defaultProjectID, orgID).Scan(&archived)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Organisation{}, badRequest("default project not found")
+		}
+		if err != nil {
+			return Organisation{}, err
+		}
+		if archived != nil {
+			return Organisation{}, badRequest("default project is archived")
+		}
+	}
+	_, err := s.pool.Exec(ctx, `
+		UPDATE organisations SET
+			name = $2,
+			default_project_id = $3,
+			linear_api_key = $4,
+			updated_at = now()
+		WHERE id = $1`,
+		orgID, strings.TrimSpace(name), nilIfEmptyPtr(defaultProjectID), nilIfEmptyPtr(linearAPIKey))
+	if err != nil {
+		return Organisation{}, err
+	}
+	return s.GetOrg(ctx, orgID)
+}
+
+type UserAdmin struct {
+	ID        string    `json:"id"`
+	Email     string    `json:"email"`
+	Role      string    `json:"role"`
+	Disabled  bool      `json:"disabled"`
+	TeamIDs   []string  `json:"team_ids"`
+	TeamNames []string  `json:"team_names"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (s *Store) ListUsers(ctx context.Context, orgID string) ([]UserAdmin, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT u.id, u.email, u.role, u.disabled_at IS NOT NULL, u.created_at,
+			coalesce(array_agg(t.id::text) FILTER (WHERE t.id IS NOT NULL), '{}'),
+			coalesce(array_agg(t.name) FILTER (WHERE t.id IS NOT NULL), '{}')
+		FROM users u
+		LEFT JOIN team_members tm ON tm.user_id = u.id
+		LEFT JOIN teams t ON t.id = tm.team_id
+		WHERE u.organisation_id = $1
+		GROUP BY u.id
+		ORDER BY u.email`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []UserAdmin{}
+	for rows.Next() {
+		var u UserAdmin
+		if err := rows.Scan(&u.ID, &u.Email, &u.Role, &u.Disabled, &u.CreatedAt, &u.TeamIDs, &u.TeamNames); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) UpdateUser(ctx context.Context, orgID, userID string, role *string, disabled *bool, teamIDs *[]string) (UserAdmin, error) {
+	var current User
+	var currentlyDisabled bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT id, organisation_id, email, role, disabled_at IS NOT NULL
+		FROM users WHERE id = $1 AND organisation_id = $2`, userID, orgID).
+		Scan(&current.ID, &current.OrganisationID, &current.Email, &current.Role, &currentlyDisabled)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return UserAdmin{}, ErrNotFound
+	}
+	if err != nil {
+		return UserAdmin{}, err
+	}
+
+	newRole := current.Role
+	if role != nil {
+		if *role != "owner" && *role != "member" {
+			return UserAdmin{}, badRequest("role must be owner or member")
+		}
+		newRole = *role
+	}
+	willDisable := currentlyDisabled
+	if disabled != nil {
+		willDisable = *disabled
+	}
+	if (newRole != "owner" || willDisable) && current.Role == "owner" && !currentlyDisabled {
+		n, err := s.countLiveOwners(ctx, orgID)
+		if err != nil {
+			return UserAdmin{}, err
+		}
+		if n <= 1 {
+			return UserAdmin{}, conflict("the install must keep at least one owner")
+		}
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return UserAdmin{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	var disabledAt any
+	if willDisable {
+		disabledAt = time.Now()
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE users SET role = $2, disabled_at = $3, updated_at = now() WHERE id = $1`,
+		userID, newRole, disabledAt); err != nil {
+		return UserAdmin{}, err
+	}
+	if willDisable {
+		_, _ = tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, userID)
+		_, _ = tx.Exec(ctx, `DELETE FROM api_tokens WHERE user_id = $1`, userID)
+	}
+	if teamIDs != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM team_members WHERE user_id = $1`, userID); err != nil {
+			return UserAdmin{}, err
+		}
+		for _, tid := range *teamIDs {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO team_members (team_id, user_id)
+				SELECT id, $2 FROM teams WHERE id = $1 AND organisation_id = $3 AND archived_at IS NULL`,
+				tid, userID, orgID); err != nil {
+				return UserAdmin{}, err
+			}
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return UserAdmin{}, err
+	}
+	list, err := s.ListUsers(ctx, orgID)
+	if err != nil {
+		return UserAdmin{}, err
+	}
+	for _, u := range list {
+		if u.ID == userID {
+			return u, nil
+		}
+	}
+	return UserAdmin{}, ErrNotFound
+}
+
+func (s *Store) countLiveOwners(ctx context.Context, orgID string) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `
+		SELECT count(*) FROM users
+		WHERE organisation_id = $1 AND role = 'owner' AND disabled_at IS NULL`, orgID).Scan(&n)
+	return n, err
+}
+
+type Invite struct {
+	ID        string    `json:"id"`
+	Email     string    `json:"email"`
+	Role      string    `json:"role"`
+	TeamIDs   []string  `json:"team_ids"`
+	ExpiresAt time.Time `json:"expires_at"`
+	CreatedAt time.Time `json:"created_at"`
+	Token     string    `json:"token,omitempty"`
+}
+
+type InvitePreview struct {
+	Email     string    `json:"email"`
+	Role      string    `json:"role"`
+	OrgName   string    `json:"org_name"`
+	ExpiresAt time.Time `json:"expires_at"`
+	Accepted  bool      `json:"accepted"`
+}
+
+func (s *Store) ListInvites(ctx context.Context, orgID string) ([]Invite, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT i.id, i.email, i.role, i.expires_at, i.created_at,
+			coalesce(array_agg(it.team_id::text) FILTER (WHERE it.team_id IS NOT NULL), '{}')
+		FROM invites i
+		LEFT JOIN invite_teams it ON it.invite_id = i.id
+		WHERE i.organisation_id = $1 AND i.accepted_at IS NULL AND i.expires_at > now()
+		GROUP BY i.id
+		ORDER BY i.created_at DESC`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Invite{}
+	for rows.Next() {
+		var inv Invite
+		if err := rows.Scan(&inv.ID, &inv.Email, &inv.Role, &inv.ExpiresAt, &inv.CreatedAt, &inv.TeamIDs); err != nil {
+			return nil, err
+		}
+		out = append(out, inv)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) CreateInvite(ctx context.Context, orgID, createdBy, email, role string, teamIDs []string) (Invite, error) {
+	email = strings.TrimSpace(email)
+	if email == "" {
+		return Invite{}, badRequest("email required")
+	}
+	if role == "" {
+		role = "member"
+	}
+	if role != "owner" && role != "member" {
+		return Invite{}, badRequest("role must be owner or member")
+	}
+	var exists int
+	err := s.pool.QueryRow(ctx, `
+		SELECT count(*) FROM users WHERE organisation_id = $1 AND email = $2 AND disabled_at IS NULL`,
+		orgID, email).Scan(&exists)
+	if err != nil {
+		return Invite{}, err
+	}
+	if exists > 0 {
+		return Invite{}, conflict("a user with that email already exists")
+	}
+
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return Invite{}, err
+	}
+	token := hex.EncodeToString(raw)
+	sum := sha256.Sum256([]byte(token))
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Invite{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	var inv Invite
+	inv.Token = token
+	err = tx.QueryRow(ctx, `
+		INSERT INTO invites (organisation_id, email, role, token_hash, created_by, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		RETURNING id, email, role, expires_at, created_at`,
+		orgID, email, role, sum[:], createdBy, time.Now().Add(7*24*time.Hour)).
+		Scan(&inv.ID, &inv.Email, &inv.Role, &inv.ExpiresAt, &inv.CreatedAt)
+	if err != nil {
+		return Invite{}, err
+	}
+	for _, tid := range teamIDs {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO invite_teams (invite_id, team_id)
+			SELECT $1, id FROM teams WHERE id = $2 AND organisation_id = $3 AND archived_at IS NULL`,
+			inv.ID, tid, orgID); err != nil {
+			return Invite{}, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Invite{}, err
+	}
+	inv.TeamIDs = teamIDs
+	if inv.TeamIDs == nil {
+		inv.TeamIDs = []string{}
+	}
+	return inv, nil
+}
+
+func (s *Store) InvitePreview(ctx context.Context, token string) (InvitePreview, error) {
+	var p InvitePreview
+	sum := sha256.Sum256([]byte(token))
+	var acceptedAt *time.Time
+	err := s.pool.QueryRow(ctx, `
+		SELECT i.email, i.role, o.name, i.expires_at, i.accepted_at
+		FROM invites i
+		JOIN organisations o ON o.id = i.organisation_id
+		WHERE i.token_hash = $1`, sum[:]).
+		Scan(&p.Email, &p.Role, &p.OrgName, &p.ExpiresAt, &acceptedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return p, ErrNotFound
+	}
+	if err != nil {
+		return p, err
+	}
+	p.Accepted = acceptedAt != nil
+	if p.Accepted || time.Now().After(p.ExpiresAt) {
+		return p, conflict("invite is no longer valid")
+	}
+	return p, nil
+}
+
+func (s *Store) AcceptInvite(ctx context.Context, token, password string) (User, string, error) {
+	if password == "" {
+		return User{}, "", badRequest("password required")
+	}
+	sum := sha256.Sum256([]byte(token))
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return User{}, "", err
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return User{}, "", err
+	}
+	defer tx.Rollback(ctx)
+
+	var inv struct {
+		ID, OrgID, Email, Role string
+		ExpiresAt              time.Time
+		AcceptedAt             *time.Time
+	}
+	err = tx.QueryRow(ctx, `
+		SELECT id, organisation_id, email, role, expires_at, accepted_at
+		FROM invites WHERE token_hash = $1 FOR UPDATE`, sum[:]).
+		Scan(&inv.ID, &inv.OrgID, &inv.Email, &inv.Role, &inv.ExpiresAt, &inv.AcceptedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, "", ErrNotFound
+	}
+	if err != nil {
+		return User{}, "", err
+	}
+	if inv.AcceptedAt != nil || time.Now().After(inv.ExpiresAt) {
+		return User{}, "", conflict("invite is no longer valid")
+	}
+
+	var userID string
+	err = tx.QueryRow(ctx, `
+		INSERT INTO users (organisation_id, email, password_hash, role)
+		VALUES ($1, $2, $3, $4) RETURNING id`,
+		inv.OrgID, inv.Email, string(hash), inv.Role).Scan(&userID)
+	if err != nil {
+		if strings.Contains(err.Error(), "unique") {
+			return User{}, "", conflict("a user with that email already exists")
+		}
+		return User{}, "", err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO team_members (team_id, user_id)
+		SELECT team_id, $2 FROM invite_teams WHERE invite_id = $1`, inv.ID, userID); err != nil {
+		return User{}, "", err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE invites SET accepted_at = now() WHERE id = $1`, inv.ID); err != nil {
+		return User{}, "", err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return User{}, "", err
+	}
+	return s.Login(ctx, inv.Email, password)
+}
+
+type Team struct {
+	ID              string  `json:"id"`
+	Name            string  `json:"name"`
+	Slug            string  `json:"slug"`
+	SlackWebhookURL *string `json:"slack_webhook_url"`
+	LinearTeamID    *string `json:"linear_team_id"`
+	Archived        bool    `json:"archived"`
+	MemberCount     int     `json:"member_count"`
+	ProjectCount    int     `json:"project_count"`
+}
+
+func (s *Store) ListTeams(ctx context.Context, orgID string, includeArchived bool) ([]Team, error) {
+	q := `
+		SELECT t.id, t.name, t.slug, t.slack_webhook_url, t.linear_team_id, t.archived_at IS NOT NULL,
+			(SELECT count(*) FROM team_members tm WHERE tm.team_id = t.id),
+			(SELECT count(*) FROM projects p WHERE p.team_id = t.id AND p.archived_at IS NULL)
+		FROM teams t
+		WHERE t.organisation_id = $1`
+	if !includeArchived {
+		q += ` AND t.archived_at IS NULL`
+	}
+	q += ` ORDER BY t.name`
+	rows, err := s.pool.Query(ctx, q, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Team{}
+	for rows.Next() {
+		var t Team
+		if err := rows.Scan(&t.ID, &t.Name, &t.Slug, &t.SlackWebhookURL, &t.LinearTeamID, &t.Archived, &t.MemberCount, &t.ProjectCount); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) CreateTeam(ctx context.Context, orgID, ownerID, name string) (Team, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return Team{}, badRequest("name required")
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Team{}, err
+	}
+	defer tx.Rollback(ctx)
+	slug, err := uniqueSlug(ctx, tx, orgID, "teams", name)
+	if err != nil {
+		return Team{}, err
+	}
+	var id string
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO teams (organisation_id, name, slug) VALUES ($1, $2, $3) RETURNING id`,
+		orgID, name, slug).Scan(&id); err != nil {
+		return Team{}, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, id, ownerID); err != nil {
+		return Team{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Team{}, err
+	}
+	return s.getTeam(ctx, orgID, id)
+}
+
+func (s *Store) UpdateTeam(ctx context.Context, orgID, teamID, name, slack, linear string) (Team, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return Team{}, badRequest("name required")
+	}
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE teams SET name = $3, slack_webhook_url = NULLIF($4, ''), linear_team_id = NULLIF($5, ''), updated_at = now()
+		WHERE id = $1 AND organisation_id = $2 AND archived_at IS NULL`,
+		teamID, orgID, name, slack, linear)
+	if err != nil {
+		return Team{}, err
+	}
+	if tag.RowsAffected() == 0 {
+		return Team{}, ErrNotFound
+	}
+	return s.getTeam(ctx, orgID, teamID)
+}
+
+func (s *Store) ArchiveTeam(ctx context.Context, orgID, teamID string) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var def *string
+	if err := tx.QueryRow(ctx, `SELECT default_project_id FROM organisations WHERE id = $1`, orgID).Scan(&def); err != nil {
+		return err
+	}
+	if def != nil {
+		var n int
+		if err := tx.QueryRow(ctx, `
+			SELECT count(*) FROM projects WHERE team_id = $1 AND id = $2`, teamID, *def).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			return conflict("choose another default project before archiving this team")
+		}
+	}
+	ids, err := listLiveProjectIDs(ctx, tx, orgID, teamID)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := archiveProjectTx(ctx, tx, orgID, id); err != nil {
+			return err
+		}
+	}
+	tag, err := tx.Exec(ctx, `
+		UPDATE teams SET archived_at = now(), updated_at = now()
+		WHERE id = $1 AND organisation_id = $2 AND archived_at IS NULL`, teamID, orgID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return tx.Commit(ctx)
+}
+
+func listLiveProjectIDs(ctx context.Context, tx pgx.Tx, orgID, teamID string) ([]string, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT id FROM projects
+		WHERE organisation_id = $1 AND team_id = $2 AND archived_at IS NULL`, orgID, teamID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+func (s *Store) getTeam(ctx context.Context, orgID, teamID string) (Team, error) {
+	var t Team
+	err := s.pool.QueryRow(ctx, `
+		SELECT t.id, t.name, t.slug, t.slack_webhook_url, t.linear_team_id, t.archived_at IS NOT NULL,
+			(SELECT count(*) FROM team_members tm WHERE tm.team_id = t.id),
+			(SELECT count(*) FROM projects p WHERE p.team_id = t.id AND p.archived_at IS NULL)
+		FROM teams t WHERE t.id = $1 AND t.organisation_id = $2`, teamID, orgID).
+		Scan(&t.ID, &t.Name, &t.Slug, &t.SlackWebhookURL, &t.LinearTeamID, &t.Archived, &t.MemberCount, &t.ProjectCount)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return t, ErrNotFound
+	}
+	return t, err
+}
+
+type Project struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Slug      string `json:"slug"`
+	Key       string `json:"key"`
+	TeamID    string `json:"team_id"`
+	TeamName  string `json:"team_name"`
+	IsDefault bool   `json:"is_default"`
+	Archived  bool   `json:"archived"`
+	OpenCount int    `json:"open_count"`
+}
+
+func (s *Store) ListProjects(ctx context.Context, user User, includeArchived bool) ([]Project, error) {
+	q := `
+		SELECT p.id, p.name, p.slug, p.key, p.team_id, t.name, p.id = o.default_project_id, p.archived_at IS NOT NULL,
+			(SELECT count(*) FROM issues i WHERE i.project_id = p.id AND i.status = 'open')
+		FROM projects p
+		JOIN teams t ON t.id = p.team_id
+		JOIN organisations o ON o.id = p.organisation_id
+		WHERE p.organisation_id = $1`
+	args := []any{user.OrganisationID}
+	if user.Role != "owner" {
+		q += ` AND t.id IN (SELECT team_id FROM team_members WHERE user_id = $2)`
+		args = append(args, user.ID)
+	}
+	if !includeArchived {
+		q += ` AND p.archived_at IS NULL`
+	}
+	q += ` ORDER BY p.key`
+	rows, err := s.pool.Query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Project{}
+	for rows.Next() {
+		var p Project
+		if err := rows.Scan(&p.ID, &p.Name, &p.Slug, &p.Key, &p.TeamID, &p.TeamName, &p.IsDefault, &p.Archived, &p.OpenCount); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+var projectKeyRe = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,5}$`)
+
+func (s *Store) CreateProject(ctx context.Context, orgID, teamID, name, key string) (Project, error) {
+	name = strings.TrimSpace(name)
+	key = strings.ToUpper(strings.TrimSpace(key))
+	if name == "" {
+		return Project{}, badRequest("name required")
+	}
+	if !projectKeyRe.MatchString(key) {
+		return Project{}, badRequest("key must be 2–6 characters, A–Z then A–Z/0–9")
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Project{}, err
+	}
+	defer tx.Rollback(ctx)
+	var live int
+	err = tx.QueryRow(ctx, `
+		SELECT count(*) FROM teams WHERE id = $1 AND organisation_id = $2 AND archived_at IS NULL`,
+		teamID, orgID).Scan(&live)
+	if err != nil {
+		return Project{}, err
+	}
+	if live == 0 {
+		return Project{}, badRequest("team not found")
+	}
+	slug, err := uniqueSlug(ctx, tx, orgID, "projects", name)
+	if err != nil {
+		return Project{}, err
+	}
+	var id string
+	err = tx.QueryRow(ctx, `
+		INSERT INTO projects (organisation_id, team_id, name, slug, key)
+		VALUES ($1, $2, $3, $4, $5) RETURNING id`, orgID, teamID, name, slug, key).Scan(&id)
+	if err != nil {
+		if strings.Contains(err.Error(), "projects_organisation_id_key_key") || strings.Contains(err.Error(), "unique") {
+			return Project{}, conflict("project key already used")
+		}
+		return Project{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		if strings.Contains(err.Error(), "unique") {
+			return Project{}, conflict("project key already used")
+		}
+		return Project{}, err
+	}
+	return s.getProject(ctx, orgID, id)
+}
+
+func (s *Store) UpdateProject(ctx context.Context, orgID, projectID, name, teamID string) (Project, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return Project{}, badRequest("name required")
+	}
+	var live int
+	err := s.pool.QueryRow(ctx, `
+		SELECT count(*) FROM teams WHERE id = $1 AND organisation_id = $2 AND archived_at IS NULL`,
+		teamID, orgID).Scan(&live)
+	if err != nil {
+		return Project{}, err
+	}
+	if live == 0 {
+		return Project{}, badRequest("team not found")
+	}
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE projects SET name = $3, team_id = $4, updated_at = now()
+		WHERE id = $1 AND organisation_id = $2 AND archived_at IS NULL`,
+		projectID, orgID, name, teamID)
+	if err != nil {
+		return Project{}, err
+	}
+	if tag.RowsAffected() == 0 {
+		return Project{}, ErrNotFound
+	}
+	return s.getProject(ctx, orgID, projectID)
+}
+
+func (s *Store) ArchiveProject(ctx context.Context, orgID, projectID string) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := archiveProjectTx(ctx, tx, orgID, projectID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func archiveProjectTx(ctx context.Context, tx pgx.Tx, orgID, projectID string) error {
+	var def *string
+	if err := tx.QueryRow(ctx, `SELECT default_project_id FROM organisations WHERE id = $1`, orgID).Scan(&def); err != nil {
+		return err
+	}
+	if def != nil && *def == projectID {
+		return conflict("choose another default project before archiving this one")
+	}
+	if err := unassignProjectIssues(ctx, tx, projectID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE routing_rules SET enabled = false, updated_at = now()
+		WHERE project_id = $1 AND organisation_id = $2`, projectID, orgID); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `
+		UPDATE projects SET archived_at = now(), updated_at = now()
+		WHERE id = $1 AND organisation_id = $2 AND archived_at IS NULL`, projectID, orgID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func unassignProjectIssues(ctx context.Context, tx pgx.Tx, projectID string) error {
+	rows, err := tx.Query(ctx, `
+		SELECT src.id, dst.id, src.count, src.first_seen, src.last_seen, src.environments
+		FROM issues src
+		JOIN issues dst ON dst.organisation_id = src.organisation_id
+			AND dst.fingerprint = src.fingerprint AND dst.project_id IS NULL
+		WHERE src.project_id = $1`, projectID)
+	if err != nil {
+		return err
+	}
+	type collision struct {
+		src, dst    string
+		count       int64
+		first, last time.Time
+		envs        []string
+	}
+	var hits []collision
+	for rows.Next() {
+		var c collision
+		if err := rows.Scan(&c.src, &c.dst, &c.count, &c.first, &c.last, &c.envs); err != nil {
+			rows.Close()
+			return err
+		}
+		hits = append(hits, c)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, c := range hits {
+		if _, err := tx.Exec(ctx, `UPDATE events SET issue_id = $2, project_id = NULL WHERE issue_id = $1`, c.src, c.dst); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE issue_history SET issue_id = $2 WHERE issue_id = $1`, c.src, c.dst); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE issues SET
+				count = count + $2,
+				first_seen = LEAST(first_seen, $3),
+				last_seen = GREATEST(last_seen, $4),
+				environments = ARRAY(SELECT DISTINCT e FROM unnest(COALESCE(environments, '{}') || COALESCE($5::text[], '{}')) AS e),
+				updated_at = now()
+			WHERE id = $1`, c.dst, c.count, c.first, c.last, c.envs); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM issues WHERE id = $1`, c.src); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE issues SET project_id = NULL, updated_at = now() WHERE project_id = $1`, projectID); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE events SET project_id = NULL WHERE project_id = $1`, projectID)
+	return err
+}
+
+func (s *Store) getProject(ctx context.Context, orgID, projectID string) (Project, error) {
+	var p Project
+	err := s.pool.QueryRow(ctx, `
+		SELECT p.id, p.name, p.slug, p.key, p.team_id, t.name, p.id = o.default_project_id, p.archived_at IS NOT NULL
+		FROM projects p
+		JOIN teams t ON t.id = p.team_id
+		JOIN organisations o ON o.id = p.organisation_id
+		WHERE p.id = $1 AND p.organisation_id = $2`, projectID, orgID).
+		Scan(&p.ID, &p.Name, &p.Slug, &p.Key, &p.TeamID, &p.TeamName, &p.IsDefault, &p.Archived)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return p, ErrNotFound
+	}
+	return p, err
+}
+
+func (s *Store) CreateIngestKey(ctx context.Context, orgID, name, publicURL string) (IngestKey, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return IngestKey{}, badRequest("name required")
+	}
+	pub, sec, err := randomKeyPair()
+	if err != nil {
+		return IngestKey{}, err
+	}
+	var k IngestKey
+	var secret string
+	err = s.pool.QueryRow(ctx, `
+		INSERT INTO ingest_keys (organisation_id, name, public_key, secret_key)
+		VALUES ($1, $2, $3, $4)
+		RETURNING id, name, dsn_id, public_key, secret_key`,
+		orgID, name, pub, sec).Scan(&k.ID, &k.Name, &k.DSNID, &k.PublicKey, &secret)
+	if err != nil {
+		return IngestKey{}, err
+	}
+	k.DSN = formatDSN(publicURL, k.PublicKey, secret, k.DSNID)
+	return k, nil
+}
+
+func (s *Store) ArchiveIngestKey(ctx context.Context, orgID, keyID string) error {
+	var n int
+	if err := s.pool.QueryRow(ctx, `
+		SELECT count(*) FROM ingest_keys WHERE organisation_id = $1 AND archived_at IS NULL`, orgID).Scan(&n); err != nil {
+		return err
+	}
+	if n <= 1 {
+		return conflict("keep at least one live ingest key")
+	}
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE ingest_keys SET archived_at = now(), updated_at = now()
+		WHERE id = $1 AND organisation_id = $2 AND archived_at IS NULL`, keyID, orgID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+type RoutingRule struct {
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	ProjectID   string          `json:"project_id"`
+	ProjectName string          `json:"project_name"`
+	Position    int             `json:"position"`
+	Enabled     bool            `json:"enabled"`
+	Conditions  json.RawMessage `json:"conditions"`
+}
+
+func (s *Store) ListRoutingRules(ctx context.Context, orgID string) ([]RoutingRule, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT r.id, r.name, r.project_id, p.name, r.position, r.enabled, r.conditions
+		FROM routing_rules r
+		JOIN projects p ON p.id = r.project_id
+		WHERE r.organisation_id = $1
+		ORDER BY r.position ASC, r.created_at ASC`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []RoutingRule{}
+	for rows.Next() {
+		var r RoutingRule
+		if err := rows.Scan(&r.ID, &r.Name, &r.ProjectID, &r.ProjectName, &r.Position, &r.Enabled, &r.Conditions); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) CreateRoutingRule(ctx context.Context, orgID, name, projectID string, enabled bool, conditions json.RawMessage) (RoutingRule, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return RoutingRule{}, badRequest("name required")
+	}
+	if err := validateConditions(conditions); err != nil {
+		return RoutingRule{}, err
+	}
+	if err := s.liveProject(ctx, orgID, projectID); err != nil {
+		return RoutingRule{}, err
+	}
+	var pos int
+	if err := s.pool.QueryRow(ctx, `
+		SELECT coalesce(max(position), -1) + 1 FROM routing_rules WHERE organisation_id = $1`, orgID).Scan(&pos); err != nil {
+		return RoutingRule{}, err
+	}
+	var id string
+	err := s.pool.QueryRow(ctx, `
+		INSERT INTO routing_rules (organisation_id, project_id, name, position, enabled, conditions)
+		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+		orgID, projectID, name, pos, enabled, conditions).Scan(&id)
+	if err != nil {
+		return RoutingRule{}, err
+	}
+	return s.getRoutingRule(ctx, orgID, id)
+}
+
+func (s *Store) UpdateRoutingRule(ctx context.Context, orgID, ruleID, name, projectID string, enabled bool, conditions json.RawMessage) (RoutingRule, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return RoutingRule{}, badRequest("name required")
+	}
+	if err := validateConditions(conditions); err != nil {
+		return RoutingRule{}, err
+	}
+	if enabled {
+		if err := s.liveProject(ctx, orgID, projectID); err != nil {
+			return RoutingRule{}, err
+		}
+	} else if err := s.projectInOrg(ctx, orgID, projectID); err != nil {
+		return RoutingRule{}, err
+	}
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE routing_rules SET name = $3, project_id = $4, enabled = $5, conditions = $6, updated_at = now()
+		WHERE id = $1 AND organisation_id = $2`, ruleID, orgID, name, projectID, enabled, conditions)
+	if err != nil {
+		return RoutingRule{}, err
+	}
+	if tag.RowsAffected() == 0 {
+		return RoutingRule{}, ErrNotFound
+	}
+	return s.getRoutingRule(ctx, orgID, ruleID)
+}
+
+func (s *Store) DeleteRoutingRule(ctx context.Context, orgID, ruleID string) error {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM routing_rules WHERE id = $1 AND organisation_id = $2`, ruleID, orgID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) ReorderRoutingRules(ctx context.Context, orgID string, ids []string) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	for i, id := range ids {
+		tag, err := tx.Exec(ctx, `
+			UPDATE routing_rules SET position = $3, updated_at = now()
+			WHERE id = $1 AND organisation_id = $2`, id, orgID, i)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+func (s *Store) getRoutingRule(ctx context.Context, orgID, id string) (RoutingRule, error) {
+	var r RoutingRule
+	err := s.pool.QueryRow(ctx, `
+		SELECT r.id, r.name, r.project_id, p.name, r.position, r.enabled, r.conditions
+		FROM routing_rules r
+		JOIN projects p ON p.id = r.project_id
+		WHERE r.id = $1 AND r.organisation_id = $2`, id, orgID).
+		Scan(&r.ID, &r.Name, &r.ProjectID, &r.ProjectName, &r.Position, &r.Enabled, &r.Conditions)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return r, ErrNotFound
+	}
+	return r, err
+}
+
+func (s *Store) liveProject(ctx context.Context, orgID, projectID string) error {
+	archived, err := s.projectArchived(ctx, orgID, projectID)
+	if err != nil {
+		return err
+	}
+	if archived {
+		return badRequest("project is archived")
+	}
+	return nil
+}
+
+func (s *Store) projectInOrg(ctx context.Context, orgID, projectID string) error {
+	_, err := s.projectArchived(ctx, orgID, projectID)
+	return err
+}
+
+func (s *Store) projectArchived(ctx context.Context, orgID, projectID string) (bool, error) {
+	var archived *time.Time
+	err := s.pool.QueryRow(ctx, `
+		SELECT archived_at FROM projects WHERE id = $1 AND organisation_id = $2`, projectID, orgID).Scan(&archived)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, badRequest("project not found")
+	}
+	if err != nil {
+		return false, err
+	}
+	return archived != nil, nil
+}
+
+func validateConditions(raw json.RawMessage) error {
+	var spec struct {
+		All []struct {
+			Field string `json:"field"`
+			Key   string `json:"key"`
+			Op    string `json:"op"`
+			Value string `json:"value"`
+		} `json:"all"`
+	}
+	if json.Unmarshal(raw, &spec) != nil || len(spec.All) == 0 {
+		return badRequest("add at least one condition")
+	}
+	for _, c := range spec.All {
+		if c.Op != "" && c.Op != "eq" {
+			return badRequest("op must be eq")
+		}
+		switch c.Field {
+		case "environment", "ingest_key_id":
+			if strings.TrimSpace(c.Value) == "" {
+				return badRequest("condition value required")
+			}
+		case "tag":
+			if strings.TrimSpace(c.Key) == "" || strings.TrimSpace(c.Value) == "" {
+				return badRequest("tag key and value required")
+			}
+		default:
+			return badRequest("unknown condition field")
+		}
+	}
+	return nil
+}
+
+func uniqueSlug(ctx context.Context, tx pgx.Tx, orgID, kind, name string) (string, error) {
+	base := slugify(name)
+	var q string
+	switch kind {
+	case "teams":
+		q = `SELECT 1 FROM teams WHERE organisation_id = $1 AND slug = $2`
+	case "projects":
+		q = `SELECT 1 FROM projects WHERE organisation_id = $1 AND slug = $2`
+	default:
+		return "", badRequest("unknown slug table")
+	}
+	for i := 0; i < 100; i++ {
+		cand := base
+		if i > 0 {
+			cand = fmt.Sprintf("%s-%d", base, i+1)
+		}
+		var one int
+		err := tx.QueryRow(ctx, q, orgID, cand).Scan(&one)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return cand, nil
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+	return "", conflict("could not allocate a unique slug")
+}
+
+func nilIfEmptyPtr(s *string) any {
+	if s == nil {
+		return nil
+	}
+	if strings.TrimSpace(*s) == "" {
+		return nil
+	}
+	return strings.TrimSpace(*s)
+}

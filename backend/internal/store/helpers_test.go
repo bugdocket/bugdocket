@@ -1,0 +1,128 @@
+package store
+
+import (
+	"errors"
+	"testing"
+
+	"bugdocket/internal/grouping"
+)
+
+func TestWrap(t *testing.T) {
+	t.Parallel()
+	if wrap("op", nil) != nil {
+		t.Fatal("nil stays nil")
+	}
+	if got := wrap("list", ErrNotFound); !errors.Is(got, ErrNotFound) || got.Error() != ErrNotFound.Error() {
+		t.Fatalf("sentinel wrapping: %v", got)
+	}
+	inner := errors.New("connection reset")
+	got := wrap("ping database", inner)
+	if !errors.Is(got, inner) {
+		t.Fatal("should unwrap")
+	}
+	if got.Error() != "ping database: connection reset" {
+		t.Fatalf("got %q", got.Error())
+	}
+}
+
+func TestIssuePublicID(t *testing.T) {
+	t.Parallel()
+	if got := issuePublicID("APP", 12); got != "APP-12" {
+		t.Fatalf("assigned: %q", got)
+	}
+	if got := issuePublicID("", 3); got != "U-3" {
+		t.Fatalf("unassigned: %q", got)
+	}
+}
+
+func TestParseProjectFilter(t *testing.T) {
+	t.Parallel()
+	keys, unassigned := parseProjectFilter(nil)
+	if len(keys) != 0 || unassigned {
+		t.Fatalf("empty: %v %v", keys, unassigned)
+	}
+	keys, unassigned = parseProjectFilter([]string{"APP", "pay", "unassigned", "APP", " PAY "})
+	if !unassigned || len(keys) != 2 || keys[0] != "APP" || keys[1] != "PAY" {
+		t.Fatalf("mixed: %v unassigned=%v", keys, unassigned)
+	}
+	keys, unassigned = parseProjectFilter([]string{"APP,PAY,unassigned"})
+	if !unassigned || len(keys) != 2 {
+		t.Fatalf("csv: %v unassigned=%v", keys, unassigned)
+	}
+}
+
+func TestFormatDSN(t *testing.T) {
+	t.Parallel()
+	got := formatDSN("http://127.0.0.1:8080", "pub", "sec", 3)
+	want := "http://pub:sec@127.0.0.1:8080/3"
+	if got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+}
+
+func TestSlugifyAndProjectKey(t *testing.T) {
+	t.Parallel()
+	if slugify("Payments App") != "payments-app" {
+		t.Fatalf("slugify: %q", slugify("Payments App"))
+	}
+	if projectKeyFromName("Payments") != "PAYMEN" {
+		t.Fatalf("key: %q", projectKeyFromName("Payments"))
+	}
+}
+
+func TestMatchRule(t *testing.T) {
+	t.Parallel()
+	ev := grouping.ParsedEvent{Environment: "staging", Tags: map[string]string{"service": "billing"}}
+	if !matchRule([]byte(`{"all":[{"field":"environment","op":"eq","value":"staging"}]}`), "k1", ev) {
+		t.Fatal("environment should match")
+	}
+	if matchRule([]byte(`{"all":[{"field":"environment","op":"eq","value":"production"}]}`), "k1", ev) {
+		t.Fatal("environment should not match")
+	}
+	if !matchRule([]byte(`{"all":[{"field":"tag","key":"service","value":"billing"}]}`), "k1", ev) {
+		t.Fatal("tag should match")
+	}
+	if !matchRule([]byte(`{"all":[{"field":"ingest_key_id","value":"k1"}]}`), "k1", ev) {
+		t.Fatal("ingest key should match")
+	}
+	if matchRule([]byte(`{"all":[]}`), "k1", ev) {
+		t.Fatal("empty all should not match")
+	}
+}
+
+func TestTrimPayload(t *testing.T) {
+	t.Parallel()
+	got := trimPayload(map[string]any{
+		"spans":      []any{1},
+		"debug_meta": map[string]any{"a": 1},
+		"message":    "ok",
+		"request": map[string]any{
+			"headers": map[string]any{"Cookie": "x", "Accept": "json"},
+		},
+	})
+	if _, ok := got["spans"]; ok {
+		t.Fatal("spans should be stripped")
+	}
+	if _, ok := got["debug_meta"]; ok {
+		t.Fatal("debug_meta should be stripped")
+	}
+	headers := got["request"].(map[string]any)["headers"].(map[string]any)
+	if _, ok := headers["Cookie"]; ok {
+		t.Fatal("cookie header should be stripped")
+	}
+	if headers["Accept"] != "json" {
+		t.Fatalf("kept header: %#v", headers)
+	}
+}
+
+func TestAsUUID(t *testing.T) {
+	t.Parallel()
+	got := asUUID("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+	if got != "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" {
+		t.Fatalf("got %q", got)
+	}
+	gen := asUUID("short")
+	if len(gen) != 36 {
+		t.Fatalf("generated %q", gen)
+	}
+}

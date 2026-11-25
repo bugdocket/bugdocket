@@ -1,0 +1,266 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  Outlet,
+  RouterProvider,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  redirect,
+  type ErrorComponentProps,
+} from '@tanstack/react-router'
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { AccountLayout } from '@/components/AccountLayout'
+import { SettingsLayout } from '@/components/SettingsLayout'
+import { api } from '@/lib/api'
+import { IngestKeyDetailPage } from '@/pages/IngestKeyDetailPage'
+import { IngestKeysPage } from '@/pages/IngestKeysPage'
+import { InvitePage } from '@/pages/InvitePage'
+import { IssuePage } from '@/pages/IssuePage'
+import { IssuesPage } from '@/pages/IssuesPage'
+import { LoginPage } from '@/pages/LoginPage'
+import { OrgPage } from '@/pages/OrgPage'
+import { PeoplePage } from '@/pages/PeoplePage'
+import { PersonDetailPage } from '@/pages/PersonDetailPage'
+import { ProjectDetailPage } from '@/pages/ProjectDetailPage'
+import { ProjectIssuesPage } from '@/pages/ProjectIssuesPage'
+import { ProjectListPage } from '@/pages/ProjectListPage'
+import { RuleDetailPage } from '@/pages/RuleDetailPage'
+import { RulesPage } from '@/pages/RulesPage'
+import { AccountPage } from '@/pages/AccountPage'
+import { TokensPage } from '@/pages/TokensPage'
+import { initTheme } from '@/lib/theme'
+import { SetupPage } from '@/pages/SetupPage'
+import { TeamDetailPage } from '@/pages/TeamDetailPage'
+import { TeamsPage } from '@/pages/TeamsPage'
+import './index.css'
+
+initTheme()
+
+const queryClient = new QueryClient()
+
+function RootError({ error }: ErrorComponentProps) {
+  const message = error instanceof Error ? error.message : String(error)
+  return <div className="p-8 text-sm text-destructive">{message}</div>
+}
+
+const rootRoute = createRootRoute({
+  component: () => <Outlet />,
+  errorComponent: RootError,
+})
+
+const setupRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/setup',
+  component: SetupPage,
+})
+
+const loginRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/login',
+  component: LoginPage,
+})
+
+const inviteRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/invite/$token',
+  component: function InviteRoute() {
+    const { token } = inviteRoute.useParams()
+    return <InvitePage token={token} />
+  },
+})
+
+const authedRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: 'authed',
+  beforeLoad: async ({ location }) => {
+    const boot = await api.bootstrap()
+    if (boot.needs_setup && location.pathname !== '/setup') {
+      throw redirect({ to: '/setup' })
+    }
+    if (!boot.needs_setup && !boot.user && location.pathname !== '/login') {
+      throw redirect({ to: '/login' })
+    }
+  },
+  component: () => <Outlet />,
+})
+
+const indexRoute = createRoute({
+  getParentRoute: () => authedRoute,
+  path: '/',
+  beforeLoad: () => {
+    throw redirect({ to: '/issues' })
+  },
+  component: () => null,
+})
+
+const issuesRoute = createRoute({
+  getParentRoute: () => authedRoute,
+  path: 'issues',
+  component: IssuesPage,
+})
+
+const issueRoute = createRoute({
+  getParentRoute: () => authedRoute,
+  path: 'issues/$id',
+  component: function IssueRoute() {
+    const { id } = issueRoute.useParams()
+    return <IssuePage id={id} />
+  },
+})
+
+const projectListRoute = createRoute({
+  getParentRoute: () => authedRoute,
+  path: 'projects',
+  component: ProjectListPage,
+})
+
+const projectDetailRoute = createRoute({
+  getParentRoute: () => authedRoute,
+  path: 'projects/$key/detail',
+  component: function ProjectDetailRoute() {
+    const { key } = projectDetailRoute.useParams()
+    return <ProjectDetailPage projectKey={key} />
+  },
+})
+
+const projectIssuesRoute = createRoute({
+  getParentRoute: () => authedRoute,
+  path: 'projects/$key',
+  component: function ProjectIssuesRoute() {
+    const { key } = projectIssuesRoute.useParams()
+    return <ProjectIssuesPage projectKey={key} />
+  },
+})
+
+const accountRoute = createRoute({
+  getParentRoute: () => authedRoute,
+  path: 'account',
+  component: AccountLayout,
+})
+
+const accountProfileRoute = createRoute({
+  getParentRoute: () => accountRoute,
+  path: '/',
+  component: AccountPage,
+})
+
+const accountTokensRoute = createRoute({
+  getParentRoute: () => accountRoute,
+  path: 'tokens',
+  component: TokensPage,
+})
+
+const settingsRoute = createRoute({
+  getParentRoute: () => authedRoute,
+  path: 'settings',
+  component: SettingsLayout,
+})
+
+const orgRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: '/',
+  component: OrgPage,
+})
+
+const teamsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'teams',
+  component: TeamsPage,
+})
+
+const teamDetailRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'teams/$id',
+  component: function TeamDetailRoute() {
+    const { id } = teamDetailRoute.useParams()
+    return <TeamDetailPage id={id} />
+  },
+})
+
+const peopleRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'people',
+  component: PeoplePage,
+})
+
+const personDetailRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'people/$id',
+  component: function PersonDetailRoute() {
+    const { id } = personDetailRoute.useParams()
+    return <PersonDetailPage id={id} />
+  },
+})
+
+const ingestRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'ingest',
+  component: IngestKeysPage,
+})
+
+const ingestDetailRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'ingest/$id',
+  component: function IngestDetailRoute() {
+    const { id } = ingestDetailRoute.useParams()
+    return <IngestKeyDetailPage id={id} />
+  },
+})
+
+const rulesRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'rules',
+  component: RulesPage,
+})
+
+const ruleDetailRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'rules/$id',
+  component: function RuleDetailRoute() {
+    const { id } = ruleDetailRoute.useParams()
+    return <RuleDetailPage id={id} />
+  },
+})
+
+const routeTree = rootRoute.addChildren([
+  setupRoute,
+  loginRoute,
+  inviteRoute,
+  authedRoute.addChildren([
+    indexRoute,
+    issuesRoute,
+    issueRoute,
+    projectListRoute,
+    projectDetailRoute,
+    projectIssuesRoute,
+    accountRoute.addChildren([accountProfileRoute, accountTokensRoute]),
+    settingsRoute.addChildren([
+      orgRoute,
+      teamsRoute,
+      teamDetailRoute,
+      peopleRoute,
+      personDetailRoute,
+      ingestRoute,
+      ingestDetailRoute,
+      rulesRoute,
+      ruleDetailRoute,
+    ]),
+  ]),
+])
+
+const router = createRouter({ routeTree })
+
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: typeof router
+  }
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  </StrictMode>,
+)

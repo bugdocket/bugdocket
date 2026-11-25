@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: bugdocket
+      POSTGRES_PASSWORD: bugdocket
+      POSTGRES_DB: bugdocket
+    ports:
+      - "5432:5432"
+    volumes:
+      - bugdocket_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bugdocket -d bugdocket"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  bugdocket_pg:

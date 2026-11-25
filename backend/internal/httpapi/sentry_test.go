@@ -1,0 +1,78 @@
+package httpapi
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"bugdocket/internal/store"
+
+	"github.com/gin-gonic/gin"
+)
+
+func TestParseEnvelope(t *testing.T) {
+	t.Parallel()
+	event := `{"event_id":"aa","message":"boom"}`
+	body := "{}\n" + fmt.Sprintf(`{"type":"event","length":%d}`, len(event)) + "\n" + event + "\n"
+	got := parseEnvelope([]byte(body))
+	if len(got) != 1 || string(got[0]) != event {
+		t.Fatalf("got %#v", got)
+	}
+	if parseEnvelope(nil) != nil {
+		t.Fatal("empty")
+	}
+}
+
+func TestSentryAuth(t *testing.T) {
+	t.Parallel()
+	r := httptest.NewRequest(http.MethodPost, "/api/1/store/?sentry_key=pub", nil)
+	r.Header.Set("X-Sentry-Auth", `Sentry sentry_key="hdr", sentry_secret="sec"`)
+	pub, sec := sentryAuth(r)
+	if pub != "hdr" || sec != "sec" {
+		t.Fatalf("got %q %q", pub, sec)
+	}
+}
+
+func TestWriteErr(t *testing.T) {
+	t.Parallel()
+	gin.SetMode(gin.TestMode)
+	cases := []struct {
+		err  error
+		code int
+	}{
+		{store.ErrUnauthorized, http.StatusUnauthorized},
+		{store.ErrForbidden, http.StatusForbidden},
+		{store.ErrNotFound, http.StatusNotFound},
+		{store.ErrConflict, http.StatusConflict},
+		{store.ErrBadRequest, http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/x", nil)
+		writeErr(c, tc.err)
+		if w.Code != tc.code {
+			t.Errorf("%v: got %d want %d", tc.err, w.Code, tc.code)
+		}
+		if !strings.Contains(w.Body.String(), "error") {
+			t.Errorf("%v: body %s", tc.err, w.Body.String())
+		}
+	}
+}
+
+func TestHealth(t *testing.T) {
+	t.Parallel()
+	gin.SetMode(gin.TestMode)
+	srv := &Server{Frontend: "http://localhost:5173"}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
+	srv.Handler().ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d", w.Code)
+	}
+	if !strings.Contains(w.Body.String(), `"ok"`) {
+		t.Fatalf("body %s", w.Body.String())
+	}
+}

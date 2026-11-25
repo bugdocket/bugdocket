@@ -1,0 +1,82 @@
+import { useMutation } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
+import { useState, type ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { api } from '@/lib/api'
+
+export function SetupPage() {
+  const navigate = useNavigate()
+  const [form, setForm] = useState({
+    email: '',
+    password: '',
+    org_name: 'My team',
+    team_name: 'Engineering',
+    project_name: 'App',
+    project_key: 'APP',
+  })
+  const setup = useMutation({
+    mutationFn: () => api.setup(form),
+    onSuccess: () => navigate({ to: '/issues' }),
+  })
+
+  function set<K extends keyof typeof form>(k: K, v: string) {
+    setForm((f) => ({ ...f, [k]: v }))
+  }
+
+  return (
+    <div className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-4">
+      <h1 className="mb-2 font-semibold tracking-tight">bugdocket</h1>
+      <p className="mb-6 text-sm text-muted-foreground">
+        Account, first team, first project, then a DSN. No rules to write.
+      </p>
+      <Card>
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            setup.mutate()
+          }}
+        >
+          <Field label="Email">
+            <Input type="email" required value={form.email} onChange={(e) => set('email', e.target.value)} />
+          </Field>
+          <Field label="Password">
+            <Input type="password" required value={form.password} onChange={(e) => set('password', e.target.value)} />
+          </Field>
+          <Field label="Organisation">
+            <Input required value={form.org_name} onChange={(e) => set('org_name', e.target.value)} />
+          </Field>
+          <Field label="First team">
+            <Input required value={form.team_name} onChange={(e) => set('team_name', e.target.value)} />
+          </Field>
+          <Field label="First project">
+            <Input required value={form.project_name} onChange={(e) => set('project_name', e.target.value)} />
+          </Field>
+          <Field label="Project key (Linear-style)">
+            <Input
+              required
+              value={form.project_key}
+              onChange={(e) => set('project_key', e.target.value.toUpperCase())}
+            />
+          </Field>
+          {setup.error ? <p className="text-sm text-destructive">{setup.error.message}</p> : null}
+          <Button type="submit" disabled={setup.isPending}>
+            {setup.isPending ? 'Creating…' : 'Create install'}
+          </Button>
+        </form>
+      </Card>
+    </div>
+  )
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-1.5">
+      <Label>{label}</Label>
+      {children}
+    </div>
+  )
+}
