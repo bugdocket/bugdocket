@@ -1,4 +1,7 @@
-import type { ReactNode } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -14,6 +17,43 @@ export function Field({ label, children }: { label: string; children: ReactNode 
     <div className="grid gap-1.5">
       <Label>{label}</Label>
       {children}
+    </div>
+  )
+}
+
+export function SecretInput({
+  value,
+  onChange,
+  placeholder,
+  secret,
+}: {
+  value: string
+  onChange: (value: string) => void
+  placeholder?: string
+  secret: string
+}) {
+  const [visible, setVisible] = useState(false)
+  return (
+    <div className="relative">
+      <Input
+        type={visible ? 'text' : 'password'}
+        autoComplete="off"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="pr-9"
+      />
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className="absolute top-1/2 right-0.5 -translate-y-1/2 text-muted-foreground"
+        aria-label={visible ? `Hide ${secret}` : `Show ${secret}`}
+        aria-pressed={visible}
+        onClick={() => setVisible((v) => !v)}
+      >
+        {visible ? <EyeOff /> : <Eye />}
+      </Button>
     </div>
   )
 }

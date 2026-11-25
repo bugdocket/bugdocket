@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CircleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Field, SelectBox } from '@/components/Field'
+import { Field, SecretInput, SelectBox } from '@/components/Field'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -67,26 +67,14 @@ export function OrgPage() {
           </p>
         </Field>
         <Field label="Slack bot token (optional)">
-          <Input
-            type="password"
-            autoComplete="off"
-            value={slack}
-            onChange={(e) => setSlack(e.target.value)}
-            placeholder="xoxb-…"
-          />
+          <SecretInput secret="Slack bot token" value={slack} onChange={setSlack} placeholder="xoxb-…" />
           <p className="text-xs text-muted-foreground">
             Bot User OAuth Token from your Slack app (needs <code>chat:write</code>). Each team still needs a
             channel, and the bot must be invited there.
           </p>
         </Field>
         <Field label="Linear API key (optional)">
-          <Input
-            type="password"
-            autoComplete="off"
-            value={linear}
-            onChange={(e) => setLinear(e.target.value)}
-            placeholder="lin_api_…"
-          />
+          <SecretInput secret="Linear API key" value={linear} onChange={setLinear} placeholder="lin_api_…" />
           <p className="text-xs text-muted-foreground">
             Reused when a team files a Linear issue. Each team still needs a Linear team id.
           </p>

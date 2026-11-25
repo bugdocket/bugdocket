@@ -31,6 +31,24 @@ describe('OrgPage', () => {
     vi.mocked(api.projects).mockResolvedValue([])
   })
 
+  it('lets you show and hide the Slack bot token and Linear API key', async () => {
+    render(wrap(<OrgPage />))
+    const slack = await screen.findByPlaceholderText('xoxb-…')
+    const linear = screen.getByPlaceholderText('lin_api_…')
+    fireEvent.change(slack, { target: { value: 'xoxb-secret' } })
+    fireEvent.change(linear, { target: { value: 'lin_api_secret' } })
+    expect(slack).toHaveAttribute('type', 'password')
+    expect(linear).toHaveAttribute('type', 'password')
+    fireEvent.click(screen.getByRole('button', { name: 'Show Slack bot token' }))
+    expect(slack).toHaveAttribute('type', 'text')
+    expect(slack).toHaveValue('xoxb-secret')
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Slack bot token' }))
+    expect(slack).toHaveAttribute('type', 'password')
+    fireEvent.click(screen.getByRole('button', { name: 'Show Linear API key' }))
+    expect(linear).toHaveAttribute('type', 'text')
+    expect(linear).toHaveValue('lin_api_secret')
+  })
+
   it('alerts when Slack rejects the bot token', async () => {
     vi.mocked(api.updateOrg).mockRejectedValue(
       new Error('Slack bot token is missing chat:write. Add chat:write under Bot Token Scopes, reinstall the app, and paste the new token'),
