@@ -17,8 +17,8 @@ export function ProjectSettingsLayout({ projectKey }: { projectKey: string }) {
   const project = projects.data?.find((p) => p.key === projectKey)
   const owner = boot.data?.user?.role === 'owner'
   const identity = `/projects/${projectKey}/detail`
-  const slack = `/projects/${projectKey}/detail/slack`
-  const current = pathname.startsWith(slack) ? slack : identity
+  const notifications = `/projects/${projectKey}/detail/notifications`
+  const current = pathname.includes('/notifications') ? notifications : identity
 
   const archive = useMutation({
     mutationFn: () => api.archiveProject(project!.id),
@@ -87,8 +87,8 @@ export function ProjectSettingsLayout({ projectKey }: { projectKey: string }) {
       <Tabs
         value={current}
         onValueChange={(v) => {
-          if (v.endsWith('/slack')) {
-            navigate({ to: '/projects/$key/detail/slack', params: { key: projectKey } })
+          if (v.includes('/notifications')) {
+            navigate({ to: '/projects/$key/detail/notifications', params: { key: projectKey } })
             return
           }
           navigate({ to: '/projects/$key/detail', params: { key: projectKey } })
@@ -99,8 +99,8 @@ export function ProjectSettingsLayout({ projectKey }: { projectKey: string }) {
           <TabsTrigger value={identity} className="rounded-none">
             Project
           </TabsTrigger>
-          <TabsTrigger value={slack} className="rounded-none">
-            Slack
+          <TabsTrigger value={notifications} className="rounded-none">
+            Notifications
           </TabsTrigger>
         </TabsList>
       </Tabs>

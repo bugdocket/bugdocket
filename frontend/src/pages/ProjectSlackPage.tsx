@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { Field, SelectBox } from '@/components/Field'
 import { Button } from '@/components/ui/button'
@@ -62,6 +63,16 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
   if (!project) return null
 
   return (
+    <div>
+      <Link
+        to="/projects/$key/detail/notifications"
+        params={{ key: projectKey }}
+        activeOptions={{ exact: true }}
+        className="text-sm text-muted-foreground hover:underline"
+      >
+        ← Notification services
+      </Link>
+      <h2 className="mt-3 mb-6 text-lg font-semibold tracking-tight">Slack</h2>
     <Card className="grid max-w-xl gap-3">
       <Field label="Slack channel (optional)">
         <Input
@@ -114,5 +125,6 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
         </Button>
       ) : null}
     </Card>
+    </div>
   )
 }

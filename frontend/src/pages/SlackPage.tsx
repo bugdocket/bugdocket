@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { CircleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Field, SecretInput } from '@/components/Field'
@@ -44,6 +45,15 @@ export function SlackPage() {
   if (!org.data) return <p className="text-sm text-destructive">Could not load organisation.</p>
 
   return (
+    <div>
+      <Link
+        to="/settings/notifications"
+        activeOptions={{ exact: true }}
+        className="text-sm text-muted-foreground hover:underline"
+      >
+        ← Notification services
+      </Link>
+      <h1 className="mt-3 mb-6 text-xl font-semibold tracking-tight">Slack</h1>
     <Card className="max-w-xl">
       <form
         className="grid gap-3"
@@ -104,5 +114,6 @@ export function SlackPage() {
         </Button>
       </form>
     </Card>
+    </div>
   )
 }

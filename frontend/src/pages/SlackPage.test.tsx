@@ -4,6 +4,10 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SlackPage } from './SlackPage'
 
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children }: { children?: ReactNode }) => <a href="#">{children}</a>,
+}))
+
 vi.mock('@/lib/api', () => ({
   api: {
     org: vi.fn(),
