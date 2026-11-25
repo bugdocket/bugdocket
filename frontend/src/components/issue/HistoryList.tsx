@@ -24,6 +24,14 @@ export function historyLabel(h: HistoryEntry): string {
     const who = detailStr(d, 'assignee_name').trim() || detailStr(d, 'assignee_email')
     return who ? `Assigned to ${who}` : labels.assigned
   }
+  if (h.kind === 'muted') {
+    if (d?.forever === true) return 'Muted forever'
+    const until = detailStr(d, 'muted_until')
+    return until ? `Muted until ${formatWhen(until)}` : labels.muted
+  }
+  if (h.kind === 'unmuted' && detailStr(d, 'reason') === 'expired') {
+    return 'Mute expired'
+  }
   if (h.kind === 'moved') {
     const from = detailStr(d, 'from_project_key') || 'Unassigned'
     const to = detailStr(d, 'to_project_key') || 'Unassigned'

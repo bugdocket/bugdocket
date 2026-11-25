@@ -32,4 +32,10 @@ describe('historyLabel', () => {
     expect(historyLabel(entry('resolved'))).toBe('Resolved')
     expect(historyLabel(entry('unassigned'))).toBe('Unassigned')
   })
+
+  it('describes mute duration', () => {
+    expect(historyLabel(entry('muted', { forever: true }))).toBe('Muted forever')
+    expect(historyLabel(entry('muted', { muted_until: '2026-01-02T00:00:00Z' }))).toMatch(/^Muted until /)
+    expect(historyLabel(entry('unmuted', { reason: 'expired' }))).toBe('Mute expired')
+  })
 })

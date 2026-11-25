@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import { ArrowUpRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { StatusPill } from '@/components/StatusPill'
 import { IssueActions } from '@/components/IssueActions'
@@ -38,20 +39,16 @@ export function IssueInspector({ issue }: { issue: Issue }) {
           {frames.map((f) => `\n  ${f.filename ?? f.abs_path}${f.lineno != null ? `, line ${f.lineno}` : ''}`).join('')}
         </pre>
       ) : null}
-      <div className="mt-3">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button size="sm" onClick={() => navigate({ to: '/issues/$id', params: { id: issue.public_id } })}>
+          <ArrowUpRight className="size-3.5" />
+          Open issue
+        </Button>
         <IssueActions
           issue={issue}
           onMoved={(next) => navigate({ to: '/issues/$id', params: { id: next.public_id } })}
         />
       </div>
-      <Button
-        size="sm"
-        variant="ghost"
-        className="mt-2 px-0"
-        onClick={() => navigate({ to: '/issues/$id', params: { id: issue.public_id } })}
-      >
-        Open issue
-      </Button>
     </aside>
   )
 }

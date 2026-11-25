@@ -1,4 +1,4 @@
-import { Ellipsis, EllipsisVertical, RefreshCw } from 'lucide-react'
+import { EllipsisVertical, RefreshCw } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -26,12 +26,14 @@ export function ActionsMenu({
           </Button>
         ) : (
           <Button type="button" variant="outline" size="sm" aria-label={label}>
-            <Ellipsis className="size-3.5" />
+            <EllipsisVertical className="size-3.5" />
             Actions
           </Button>
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">{children}</DropdownMenuContent>
+      <DropdownMenuContent align="end" className="min-w-56 whitespace-nowrap">
+        {children}
+      </DropdownMenuContent>
     </DropdownMenu>
   )
 }

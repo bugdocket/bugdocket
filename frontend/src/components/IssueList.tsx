@@ -4,10 +4,11 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { IssueInspector } from '@/components/IssueInspector'
 import { StatusPill } from '@/components/StatusPill'
-import { initials } from '@/components/UserAvatar'
+import { UserAvatar } from '@/components/UserAvatar'
 import { useIsMobile } from '@/hooks/use-mobile'
 import type { Issue } from '@/lib/api'
-import { formatCompactWhen } from '@/lib/time'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { formatCompactWhen, formatWhen } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 const PAGE_SIZE = 25
@@ -94,12 +95,14 @@ export function IssueList({
                 <StatusPill status={issue.status} />
                 <span className="hidden md:flex md:justify-end">
                   {issue.assignee_id ? (
-                    <span
-                      title={issue.assignee_name?.trim() || issue.assignee_email || 'Assigned'}
-                      className="flex size-6 items-center justify-center rounded-full bg-primary text-[10px] font-medium text-primary-foreground"
-                    >
-                      {initials(issue.assignee_name ?? undefined, issue.assignee_email ?? undefined)}
-                    </span>
+                    <UserAvatar
+                      name={issue.assignee_name ?? undefined}
+                      email={issue.assignee_email ?? undefined}
+                      hasAvatar={issue.assignee_has_avatar}
+                      src={`/api/users/${issue.assignee_id}/avatar`}
+                      tone="page"
+                      className="size-6 text-[10px]"
+                    />
                   ) : (
                     <span className="size-6" />
                   )}
@@ -113,7 +116,12 @@ export function IssueList({
                   {issue.count}×
                 </span>
                 <span className="hidden text-right text-xs text-muted-foreground md:block">
-                  {formatCompactWhen(issue.last_seen)}
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span>{formatCompactWhen(issue.last_seen)}</span>
+                    </TooltipTrigger>
+                    <TooltipContent>{formatWhen(issue.last_seen)}</TooltipContent>
+                  </Tooltip>
                 </span>
               </div>
             )
