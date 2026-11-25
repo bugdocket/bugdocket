@@ -17,27 +17,31 @@ import (
 )
 
 type Organisation struct {
-	ID               string  `json:"id"`
-	Name             string  `json:"name"`
-	DefaultProjectID *string `json:"default_project_id"`
-	LinearAPIKey     *string `json:"linear_api_key,omitempty"`
-	SlackBotToken    *string `json:"slack_bot_token,omitempty"`
-	SlackChannelID   *string `json:"slack_channel_id,omitempty"`
+	ID                  string  `json:"id"`
+	Name                string  `json:"name"`
+	DefaultProjectID    *string `json:"default_project_id"`
+	LinearAPIKey        *string `json:"linear_api_key,omitempty"`
+	SlackBotToken       *string `json:"slack_bot_token,omitempty"`
+	SlackChannelID      *string `json:"slack_channel_id,omitempty"`
+	SlackNotifyResolved bool    `json:"slack_notify_resolved"`
+	SlackNotifyAssigned bool    `json:"slack_notify_assigned"`
 }
 
 func (s *Store) GetOrg(ctx context.Context, orgID string) (Organisation, error) {
 	var o Organisation
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, name, default_project_id, linear_api_key, slack_bot_token, slack_channel_id
+		SELECT id, name, default_project_id, linear_api_key, slack_bot_token, slack_channel_id,
+			slack_notify_resolved, slack_notify_assigned
 		FROM organisations WHERE id = $1`, orgID).
-		Scan(&o.ID, &o.Name, &o.DefaultProjectID, &o.LinearAPIKey, &o.SlackBotToken, &o.SlackChannelID)
+		Scan(&o.ID, &o.Name, &o.DefaultProjectID, &o.LinearAPIKey, &o.SlackBotToken, &o.SlackChannelID,
+			&o.SlackNotifyResolved, &o.SlackNotifyAssigned)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, ErrNotFound
 	}
 	return o, err
 }
 
-func (s *Store) UpdateOrg(ctx context.Context, orgID, name string, defaultProjectID, linearAPIKey, slackBotToken, slackChannelID *string) (Organisation, error) {
+func (s *Store) UpdateOrg(ctx context.Context, orgID, name string, defaultProjectID, linearAPIKey, slackBotToken, slackChannelID *string, slackNotifyResolved, slackNotifyAssigned bool) (Organisation, error) {
 	if strings.TrimSpace(name) == "" {
 		return Organisation{}, badRequest("name required")
 	}
@@ -70,9 +74,11 @@ func (s *Store) UpdateOrg(ctx context.Context, orgID, name string, defaultProjec
 			linear_api_key = $4,
 			slack_bot_token = $5,
 			slack_channel_id = $6,
+			slack_notify_resolved = $7,
+			slack_notify_assigned = $8,
 			updated_at = now()
 		WHERE id = $1`,
-		orgID, strings.TrimSpace(name), nilIfEmptyPtr(defaultProjectID), nilIfEmptyPtr(linearAPIKey), nilIfEmptyPtr(slackBotToken), nullIfEmpty(channel))
+		orgID, strings.TrimSpace(name), nilIfEmptyPtr(defaultProjectID), nilIfEmptyPtr(linearAPIKey), nilIfEmptyPtr(slackBotToken), nullIfEmpty(channel), slackNotifyResolved, slackNotifyAssigned)
 	if err != nil {
 		return Organisation{}, err
 	}
@@ -564,6 +570,8 @@ type Project struct {
 	OpenCount              int      `json:"open_count"`
 	SlackChannelID         *string  `json:"slack_channel_id"`
 	SlackQuietEnvironments []string `json:"slack_quiet_environments"`
+	SlackNotifyResolved    *bool    `json:"slack_notify_resolved"`
+	SlackNotifyAssigned    *bool    `json:"slack_notify_assigned"`
 }
 
 func (s *Store) ListProjects(ctx context.Context, user User, includeArchived bool) ([]Project, error) {
@@ -572,7 +580,8 @@ func (s *Store) ListProjects(ctx context.Context, user User, includeArchived boo
 			(SELECT count(*) FROM issues i WHERE i.project_id = p.id AND (
 				i.status = 'open' OR (i.status = 'muted' AND i.muted_until IS NOT NULL AND i.muted_until <= now())
 			)),
-			p.slack_channel_id, coalesce(p.slack_quiet_environments, '{}')
+			p.slack_channel_id, coalesce(p.slack_quiet_environments, '{}'),
+			p.slack_notify_resolved, p.slack_notify_assigned
 		FROM projects p
 		JOIN teams t ON t.id = p.team_id
 		JOIN organisations o ON o.id = p.organisation_id
@@ -594,7 +603,7 @@ func (s *Store) ListProjects(ctx context.Context, user User, includeArchived boo
 	out := []Project{}
 	for rows.Next() {
 		var p Project
-		if err := rows.Scan(&p.ID, &p.Name, &p.Slug, &p.Key, &p.TeamID, &p.TeamName, &p.IsDefault, &p.Archived, &p.OpenCount, &p.SlackChannelID, &p.SlackQuietEnvironments); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Slug, &p.Key, &p.TeamID, &p.TeamName, &p.IsDefault, &p.Archived, &p.OpenCount, &p.SlackChannelID, &p.SlackQuietEnvironments, &p.SlackNotifyResolved, &p.SlackNotifyAssigned); err != nil {
 			return nil, err
 		}
 		if p.SlackQuietEnvironments == nil {
@@ -654,7 +663,7 @@ func (s *Store) CreateProject(ctx context.Context, orgID, teamID, name, key stri
 	return s.getProject(ctx, orgID, id)
 }
 
-func (s *Store) UpdateProject(ctx context.Context, orgID, projectID, name, teamID, slackChannel string, quiet []string) (Project, error) {
+func (s *Store) UpdateProject(ctx context.Context, orgID, projectID, name, teamID, slackChannel string, quiet []string, slackNotifyResolved, slackNotifyAssigned *bool) (Project, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return Project{}, badRequest("name required")
@@ -675,9 +684,10 @@ func (s *Store) UpdateProject(ctx context.Context, orgID, projectID, name, teamI
 		return Project{}, badRequest("team not found")
 	}
 	tag, err := s.pool.Exec(ctx, `
-		UPDATE projects SET name = $3, team_id = $4, slack_channel_id = NULLIF($5, ''), slack_quiet_environments = $6, updated_at = now()
+		UPDATE projects SET name = $3, team_id = $4, slack_channel_id = NULLIF($5, ''), slack_quiet_environments = $6,
+			slack_notify_resolved = $7, slack_notify_assigned = $8, updated_at = now()
 		WHERE id = $1 AND organisation_id = $2 AND archived_at IS NULL`,
-		projectID, orgID, name, teamID, slackChannel, quiet)
+		projectID, orgID, name, teamID, slackChannel, quiet, slackNotifyResolved, slackNotifyAssigned)
 	if err != nil {
 		return Project{}, err
 	}
@@ -789,12 +799,13 @@ func (s *Store) getProject(ctx context.Context, orgID, projectID string) (Projec
 	var p Project
 	err := s.pool.QueryRow(ctx, `
 		SELECT p.id, p.name, p.slug, p.key, p.team_id, t.name, p.id = o.default_project_id, p.archived_at IS NOT NULL,
-			p.slack_channel_id, coalesce(p.slack_quiet_environments, '{}')
+			p.slack_channel_id, coalesce(p.slack_quiet_environments, '{}'),
+			p.slack_notify_resolved, p.slack_notify_assigned
 		FROM projects p
 		JOIN teams t ON t.id = p.team_id
 		JOIN organisations o ON o.id = p.organisation_id
 		WHERE p.id = $1 AND p.organisation_id = $2`, projectID, orgID).
-		Scan(&p.ID, &p.Name, &p.Slug, &p.Key, &p.TeamID, &p.TeamName, &p.IsDefault, &p.Archived, &p.SlackChannelID, &p.SlackQuietEnvironments)
+		Scan(&p.ID, &p.Name, &p.Slug, &p.Key, &p.TeamID, &p.TeamName, &p.IsDefault, &p.Archived, &p.SlackChannelID, &p.SlackQuietEnvironments, &p.SlackNotifyResolved, &p.SlackNotifyAssigned)
 	if p.SlackQuietEnvironments == nil {
 		p.SlackQuietEnvironments = []string{}
 	}

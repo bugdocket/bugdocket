@@ -1221,7 +1221,7 @@ components:
           $ref: "#/components/schemas/User"
     Organisation:
       type: object
-      required: [id, name]
+      required: [id, name, slack_notify_resolved, slack_notify_assigned]
       properties:
         id:
           type: string
@@ -1241,6 +1241,10 @@ components:
         slack_channel_id:
           type: string
           nullable: true
+        slack_notify_resolved:
+          type: boolean
+        slack_notify_assigned:
+          type: boolean
     UpdateOrgRequest:
       type: object
       required: [name]
@@ -1259,6 +1263,10 @@ components:
         slack_channel_id:
           type: string
           nullable: true
+        slack_notify_resolved:
+          type: boolean
+        slack_notify_assigned:
+          type: boolean
     UserAdmin:
       type: object
       required: [id, email, role, disabled, team_ids, team_names, created_at]
@@ -1421,6 +1429,12 @@ components:
           type: array
           items:
             type: string
+        slack_notify_resolved:
+          type: boolean
+          nullable: true
+        slack_notify_assigned:
+          type: boolean
+          nullable: true
     CreateProjectRequest:
       type: object
       required: [name, key, team_id]
@@ -1447,6 +1461,12 @@ components:
           type: array
           items:
             type: string
+        slack_notify_resolved:
+          type: boolean
+          nullable: true
+        slack_notify_assigned:
+          type: boolean
+          nullable: true
     IngestKey:
       type: object
       required: [id, name, dsn_id, public_key, dsn]

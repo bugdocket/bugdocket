@@ -13,16 +13,12 @@ export function OrgPage() {
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
   const [name, setName] = useState('')
   const [defaultProject, setDefaultProject] = useState('')
-  const [slack, setSlack] = useState('')
-  const [slackChannel, setSlackChannel] = useState('')
   const [linear, setLinear] = useState('')
 
   useEffect(() => {
     if (!org.data) return
     setName(org.data.name)
     setDefaultProject(org.data.default_project_id ?? '')
-    setSlack(org.data.slack_bot_token ?? '')
-    setSlackChannel(org.data.slack_channel_id ?? '')
     setLinear(org.data.linear_api_key ?? '')
   }, [org.data])
 
@@ -31,9 +27,11 @@ export function OrgPage() {
       api.updateOrg({
         name,
         default_project_id: defaultProject || null,
-        slack_bot_token: slack,
-        slack_channel_id: slackChannel,
         linear_api_key: linear,
+        slack_bot_token: org.data?.slack_bot_token ?? '',
+        slack_channel_id: org.data?.slack_channel_id ?? '',
+        slack_notify_resolved: org.data?.slack_notify_resolved ?? false,
+        slack_notify_assigned: org.data?.slack_notify_assigned ?? false,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['org'] })
@@ -67,19 +65,6 @@ export function OrgPage() {
           <p className="text-xs text-muted-foreground">
             If set, unmatched events land here. Otherwise they stay unassigned on the main Issues page. You
             cannot archive this project until you pick another or none.
-          </p>
-        </Field>
-        <Field label="Slack bot token (optional)">
-          <SecretInput secret="Slack bot token" value={slack} onChange={setSlack} placeholder="xoxb-…" />
-          <p className="text-xs text-muted-foreground">
-            Bot User OAuth Token from your Slack app (needs <code>chat:write</code> and{' '}
-            <code>channels:read</code>). The bot must be invited to each channel you use.
-          </p>
-        </Field>
-        <Field label="Default Slack channel (optional)">
-          <Input value={slackChannel} onChange={(e) => setSlackChannel(e.target.value)} placeholder="C… or #alerts" />
-          <p className="text-xs text-muted-foreground">
-            Used when a project does not set its own channel. Channel id or #name.
           </p>
         </Field>
         <Field label="Linear API key (optional)">

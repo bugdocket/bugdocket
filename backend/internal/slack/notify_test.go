@@ -200,3 +200,39 @@ func TestPostIssueOmitsEmptyLink(t *testing.T) {
 		t.Fatalf("text %v", body["text"])
 	}
 }
+
+func TestPostIssueResolvedAndAssignedHeadings(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		kind     Kind
+		assignee string
+		want     string
+	}{
+		{KindResolved, "", "Issue resolved"},
+		{KindAssigned, "Ada", "Issue assigned"},
+		{KindAssigned, "", "Issue unassigned"},
+	}
+	for _, tc := range cases {
+		var body map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			raw, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(raw, &body)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ok":true}`))
+		}))
+		cli := New()
+		cli.HTTP = srv.Client()
+		cli.BaseURL = srv.URL
+		if err := cli.PostIssue(context.Background(), NotifyJob{
+			Token: "xoxb-ok", Channel: "#alerts", Kind: tc.kind, PublicID: "PAY-1", Assignee: tc.assignee, Count: 1,
+		}); err != nil {
+			srv.Close()
+			t.Fatal(err)
+		}
+		srv.Close()
+		text, _ := body["text"].(string)
+		if !strings.Contains(text, tc.want) {
+			t.Fatalf("%s: text %q", tc.want, text)
+		}
+	}
+}

@@ -30,11 +30,13 @@ func (s *Server) updateOrg(c *gin.Context) {
 		return
 	}
 	var body struct {
-		Name             string  `json:"name"`
-		DefaultProjectID *string `json:"default_project_id"`
-		LinearAPIKey     *string `json:"linear_api_key"`
-		SlackBotToken    *string `json:"slack_bot_token"`
-		SlackChannelID   *string `json:"slack_channel_id"`
+		Name                string  `json:"name"`
+		DefaultProjectID    *string `json:"default_project_id"`
+		LinearAPIKey        *string `json:"linear_api_key"`
+		SlackBotToken       *string `json:"slack_bot_token"`
+		SlackChannelID      *string `json:"slack_channel_id"`
+		SlackNotifyResolved bool    `json:"slack_notify_resolved"`
+		SlackNotifyAssigned bool    `json:"slack_notify_assigned"`
 	}
 	if !bindJSON(c, &body) {
 		return
@@ -49,7 +51,7 @@ func (s *Server) updateOrg(c *gin.Context) {
 			return
 		}
 	}
-	o, err := s.Store.UpdateOrg(c.Request.Context(), u.OrganisationID, body.Name, body.DefaultProjectID, body.LinearAPIKey, body.SlackBotToken, body.SlackChannelID)
+	o, err := s.Store.UpdateOrg(c.Request.Context(), u.OrganisationID, body.Name, body.DefaultProjectID, body.LinearAPIKey, body.SlackBotToken, body.SlackChannelID, body.SlackNotifyResolved, body.SlackNotifyAssigned)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -256,6 +258,8 @@ func (s *Server) updateProject(c *gin.Context) {
 		TeamID                 string   `json:"team_id"`
 		SlackChannelID         string   `json:"slack_channel_id"`
 		SlackQuietEnvironments []string `json:"slack_quiet_environments"`
+		SlackNotifyResolved    *bool    `json:"slack_notify_resolved"`
+		SlackNotifyAssigned    *bool    `json:"slack_notify_assigned"`
 	}
 	if !bindJSON(c, &body) {
 		return
@@ -268,7 +272,7 @@ func (s *Server) updateProject(c *gin.Context) {
 		writeJSON(c, http.StatusOK, gin.H{"ok": true})
 		return
 	}
-	p, err := s.Store.UpdateProject(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Name, body.TeamID, body.SlackChannelID, body.SlackQuietEnvironments)
+	p, err := s.Store.UpdateProject(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Name, body.TeamID, body.SlackChannelID, body.SlackQuietEnvironments, body.SlackNotifyResolved, body.SlackNotifyAssigned)
 	if err != nil {
 		writeErr(c, err)
 		return

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"bugdocket/internal/slack"
 )
 
 func TestListIssuesFilters(t *testing.T) {
@@ -14,7 +16,7 @@ func TestListIssuesFilters(t *testing.T) {
 		"environment": "staging",
 		"exception":   exceptionValues("TimeoutError", "slow"),
 	}))
-	if _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil); err != nil {
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -84,7 +86,7 @@ func TestListIssuesAssigneeAndMemberVisibility(t *testing.T) {
 	}
 
 	eng := in.invite("eng-"+testEmail(t), "member", []string{in.team("Engineering").ID})
-	got, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", &eng.ID)
+	got, _, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", &eng.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,32 +122,32 @@ func TestSetIssueStatusAndExpireMutes(t *testing.T) {
 	in := setupInstall(t)
 	in.ingest(eventJSON(t, nil))
 
-	got, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil)
+	got, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Status != "resolved" {
 		t.Fatalf("resolve: %s", got.Status)
 	}
-	got, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil)
+	got, _, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil)
 	if err != nil || got.Status != "resolved" {
 		t.Fatalf("resolve noop: %v %s", err, got.Status)
 	}
-	got, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "unresolve", nil)
+	got, _, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "unresolve", nil)
 	if err != nil || got.Status != "open" {
 		t.Fatalf("unresolve: %v %s", err, got.Status)
 	}
 
 	until := time.Now().UTC().Add(2 * time.Hour)
-	got, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "mute", &until)
+	got, _, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "mute", &until)
 	if err != nil || got.Status != "muted" || got.MutedUntil == nil {
 		t.Fatalf("mute: %v %+v", err, got)
 	}
-	got, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "unmute", nil)
+	got, _, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "unmute", nil)
 	if err != nil || got.Status != "open" {
 		t.Fatalf("unmute: %v %s", err, got.Status)
 	}
-	got, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "mute", nil)
+	got, _, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "mute", nil)
 	if err != nil || got.Status != "muted" || got.MutedUntil != nil {
 		t.Fatalf("mute forever: %v muted_until=%v", err, got.MutedUntil)
 	}
@@ -154,15 +156,15 @@ func TestSetIssueStatusAndExpireMutes(t *testing.T) {
 	if kinds[0] != "muted" {
 		t.Fatalf("history %v", kinds)
 	}
-	if _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "nope", nil); err == nil {
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "nope", nil); err == nil {
 		t.Fatal("unknown action")
 	}
 
 	until = time.Now().UTC().Add(time.Hour)
-	if _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "unmute", nil); err != nil {
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "unmute", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "mute", &until); err != nil {
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "mute", &until); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := in.store.pool.Exec(in.ctx, `UPDATE issues SET muted_until = $1 WHERE public_id = $2`,
@@ -201,23 +203,23 @@ func TestAssignAndMoveIssue(t *testing.T) {
 		"exception":   exceptionValues("OSError", "disk"),
 	}))
 
-	got, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", &eng.ID)
+	got, _, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", &eng.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.AssigneeEmail == nil || *got.AssigneeEmail != eng.Email {
 		t.Fatalf("assigned email %#v", got.AssigneeEmail)
 	}
-	again, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", &eng.ID)
+	again, _, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", &eng.ID)
 	if err != nil || again.AssigneeID == nil || *again.AssigneeID != eng.ID {
 		t.Fatalf("assign noop: %v %#v", err, again.AssigneeID)
 	}
-	cleared, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", nil)
+	cleared, _, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", nil)
 	if err != nil || cleared.AssigneeID != nil {
 		t.Fatalf("unassign: %v %#v", err, cleared.AssigneeID)
 	}
 	bogus := "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
-	if _, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", &bogus); !errors.Is(err, ErrBadRequest) {
+	if _, _, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", &bogus); !errors.Is(err, ErrBadRequest) {
 		t.Fatalf("bad assignee: %v", err)
 	}
 
@@ -244,5 +246,65 @@ func TestAssignAndMoveIssue(t *testing.T) {
 	}
 	if unassigned.PublicID != "U-1" || unassigned.ProjectID != nil {
 		t.Fatalf("unassigned move %+v", unassigned)
+	}
+}
+
+func TestSlackActionJobsRespectFlags(t *testing.T) {
+	in := setupInstall(t)
+	org, err := in.store.GetOrg(in.ctx, in.user.OrganisationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, ch := "xoxb-test", "#alerts"
+	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, org.DefaultProjectID, org.LinearAPIKey, &token, &ch, false, false); err != nil {
+		t.Fatal(err)
+	}
+	in.ingest(eventJSON(t, nil))
+	_, job, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job != nil {
+		t.Fatalf("org flags off: %#v", job)
+	}
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "unresolve", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, org.DefaultProjectID, org.LinearAPIKey, &token, &ch, true, true); err != nil {
+		t.Fatal(err)
+	}
+	_, job, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job == nil || job.Kind != slack.KindResolved || job.Channel != "#alerts" {
+		t.Fatalf("resolve job %#v", job)
+	}
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "unresolve", nil); err != nil {
+		t.Fatal(err)
+	}
+	projects, err := in.store.ListProjects(in.ctx, in.user, false)
+	if err != nil || len(projects) == 0 {
+		t.Fatalf("projects: %v %d", err, len(projects))
+	}
+	p := projects[0]
+	off := false
+	if _, err := in.store.UpdateProject(in.ctx, in.user.OrganisationID, p.ID, p.Name, p.TeamID, "", p.SlackQuietEnvironments, &off, nil); err != nil {
+		t.Fatal(err)
+	}
+	_, job, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job != nil {
+		t.Fatalf("project override off: %#v", job)
+	}
+	eng := in.invite("slack-"+testEmail(t), "member", []string{in.team("Engineering").ID})
+	_, job, err = in.store.AssignIssue(in.ctx, in.user, "APP-1", &eng.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job == nil || job.Kind != slack.KindAssigned || job.Assignee == "" {
+		t.Fatalf("assign inherits org on: %#v", job)
 	}
 }

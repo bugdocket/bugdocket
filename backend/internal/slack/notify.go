@@ -13,6 +13,8 @@ const (
 	KindNone       Kind = ""
 	KindNew        Kind = "new"
 	KindRegression Kind = "regression"
+	KindResolved   Kind = "resolved"
+	KindAssigned   Kind = "assigned"
 )
 
 // DecisionInput is the ingest snapshot used to decide whether to post.
@@ -81,6 +83,7 @@ type NotifyJob struct {
 	Release     string
 	Frame       string
 	Count       int64
+	Assignee    string
 	Link        string
 }
 
@@ -101,10 +104,7 @@ func (c *Client) PostIssue(ctx context.Context, job NotifyJob) error {
 	if job.Token == "" || job.Channel == "" {
 		return nil
 	}
-	heading := "New issue"
-	if job.Kind == KindRegression {
-		heading = "Regression"
-	}
+	heading := actionHeading(job)
 	fallback := heading + " " + job.PublicID
 	if job.Title != "" {
 		fallback += ": " + job.Title
@@ -138,6 +138,7 @@ func (c *Client) PostIssue(ctx context.Context, job NotifyJob) error {
 	addField("Environment", job.Environment)
 	addField("Release", job.Release)
 	addField("Frame", job.Frame)
+	addField("Assignee", job.Assignee)
 	if job.Count > 0 {
 		addField("Count", fmt.Sprintf("%d", job.Count))
 	}
@@ -162,6 +163,22 @@ func (c *Client) PostIssue(ctx context.Context, job NotifyJob) error {
 		return fmt.Errorf("Slack rejected the message (%s)", slackErr(resp.Error))
 	}
 	return nil
+}
+
+func actionHeading(job NotifyJob) string {
+	switch job.Kind {
+	case KindRegression:
+		return "Regression"
+	case KindResolved:
+		return "Issue resolved"
+	case KindAssigned:
+		if strings.TrimSpace(job.Assignee) == "" {
+			return "Issue unassigned"
+		}
+		return "Issue assigned"
+	default:
+		return "New issue"
+	}
 }
 
 func truncateRunes(s string, n int) string {

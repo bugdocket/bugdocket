@@ -467,10 +467,11 @@ func (s *Server) issueAction(c *gin.Context) {
 		return
 	}
 	var issue store.Issue
+	var job *slack.NotifyJob
 	var err error
 	switch body.Action {
 	case "assign":
-		issue, err = s.Store.AssignIssue(c.Request.Context(), u, c.Param("id"), body.AssigneeID)
+		issue, job, err = s.Store.AssignIssue(c.Request.Context(), u, c.Param("id"), body.AssigneeID)
 	case "move":
 		issue, err = s.Store.MoveIssue(c.Request.Context(), u, c.Param("id"), body.ProjectID)
 	case "mute":
@@ -480,14 +481,15 @@ func (s *Server) issueAction(c *gin.Context) {
 			writeErr(c, err)
 			return
 		}
-		issue, err = s.Store.SetIssueStatus(c.Request.Context(), u, c.Param("id"), body.Action, until)
+		issue, _, err = s.Store.SetIssueStatus(c.Request.Context(), u, c.Param("id"), body.Action, until)
 	default:
-		issue, err = s.Store.SetIssueStatus(c.Request.Context(), u, c.Param("id"), body.Action, nil)
+		issue, job, err = s.Store.SetIssueStatus(c.Request.Context(), u, c.Param("id"), body.Action, nil)
 	}
 	if err != nil {
 		writeErr(c, err)
 		return
 	}
+	s.notifySlack(job)
 	writeJSON(c, http.StatusOK, issue)
 }
 

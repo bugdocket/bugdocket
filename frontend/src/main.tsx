@@ -20,6 +20,9 @@ import { IssuePage } from '@/pages/IssuePage'
 import { IssuesPage } from '@/pages/IssuesPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { OrgPage } from '@/pages/OrgPage'
+import { SlackPage } from '@/pages/SlackPage'
+import { ProjectSettingsLayout } from '@/components/ProjectSettingsLayout'
+import { ProjectSlackPage } from '@/pages/ProjectSlackPage'
 import { PeoplePage } from '@/pages/PeoplePage'
 import { PersonDetailPage } from '@/pages/PersonDetailPage'
 import { ProjectDetailPage } from '@/pages/ProjectDetailPage'
@@ -115,12 +118,30 @@ const projectListRoute = createRoute({
   component: ProjectListPage,
 })
 
-const projectDetailRoute = createRoute({
+const projectSettingsRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: 'projects/$key/detail',
-  component: function ProjectDetailRoute() {
-    const { key } = projectDetailRoute.useParams()
+  component: function ProjectSettingsRoute() {
+    const { key } = projectSettingsRoute.useParams()
+    return <ProjectSettingsLayout projectKey={key} />
+  },
+})
+
+const projectIdentityRoute = createRoute({
+  getParentRoute: () => projectSettingsRoute,
+  path: '/',
+  component: function ProjectIdentityRoute() {
+    const { key } = projectIdentityRoute.useParams()
     return <ProjectDetailPage projectKey={key} />
+  },
+})
+
+const projectSlackRoute = createRoute({
+  getParentRoute: () => projectSettingsRoute,
+  path: 'slack',
+  component: function ProjectSlackRoute() {
+    const { key } = projectSlackRoute.useParams()
+    return <ProjectSlackPage projectKey={key} />
   },
 })
 
@@ -161,6 +182,12 @@ const orgRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: '/',
   component: OrgPage,
+})
+
+const slackSettingsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'slack',
+  component: SlackPage,
 })
 
 const teamsRoute = createRoute({
@@ -232,11 +259,12 @@ const routeTree = rootRoute.addChildren([
     issuesRoute,
     issueRoute,
     projectListRoute,
-    projectDetailRoute,
+    projectSettingsRoute.addChildren([projectIdentityRoute, projectSlackRoute]),
     projectIssuesRoute,
     accountRoute.addChildren([accountProfileRoute, accountTokensRoute]),
     settingsRoute.addChildren([
       orgRoute,
+      slackSettingsRoute,
       teamsRoute,
       teamDetailRoute,
       peopleRoute,

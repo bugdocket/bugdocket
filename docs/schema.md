@@ -142,6 +142,8 @@ erDiagram
         timestamptz updated_at
         text slack_bot_token
         text slack_channel_id
+        boolean slack_notify_resolved
+        boolean slack_notify_assigned
     }
     projects {
         uuid id PK
@@ -156,6 +158,8 @@ erDiagram
         timestamptz updated_at
         text slack_channel_id
         text_array slack_quiet_environments
+        boolean slack_notify_resolved
+        boolean slack_notify_assigned
     }
     routing_rules {
         uuid id PK

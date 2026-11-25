@@ -220,32 +220,81 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 	return out, nil
 }
 
-func (s *Store) slackNotifyJob(ctx context.Context, up upsertState, parsed grouping.ParsedEvent) (*slack.NotifyJob, error) {
+type slackIssueDest struct {
+	Token           string
+	Channel         string
+	Quiet           []string
+	PublicID        string
+	Title           string
+	Team            string
+	Service         string
+	Count           int64
+	NotifyResolved  bool
+	NotifyAssigned  bool
+	LastEnvironment string
+	LastRelease     string
+	Culprit         string
+	Assignee        string
+}
+
+func (s *Store) slackIssueDest(ctx context.Context, issueID string) (slackIssueDest, error) {
+	var d slackIssueDest
 	var token, orgChannel, projectChannel, projectName, teamName *string
-	var publicID, title string
-	var quiet []string
-	var count int64
+	var lastEnv, lastRel, culprit, assigneeName *string
+	var orgResolved, orgAssigned bool
+	var projResolved, projAssigned *bool
 	err := s.pool.QueryRow(ctx, `
 		SELECT o.slack_bot_token, o.slack_channel_id, p.slack_channel_id,
 			coalesce(p.slack_quiet_environments, '{}'),
-			i.public_id, i.title, i.count, p.name, t.name
+			i.public_id, i.title, i.count, p.name, t.name,
+			o.slack_notify_resolved, o.slack_notify_assigned,
+			p.slack_notify_resolved, p.slack_notify_assigned,
+			i.last_environment, i.last_release, i.culprit,
+			coalesce(nullif(btrim(au.name), ''), au.email)
 		FROM issues i
 		JOIN organisations o ON o.id = i.organisation_id
 		LEFT JOIN projects p ON p.id = i.project_id
 		LEFT JOIN teams t ON t.id = p.team_id
-		WHERE i.id = $1`, up.ID).Scan(
-		&token, &orgChannel, &projectChannel, &quiet, &publicID, &title, &count, &projectName, &teamName)
+		LEFT JOIN users au ON au.id = i.assignee_id
+		WHERE i.id = $1`, issueID).Scan(
+		&token, &orgChannel, &projectChannel, &d.Quiet, &d.PublicID, &d.Title, &d.Count, &projectName, &teamName,
+		&orgResolved, &orgAssigned, &projResolved, &projAssigned,
+		&lastEnv, &lastRel, &culprit, &assigneeName)
+	if err != nil {
+		return d, err
+	}
+	d.Token = deref(token)
+	d.Channel = strings.TrimSpace(deref(orgChannel))
+	if override := strings.TrimSpace(deref(projectChannel)); override != "" {
+		d.Channel = override
+	}
+	d.Team = deref(teamName)
+	d.Service = deref(projectName)
+	d.NotifyResolved = coalesceBool(projResolved, orgResolved)
+	d.NotifyAssigned = coalesceBool(projAssigned, orgAssigned)
+	d.LastEnvironment = deref(lastEnv)
+	d.LastRelease = deref(lastRel)
+	d.Culprit = deref(culprit)
+	d.Assignee = deref(assigneeName)
+	return d, nil
+}
+
+func coalesceBool(override *bool, fallback bool) bool {
+	if override != nil {
+		return *override
+	}
+	return fallback
+}
+
+func (s *Store) slackNotifyJob(ctx context.Context, up upsertState, parsed grouping.ParsedEvent) (*slack.NotifyJob, error) {
+	d, err := s.slackIssueDest(ctx, up.ID)
 	if err != nil {
 		return nil, err
 	}
-	channel := strings.TrimSpace(deref(orgChannel))
-	if override := strings.TrimSpace(deref(projectChannel)); override != "" {
-		channel = override
-	}
 	kind := slack.Decide(slack.DecisionInput{
-		Token:     deref(token),
-		Channel:   channel,
-		Quiet:     quiet,
+		Token:     d.Token,
+		Channel:   d.Channel,
+		Quiet:     d.Quiet,
 		EventEnv:  parsed.Environment,
 		Status:    up.Status,
 		Created:   up.Created,
@@ -256,22 +305,58 @@ func (s *Store) slackNotifyJob(ctx context.Context, up upsertState, parsed group
 		return nil, nil
 	}
 	job := &slack.NotifyJob{
-		Token:       deref(token),
-		Channel:     channel,
+		Token:       d.Token,
+		Channel:     d.Channel,
 		Kind:        kind,
-		PublicID:    publicID,
-		Title:       title,
-		Team:        deref(teamName),
-		Service:     deref(projectName),
+		PublicID:    d.PublicID,
+		Title:       d.Title,
+		Team:        d.Team,
+		Service:     d.Service,
 		Environment: parsed.Environment,
 		Release:     parsed.Release,
 		Frame:       parsed.InAppFrame,
-		Count:       count,
+		Count:       d.Count,
 	}
 	if job.Frame == "" {
 		job.Frame = parsed.Culprit
 	}
 	return job, nil
+}
+
+func (s *Store) slackActionJob(ctx context.Context, issueID string, kind slack.Kind) (*slack.NotifyJob, error) {
+	d, err := s.slackIssueDest(ctx, issueID)
+	if err != nil {
+		return nil, err
+	}
+	if d.Token == "" || d.Channel == "" {
+		return nil, nil
+	}
+	switch kind {
+	case slack.KindResolved:
+		if !d.NotifyResolved {
+			return nil, nil
+		}
+	case slack.KindAssigned:
+		if !d.NotifyAssigned {
+			return nil, nil
+		}
+	default:
+		return nil, nil
+	}
+	return &slack.NotifyJob{
+		Token:       d.Token,
+		Channel:     d.Channel,
+		Kind:        kind,
+		PublicID:    d.PublicID,
+		Title:       d.Title,
+		Team:        d.Team,
+		Service:     d.Service,
+		Environment: d.LastEnvironment,
+		Release:     d.LastRelease,
+		Frame:       d.Culprit,
+		Count:       d.Count,
+		Assignee:    d.Assignee,
+	}, nil
 }
 
 func deref(s *string) string {
