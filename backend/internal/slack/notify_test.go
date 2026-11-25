@@ -211,9 +211,9 @@ func TestPostIssueResolvedAndAssignedHeadings(t *testing.T) {
 		assignee string
 		want     string
 	}{
-		{KindResolved, "", "Issue resolved"},
-		{KindAssigned, "Ada", "Issue assigned"},
-		{KindAssigned, "", "Issue unassigned"},
+		{KindResolved, "", "✅ Issue resolved"},
+		{KindAssigned, "Ada", "👀 Issue assigned"},
+		{KindAssigned, "", "👀 Issue unassigned"},
 	}
 	for _, tc := range cases {
 		var body map[string]any

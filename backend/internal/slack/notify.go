@@ -215,12 +215,12 @@ func actionHeading(job NotifyJob) string {
 	case KindRegression:
 		return "Regression"
 	case KindResolved:
-		return "Issue resolved"
+		return "✅ Issue resolved"
 	case KindAssigned:
 		if strings.TrimSpace(job.Assignee) == "" {
-			return "Issue unassigned"
+			return "👀 Issue unassigned"
 		}
-		return "Issue assigned"
+		return "👀 Issue assigned"
 	default:
 		return "New issue"
 	}
