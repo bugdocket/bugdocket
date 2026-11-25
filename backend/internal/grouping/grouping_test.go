@@ -26,6 +26,52 @@ func TestFingerprintSameAfterNumbers(t *testing.T) {
 	}
 }
 
+func TestGroupingKeyHonoursSDKFingerprint(t *testing.T) {
+	t.Parallel()
+	base := ParsedEvent{ExceptionType: "ValueError", Culprit: "app.py in foo", Message: "user 1 failed"}
+	def := Fingerprint(base.ExceptionType, base.Culprit, base.Message)
+	cases := []struct {
+		name    string
+		custom  []string
+		wantDef bool
+	}{
+		{"no field", nil, true},
+		{"empty part", []string{""}, true},
+		{"default placeholder only", []string{"{{ default }}"}, true},
+		{"custom only", []string{"checkout"}, false},
+		{"default plus custom", []string{"{{ default }}", "billing"}, false},
+	}
+	for _, tc := range cases {
+		ev := base
+		ev.CustomFingerprint = tc.custom
+		got := GroupingKey(ev)
+		if (got == def) != tc.wantDef {
+			t.Errorf("%s: got %q, default %q", tc.name, got, def)
+		}
+	}
+}
+
+func TestGroupingKeyCustomFingerprintIgnoresMessage(t *testing.T) {
+	t.Parallel()
+	a := ParsedEvent{ExceptionType: "ValueError", Message: "user 1 failed", CustomFingerprint: []string{"checkout"}}
+	b := ParsedEvent{ExceptionType: "TimeoutError", Message: "gateway timed out", CustomFingerprint: []string{"checkout"}}
+	if GroupingKey(a) != GroupingKey(b) {
+		t.Fatal("expected same key for the same custom fingerprint")
+	}
+}
+
+func TestParseSentryEventReadsFingerprint(t *testing.T) {
+	t.Parallel()
+	raw := []byte(`{"fingerprint": ["{{ default }}", "billing"], "exception": {"values": [{"type": "ValueError", "value": "x"}]}}`)
+	p, err := ParseSentryEvent(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.CustomFingerprint) != 2 || p.CustomFingerprint[0] != "{{ default }}" || p.CustomFingerprint[1] != "billing" {
+		t.Fatalf("custom fingerprint %#v", p.CustomFingerprint)
+	}
+}
+
 func TestDisplayFromPayload(t *testing.T) {
 	raw := []byte(`{
 		"event_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

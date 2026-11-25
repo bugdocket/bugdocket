@@ -39,12 +39,38 @@ type ParsedEvent struct {
 	InAppFrame    string
 	Handled       *bool
 	Tags          map[string]string
-	Raw           map[string]any
+	// CustomFingerprint is the SDK's fingerprint list, used by GroupingKey to override the default grouping.
+	CustomFingerprint []string
+	Raw               map[string]any
 }
+
+const defaultFingerprintPlaceholder = "{{ default }}"
 
 func Fingerprint(exceptionType, culprit, message string) string {
 	msg := NormaliseMessage(message)
 	h := sha256.Sum256([]byte(exceptionType + "\x1f" + culprit + "\x1f" + msg))
+	return hex.EncodeToString(h[:])
+}
+
+// GroupingKey returns the issue fingerprint for an event. An SDK fingerprint replaces the default
+// grouping; "{{ default }}" stands for the default hash, so SDKs can extend it. When the field is
+// absent or only expands to the default, the default hash is returned so existing issues keep their key.
+func GroupingKey(p ParsedEvent) string {
+	def := Fingerprint(p.ExceptionType, p.Culprit, p.Message)
+	var parts []string
+	for _, part := range p.CustomFingerprint {
+		switch part {
+		case "":
+		case defaultFingerprintPlaceholder:
+			parts = append(parts, def)
+		default:
+			parts = append(parts, part)
+		}
+	}
+	if len(parts) == 0 || (len(parts) == 1 && parts[0] == def) {
+		return def
+	}
+	h := sha256.Sum256([]byte(strings.Join(parts, "\x1f")))
 	return hex.EncodeToString(h[:])
 }
 
@@ -68,6 +94,7 @@ func ParseSentryEvent(raw []byte) (ParsedEvent, error) {
 	p.Environment = str(m["environment"])
 	p.Release = str(m["release"])
 	p.Tags = parseTags(m["tags"])
+	p.CustomFingerprint = stringList(m["fingerprint"])
 
 	if log, ok := m["logentry"].(map[string]any); ok {
 		p.Message = str(log["formatted"])

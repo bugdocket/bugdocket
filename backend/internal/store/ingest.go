@@ -87,7 +87,7 @@ func (s *Store) lookupIngestKey(ctx context.Context, dsnID int, publicKey, secre
 }
 
 func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string, parsed grouping.ParsedEvent) (issueID string, created, regressed bool, ts time.Time, err error) {
-	fp := grouping.Fingerprint(parsed.ExceptionType, parsed.Culprit, parsed.Message)
+	fp := grouping.GroupingKey(parsed)
 	env := parsed.Environment
 	rel := parsed.Release
 	issueHandled := parsed.Handled != nil && *parsed.Handled
