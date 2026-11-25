@@ -1,15 +1,22 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { IssueInspector } from '@/components/IssueInspector'
 import { StatusPill } from '@/components/StatusPill'
+import { UserAvatar } from '@/components/UserAvatar'
 import { useIsMobile } from '@/hooks/use-mobile'
 import type { Issue } from '@/lib/api'
-import { formatCompactWhen } from '@/lib/time'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { formatCompactWhen, formatWhen } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 const PAGE_SIZE = 25
+
+export function projectKeyFromPath(pathname: string): string | undefined {
+  const match = /^\/projects\/([^/]+)$/.exec(pathname)
+  return match?.[1]
+}
 
 export function IssueList({
   issues,
@@ -23,6 +30,7 @@ export function IssueList({
   hideProject?: boolean
 }) {
   const navigate = useNavigate()
+  const fromProject = useRouterState({ select: (s) => projectKeyFromPath(s.location.pathname) })
   const mobile = useIsMobile()
   const [page, setPage] = useState(0)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -43,7 +51,11 @@ export function IssueList({
   }, [selected, selectedId])
 
   function open(issue: Issue) {
-    navigate({ to: '/issues/$id', params: { id: issue.public_id } })
+    navigate({
+      to: '/issues/$id',
+      params: { id: issue.public_id },
+      state: fromProject ? { fromProject } : undefined,
+    })
   }
 
   function onRow(issue: Issue) {
@@ -77,7 +89,7 @@ export function IssueList({
                   if (e.key === 'Enter') open(issue)
                 }}
                 className={cn(
-                  'grid cursor-pointer grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-3 py-2.5 last:border-b-0 md:grid-cols-[4.5rem_minmax(0,1fr)_auto_2.75rem_3.25rem]',
+                  'grid cursor-pointer grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-3 py-2.5 last:border-b-0 md:grid-cols-[4.5rem_minmax(0,1fr)_auto_1.75rem_2.75rem_3.25rem]',
                   active && 'bg-navy-wash',
                 )}
               >
@@ -91,6 +103,20 @@ export function IssueList({
                   )}
                 </span>
                 <StatusPill status={issue.status} />
+                <span className="hidden md:flex md:justify-end">
+                  {issue.assignee_id ? (
+                    <UserAvatar
+                      name={issue.assignee_name ?? undefined}
+                      email={issue.assignee_email ?? undefined}
+                      hasAvatar={issue.assignee_has_avatar}
+                      src={`/api/users/${issue.assignee_id}/avatar`}
+                      tone="page"
+                      className="size-6 text-[10px]"
+                    />
+                  ) : (
+                    <span className="size-6" />
+                  )}
+                </span>
                 <span
                   className={cn(
                     'hidden text-right text-xs tabular-nums md:block',
@@ -100,13 +126,18 @@ export function IssueList({
                   {issue.count}×
                 </span>
                 <span className="hidden text-right text-xs text-muted-foreground md:block">
-                  {formatCompactWhen(issue.last_seen)}
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span>{formatCompactWhen(issue.last_seen)}</span>
+                    </TooltipTrigger>
+                    <TooltipContent>{formatWhen(issue.last_seen)}</TooltipContent>
+                  </Tooltip>
                 </span>
               </div>
             )
           })}
         </div>
-        {selected && !mobile ? <IssueInspector issue={selected} /> : null}
+        {selected && !mobile ? <IssueInspector issue={selected} fromProject={fromProject} /> : null}
       </div>
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">

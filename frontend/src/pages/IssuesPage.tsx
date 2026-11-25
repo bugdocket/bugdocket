@@ -1,22 +1,28 @@
 import { useQuery } from '@tanstack/react-query'
+import { FunnelX } from 'lucide-react'
 import { useState } from 'react'
 import { IssueList } from '@/components/IssueList'
 import { MultiSelect } from '@/components/MultiSelect'
 import { PageToolbar } from '@/components/PageToolbar'
 import { SelectBox } from '@/components/Field'
 import { Shell } from '@/components/Shell'
+import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 
 export function IssuesPage() {
   const [status, setStatus] = useState('open')
   const [env, setEnv] = useState('')
   const [projectsFilter, setProjectsFilter] = useState<string[]>([])
+  const [assigneeFilter, setAssigneeFilter] = useState<string[]>([])
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
+  const people = useQuery({ queryKey: ['people'], queryFn: api.people })
   const issues = useQuery({
-    queryKey: ['issues', status, env, projectsFilter],
-    queryFn: () => api.issues(status, env, projectsFilter),
+    queryKey: ['issues', status, env, projectsFilter, assigneeFilter],
+    queryFn: () => api.issues(status, env, projectsFilter, assigneeFilter),
   })
   const oneProject = projectsFilter.length === 1 && projectsFilter[0] !== 'unassigned'
+  const hasFilters =
+    status !== 'all' || env !== 'all' || projectsFilter.length > 0 || assigneeFilter.length > 0
 
   return (
     <Shell>
@@ -33,6 +39,7 @@ export function IssuesPage() {
               value={status}
               onValueChange={setStatus}
               options={[
+                { value: 'all', label: 'All statuses' },
                 { value: 'open', label: 'Open' },
                 { value: 'muted', label: 'Muted' },
                 { value: 'resolved', label: 'Resolved' },
@@ -59,15 +66,44 @@ export function IssuesPage() {
                 ...(projects.data ?? []).map((p) => ({ value: p.key, label: `${p.key} · ${p.name}` })),
               ]}
             />
+            <MultiSelect
+              aria-label="Assignee"
+              className="w-52"
+              placeholder="All people"
+              value={assigneeFilter}
+              onChange={setAssigneeFilter}
+              options={[
+                { value: 'unassigned', label: 'Unassigned' },
+                ...(people.data ?? []).map((p) => ({
+                  value: p.id,
+                  label: p.name.trim() || p.email,
+                })),
+              ]}
+            />
+            {hasFilters ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setStatus('all')
+                  setEnv('all')
+                  setProjectsFilter([])
+                  setAssigneeFilter([])
+                }}
+              >
+                <FunnelX />
+                Clear all
+              </Button>
+            ) : null}
           </div>
         }
       />
       <IssueList
-        key={`${status}-${env}-${projectsFilter.join(',')}`}
+        key={`${status}-${env}-${projectsFilter.join(',')}-${assigneeFilter.join(',')}`}
         issues={issues.data}
         loading={issues.isLoading}
         empty={
-          projectsFilter.length > 0 || env === 'all' || status !== 'open'
+          projectsFilter.length > 0 || assigneeFilter.length > 0 || env === 'all' || status !== 'open'
             ? 'No issues match these filters.'
             : 'No issues yet. Paste the org DSN into a Sentry SDK and throw.'
         }

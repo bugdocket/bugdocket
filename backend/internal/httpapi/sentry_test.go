@@ -12,6 +12,35 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func TestEnvelopeHeaderEventID(t *testing.T) {
+	t.Parallel()
+	if got := envelopeHeaderEventID([]byte(`{"event_id":"fc6d8c0c43fc4630ad850ee518f1b9d0"}` + "\n")); got != "fc6d8c0c43fc4630ad850ee518f1b9d0" {
+		t.Fatalf("plain: %q", got)
+	}
+	if got := envelopeHeaderEventID([]byte(`{"event_id":"FC6D8C0C-43FC-4630-AD85-0EE518F1B9D0"}` + "\n")); got != "fc6d8c0c43fc4630ad850ee518f1b9d0" {
+		t.Fatalf("hyphenated: %q", got)
+	}
+	if got := envelopeHeaderEventID([]byte(`{}` + "\n")); got != "" {
+		t.Fatalf("missing: %q", got)
+	}
+}
+
+func TestEnvelopeEmptyReturnsID(t *testing.T) {
+	t.Parallel()
+	gin.SetMode(gin.TestMode)
+	srv := &Server{Frontend: "http://localhost:5173"}
+	body := `{"event_id":"fc6d8c0c43fc4630ad850ee518f1b9d0"}` + "\n"
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/1/envelope/", strings.NewReader(body))
+	srv.Handler().ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d", w.Code)
+	}
+	if !strings.Contains(w.Body.String(), `"id":"fc6d8c0c43fc4630ad850ee518f1b9d0"`) {
+		t.Fatalf("body %s", w.Body.String())
+	}
+}
+
 func TestParseEnvelope(t *testing.T) {
 	t.Parallel()
 	event := `{"event_id":"aa","message":"boom"}`

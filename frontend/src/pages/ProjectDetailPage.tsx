@@ -81,8 +81,8 @@ export function ProjectDetailPage({ projectKey }: { projectKey: string }) {
             <span>{project.name}</span>
           </h1>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
-            <Badge>{project.team_name}</Badge>
-            {project.is_default ? <Badge>default</Badge> : null}
+            <Badge kind="Team">{project.team_name}</Badge>
+            {project.is_default ? <Badge kind="Default">yes</Badge> : null}
           </div>
         </div>
         <ActionsMenu>

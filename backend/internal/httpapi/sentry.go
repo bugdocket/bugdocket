@@ -33,18 +33,22 @@ func (s *Server) envelope(c *gin.Context) {
 	}
 	events := parseEnvelope(body)
 	if len(events) == 0 {
-		c.Status(http.StatusAccepted)
+		writeSentryID(c, envelopeHeaderEventID(body))
 		return
 	}
+	var id string
 	for _, ev := range events {
-		job, err := s.Store.Ingest(c.Request.Context(), dsnID, pub, sec, ev)
+		res, err := s.Store.Ingest(c.Request.Context(), dsnID, pub, sec, ev)
 		if err != nil {
 			writeErr(c, err)
 			return
 		}
-		s.notifySlack(job)
+		s.notifySlack(res.Notify)
+		if id == "" {
+			id = res.EventID
+		}
 	}
-	c.Status(http.StatusAccepted)
+	writeSentryID(c, id)
 }
 
 func (s *Server) storeJSON(c *gin.Context) {
@@ -59,13 +63,17 @@ func (s *Server) storeJSON(c *gin.Context) {
 		writeJSON(c, http.StatusBadRequest, gin.H{"error": "read"})
 		return
 	}
-	job, err := s.Store.Ingest(c.Request.Context(), dsnID, pub, sec, body)
+	res, err := s.Store.Ingest(c.Request.Context(), dsnID, pub, sec, body)
 	if err != nil {
 		writeErr(c, err)
 		return
 	}
-	s.notifySlack(job)
-	c.Status(http.StatusOK)
+	s.notifySlack(res.Notify)
+	writeSentryID(c, res.EventID)
+}
+
+func writeSentryID(c *gin.Context, id string) {
+	writeJSON(c, http.StatusOK, gin.H{"id": id})
 }
 
 func sentryAuth(r *http.Request) (pub, sec string) {
@@ -87,6 +95,24 @@ func sentryAuth(r *http.Request) (pub, sec string) {
 		}
 	}
 	return pub, sec
+}
+
+func envelopeHeaderEventID(body []byte) string {
+	hdr, _, ok := cutLine(body)
+	if !ok {
+		return ""
+	}
+	var h struct {
+		EventID string `json:"event_id"`
+	}
+	if json.Unmarshal(hdr, &h) != nil {
+		return ""
+	}
+	id := strings.ReplaceAll(strings.ToLower(h.EventID), "-", "")
+	if len(id) != 32 {
+		return ""
+	}
+	return id
 }
 
 func dsnFromEnvelope(body []byte) (pub, sec string) {

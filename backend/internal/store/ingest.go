@@ -21,53 +21,65 @@ type ingestKeyRow struct {
 	SecretKey      string
 }
 
-func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey string, eventJSON []byte) (*slack.NotifyJob, error) {
+type IngestResult struct {
+	EventID string
+	Notify  *slack.NotifyJob
+}
+
+func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey string, eventJSON []byte) (IngestResult, error) {
 	parsed, err := grouping.ParseSentryEvent(eventJSON)
 	if err != nil {
-		return nil, wrap("ingest", err)
+		return IngestResult{}, wrap("ingest", err)
 	}
+	id := sentryEventID(parsed.EventID)
+	parsed.EventID = id
 	if parsed.ExceptionType == "" && parsed.Message == "" {
-		return nil, nil // not an error event
+		return IngestResult{EventID: id}, nil // not an error event
 	}
 	key, err := s.lookupIngestKey(ctx, dsnID, publicKey, secretKey)
 	if err != nil {
-		return nil, wrap("ingest", err)
+		return IngestResult{}, wrap("ingest", err)
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return nil, wrap("ingest", err)
+		return IngestResult{}, wrap("ingest", err)
 	}
 	defer tx.Rollback(ctx)
 
 	projectID, ruleID, err := routeEvent(ctx, tx, key, parsed)
 	if err != nil {
-		return nil, wrap("ingest", err)
+		return IngestResult{}, wrap("ingest", err)
 	}
 	up, err := upsertIssue(ctx, tx, key.OrganisationID, projectID, parsed)
 	if err != nil {
-		return nil, wrap("ingest", err)
+		return IngestResult{}, wrap("ingest", err)
 	}
 	if err := insertEvent(ctx, tx, key, projectID, ruleID, up.ID, parsed, up.TS); err != nil {
-		return nil, wrap("ingest", err)
+		return IngestResult{}, wrap("ingest", err)
 	}
 	if up.Created {
 		if err := insertHistory(ctx, tx, up.ID, "first_seen", nil, up.TS); err != nil {
-			return nil, wrap("ingest", err)
+			return IngestResult{}, wrap("ingest", err)
 		}
 	}
 	if up.Regressed {
 		if err := insertHistory(ctx, tx, up.ID, "regression", nil, time.Now().UTC()); err != nil {
-			return nil, wrap("ingest", err)
+			return IngestResult{}, wrap("ingest", err)
+		}
+	}
+	if up.MuteExpired {
+		if err := insertHistoryDetail(ctx, tx, up.ID, "unmuted", nil, time.Now().UTC(), map[string]any{"reason": "expired"}); err != nil {
+			return IngestResult{}, wrap("ingest", err)
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return nil, wrap("ingest", err)
+		return IngestResult{}, wrap("ingest", err)
 	}
 	job, err := s.slackNotifyJob(ctx, up, parsed)
 	if err != nil {
-		return nil, nil
+		return IngestResult{EventID: id}, nil
 	}
-	return job, nil
+	return IngestResult{EventID: id, Notify: job}, nil
 }
 
 func (s *Store) lookupIngestKey(ctx context.Context, dsnID int, publicKey, secretKey string) (ingestKeyRow, error) {
@@ -92,12 +104,13 @@ func (s *Store) lookupIngestKey(ctx context.Context, dsnID int, publicKey, secre
 }
 
 type upsertState struct {
-	ID        string
-	Created   bool
-	Regressed bool
-	TS        time.Time
-	PrevEnvs  []string
-	Status    string
+	ID          string
+	Created     bool
+	Regressed   bool
+	MuteExpired bool
+	TS          time.Time
+	PrevEnvs    []string
+	Status      string
 }
 
 func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string, parsed grouping.ParsedEvent) (upsertState, error) {
@@ -119,16 +132,17 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 	}
 
 	var handled bool
+	var mutedUntil *time.Time
 	var err error
 	if projectID != nil {
 		err = tx.QueryRow(ctx, `
-			SELECT id, status, handled, environments FROM issues WHERE project_id = $1 AND fingerprint = $2 FOR UPDATE`,
-			*projectID, fp).Scan(&out.ID, &out.Status, &handled, &out.PrevEnvs)
+			SELECT id, status, handled, environments, muted_until FROM issues WHERE project_id = $1 AND fingerprint = $2 FOR UPDATE`,
+			*projectID, fp).Scan(&out.ID, &out.Status, &handled, &out.PrevEnvs, &mutedUntil)
 	} else {
 		err = tx.QueryRow(ctx, `
-			SELECT id, status, handled, environments FROM issues
+			SELECT id, status, handled, environments, muted_until FROM issues
 			WHERE organisation_id = $1 AND project_id IS NULL AND fingerprint = $2 FOR UPDATE`,
-			orgID, fp).Scan(&out.ID, &out.Status, &handled, &out.PrevEnvs)
+			orgID, fp).Scan(&out.ID, &out.Status, &handled, &out.PrevEnvs, &mutedUntil)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		shortID, publicID, allocErr := allocIssueID(ctx, tx, orgID, projectID)
@@ -171,6 +185,9 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 		newStatus = "open"
 		lastRegressed = now
 		out.Regressed = true
+	} else if out.Status == "muted" && mutedUntil != nil && !mutedUntil.After(now) {
+		newStatus = "open"
+		out.MuteExpired = true
 	}
 	_, err = tx.Exec(ctx, `
 		UPDATE issues SET
@@ -191,9 +208,11 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 			status = $7,
 			last_regressed_at = COALESCE($8, last_regressed_at),
 			level = COALESCE($9, level),
+			muted_at = CASE WHEN $10 THEN NULL ELSE muted_at END,
+			muted_until = CASE WHEN $10 THEN NULL ELSE muted_until END,
 			updated_at = now()
 		WHERE id = $1`,
-		out.ID, rel, out.TS, nullIfEmpty(rel), env, issueHandled, newStatus, lastRegressed, nullIfEmpty(parsed.Level))
+		out.ID, rel, out.TS, nullIfEmpty(rel), env, issueHandled, newStatus, lastRegressed, nullIfEmpty(parsed.Level), out.MuteExpired)
 	if err != nil {
 		return out, err
 	}
@@ -415,10 +434,16 @@ func trimPayload(m map[string]any) map[string]any {
 	return m
 }
 
-func asUUID(s string) string {
+// sentryEventID is the 32-char hex id Sentry SDKs send and expect in {"id": "..."}.
+func sentryEventID(s string) string {
 	s = strings.ReplaceAll(strings.ToLower(s), "-", "")
 	if len(s) != 32 {
-		s = randomHex(16)
+		return randomHex(16)
 	}
+	return s
+}
+
+func asUUID(s string) string {
+	s = sentryEventID(s)
 	return s[0:8] + "-" + s[8:12] + "-" + s[12:16] + "-" + s[16:20] + "-" + s[20:32]
 }

@@ -196,6 +196,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List live people */
+        get: operations["getPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{id}/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A person's picture */
+        get: operations["getUserAvatar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/{id}": {
         parameters: {
             query?: never;
@@ -441,6 +475,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/issues/{id}/assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** People assignable to this issue */
+        get: operations["getIssueAssignees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/{dsn_id}/envelope/": {
         parameters: {
             query?: never;
@@ -484,6 +535,13 @@ export interface components {
         };
         OK: {
             ok: boolean;
+        };
+        SentryIngestResponse: {
+            /**
+             * @description Sentry event_id as 32-char lowercase hex, no dashes
+             * @example fc6d8c0c43fc4630ad850ee518f1b9d0
+             */
+            id: string;
         };
         User: {
             /** Format: uuid */
@@ -741,7 +799,12 @@ export interface components {
             environments: string[];
             handled: boolean;
             assignee_id?: string | null;
+            assignee_name?: string | null;
+            assignee_email?: string | null;
+            assignee_has_avatar?: boolean;
             fingerprint: string;
+            /** Format: date-time */
+            muted_until?: string | null;
         };
         IssueEventSummary: {
             event_id: string;
@@ -842,8 +905,11 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "first_seen" | "resolved" | "unresolved" | "muted" | "unmuted" | "regression";
+            kind: "first_seen" | "resolved" | "unresolved" | "muted" | "unmuted" | "regression" | "assigned" | "unassigned" | "moved";
             actor_email?: string | null;
+            detail?: {
+                [key: string]: unknown;
+            } | null;
             /** Format: date-time */
             created_at: string;
         };
@@ -871,7 +937,22 @@ export interface components {
         };
         IssueActionRequest: {
             /** @enum {string} */
-            action: "resolve" | "unresolve" | "mute" | "unmute";
+            action: "resolve" | "unresolve" | "mute" | "unmute" | "assign" | "move";
+            /** Format: uuid */
+            assignee_id?: string | null;
+            /** Format: uuid */
+            project_id?: string | null;
+            /**
+             * Format: date-time
+             * @description When the mute ends. Omit or null to mute forever.
+             */
+            muted_until?: string | null;
+        };
+        Person: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string;
         };
     };
     responses: {
@@ -1275,6 +1356,54 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    getPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"][];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getUserAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/gif": string;
+                    "image/webp": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     postUser: {
@@ -1769,6 +1898,8 @@ export interface operations {
                 env?: string;
                 /** @description Repeat for multiple keys (APP, PAY). `unassigned` includes issues with no project. Empty means all. */
                 project?: string[];
+                /** @description Repeat for multiple people. User uuid, or `unassigned` for issues with no assignee. */
+                assignee?: string[];
             };
             header?: never;
             path?: never;
@@ -1843,6 +1974,31 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getIssueAssignees: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"][];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     postEnvelope: {
@@ -1863,12 +2019,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Accepted */
-            202: {
+            /** @description OK */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SentryIngestResponse"];
+                };
             };
             /** @description Bad request */
             400: {
@@ -1911,7 +2069,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SentryIngestResponse"];
+                };
             };
             /** @description Bad request */
             400: {

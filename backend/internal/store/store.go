@@ -280,12 +280,21 @@ func (s *Store) UpdateMe(ctx context.Context, userID, name, email, currentPasswo
 	return u, nil
 }
 
+func (s *Store) GetOrgMemberAvatar(ctx context.Context, orgID, userID string) ([]byte, string, error) {
+	return s.getAvatar(ctx, `
+		SELECT avatar, avatar_type FROM users
+		WHERE id = $1 AND organisation_id = $2 AND disabled_at IS NULL`, userID, orgID)
+}
+
 func (s *Store) GetAvatar(ctx context.Context, userID string) ([]byte, string, error) {
+	return s.getAvatar(ctx, `
+		SELECT avatar, avatar_type FROM users WHERE id = $1 AND disabled_at IS NULL`, userID)
+}
+
+func (s *Store) getAvatar(ctx context.Context, q string, args ...any) ([]byte, string, error) {
 	var data []byte
 	var typ *string
-	err := s.pool.QueryRow(ctx, `
-		SELECT avatar, avatar_type FROM users WHERE id = $1 AND disabled_at IS NULL`, userID).
-		Scan(&data, &typ)
+	err := s.pool.QueryRow(ctx, q, args...).Scan(&data, &typ)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, "", ErrNotFound
 	}
@@ -464,28 +473,32 @@ func (s *Store) ListIngestKeys(ctx context.Context, orgID, publicURL string) ([]
 }
 
 type Issue struct {
-	ID                    string    `json:"id"`
-	PublicID              string    `json:"public_id"`
-	ProjectID             *string   `json:"project_id"`
-	ProjectName           *string   `json:"project_name"`
-	ProjectKey            *string   `json:"project_key"`
-	TeamName              *string   `json:"team_name"`
-	Status                string    `json:"status"`
-	Title                 string    `json:"title"`
-	ExceptionType         *string   `json:"exception_type"`
-	Culprit               *string   `json:"culprit"`
-	Level                 *string   `json:"level"`
-	Count                 int64     `json:"count"`
-	CountInCurrentRelease int64     `json:"count_in_current_release"`
-	FirstSeen             time.Time `json:"first_seen"`
-	LastSeen              time.Time `json:"last_seen"`
-	FirstRelease          *string   `json:"first_release"`
-	LastRelease           *string   `json:"last_release"`
-	LastEnvironment       *string   `json:"last_environment"`
-	Environments          []string  `json:"environments"`
-	Handled               bool      `json:"handled"`
-	AssigneeID            *string   `json:"assignee_id"`
-	Fingerprint           string    `json:"fingerprint"`
+	ID                    string     `json:"id"`
+	PublicID              string     `json:"public_id"`
+	ProjectID             *string    `json:"project_id"`
+	ProjectName           *string    `json:"project_name"`
+	ProjectKey            *string    `json:"project_key"`
+	TeamName              *string    `json:"team_name"`
+	Status                string     `json:"status"`
+	Title                 string     `json:"title"`
+	ExceptionType         *string    `json:"exception_type"`
+	Culprit               *string    `json:"culprit"`
+	Level                 *string    `json:"level"`
+	Count                 int64      `json:"count"`
+	CountInCurrentRelease int64      `json:"count_in_current_release"`
+	FirstSeen             time.Time  `json:"first_seen"`
+	LastSeen              time.Time  `json:"last_seen"`
+	FirstRelease          *string    `json:"first_release"`
+	LastRelease           *string    `json:"last_release"`
+	LastEnvironment       *string    `json:"last_environment"`
+	Environments          []string   `json:"environments"`
+	Handled               bool       `json:"handled"`
+	AssigneeID            *string    `json:"assignee_id"`
+	AssigneeName          *string    `json:"assignee_name"`
+	AssigneeEmail         *string    `json:"assignee_email"`
+	AssigneeHasAvatar     bool       `json:"assignee_has_avatar"`
+	Fingerprint           string     `json:"fingerprint"`
+	MutedUntil            *time.Time `json:"muted_until"`
 }
 
 func parseProjectFilter(projectKeys []string) (keys []string, includeUnassigned bool) {
@@ -511,7 +524,38 @@ func parseProjectFilter(projectKeys []string) (keys []string, includeUnassigned 
 	return keys, includeUnassigned
 }
 
-func (s *Store) ListIssues(ctx context.Context, user User, status, env string, projectKeys []string) ([]Issue, error) {
+func parseAssigneeFilter(raw []string) (ids []string, includeUnassigned bool) {
+	seen := map[string]bool{}
+	for _, r := range raw {
+		for _, part := range strings.Split(r, ",") {
+			s := strings.TrimSpace(part)
+			if s == "" {
+				continue
+			}
+			id := strings.ToLower(s)
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			if id == "unassigned" {
+				includeUnassigned = true
+				continue
+			}
+			if !assigneeIDRe.MatchString(s) {
+				continue
+			}
+			ids = append(ids, strings.ToLower(s))
+		}
+	}
+	return ids, includeUnassigned
+}
+
+var assigneeIDRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+func (s *Store) ListIssues(ctx context.Context, user User, status, env string, projectKeys, assignees []string) ([]Issue, error) {
+	if err := s.expireMutes(ctx, user.OrganisationID); err != nil {
+		return nil, err
+	}
 	if status == "" {
 		status = "open"
 	}
@@ -536,6 +580,18 @@ func (s *Store) ListIssues(ctx context.Context, user User, status, env string, p
 		args = append(args, keys)
 		n++
 	}
+	assigneeIDs, includeUnassignedPeople := parseAssigneeFilter(assignees)
+	if includeUnassignedPeople && len(assigneeIDs) > 0 {
+		q += ` AND (i.assignee_id IS NULL OR i.assignee_id::text = ANY($` + itoa(n) + `))`
+		args = append(args, assigneeIDs)
+		n++
+	} else if includeUnassignedPeople {
+		q += ` AND i.assignee_id IS NULL`
+	} else if len(assigneeIDs) > 0 {
+		q += ` AND i.assignee_id::text = ANY($` + itoa(n) + `)`
+		args = append(args, assigneeIDs)
+		n++
+	}
 	if status != "all" {
 		q += ` AND i.status = $` + itoa(n)
 		args = append(args, status)
@@ -556,7 +612,44 @@ func (s *Store) ListIssues(ctx context.Context, user User, status, env string, p
 	return scanIssues(rows)
 }
 
-func (s *Store) SetIssueStatus(ctx context.Context, user User, publicID, action string) (Issue, error) {
+func (s *Store) expireMutes(ctx context.Context, orgID string) error {
+	now := time.Now().UTC()
+	_, err := s.pool.Exec(ctx, `
+		WITH expired AS (
+			UPDATE issues
+			SET status = 'open', muted_at = NULL, muted_until = NULL, updated_at = $2
+			WHERE organisation_id = $1
+			  AND status = 'muted'
+			  AND muted_until IS NOT NULL
+			  AND muted_until <= $2
+			RETURNING id
+		)
+		INSERT INTO issue_history (issue_id, kind, actor_id, created_at, detail)
+		SELECT id, 'unmuted', NULL, $2, '{"reason":"expired"}'::jsonb FROM expired`,
+		orgID, now)
+	return wrap("expire mutes", err)
+}
+
+// ParseMutedUntil turns a mute request timestamp into a UTC end time. Nil or empty means forever.
+func ParseMutedUntil(raw *string, now time.Time) (*time.Time, error) {
+	if raw == nil || strings.TrimSpace(*raw) == "" {
+		return nil, nil
+	}
+	t, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(*raw))
+	if err != nil {
+		t, err = time.Parse(time.RFC3339, strings.TrimSpace(*raw))
+	}
+	if err != nil {
+		return nil, badRequest("muted_until must be an RFC3339 timestamp")
+	}
+	t = t.UTC()
+	if !t.After(now) {
+		return nil, badRequest("muted_until must be in the future")
+	}
+	return &t, nil
+}
+
+func (s *Store) SetIssueStatus(ctx context.Context, user User, publicID, action string, mutedUntil *time.Time) (Issue, error) {
 	issue, err := s.lookupIssue(ctx, user, publicID)
 	if err != nil {
 		return issue, err
@@ -588,19 +681,30 @@ func (s *Store) SetIssueStatus(ctx context.Context, user User, publicID, action 
 	defer tx.Rollback(ctx)
 	switch action {
 	case "resolve":
-		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'resolved', resolved_at = $2, updated_at = $2 WHERE id = $1`, issue.ID, now)
+		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'resolved', resolved_at = $2, muted_at = NULL, muted_until = NULL, updated_at = $2 WHERE id = $1`, issue.ID, now)
 	case "unresolve":
 		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'open', resolved_at = NULL, updated_at = $2 WHERE id = $1`, issue.ID, now)
 	case "mute":
-		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'muted', muted_at = $2, updated_at = $2 WHERE id = $1`, issue.ID, now)
+		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'muted', muted_at = $2, muted_until = $3, updated_at = $2 WHERE id = $1`, issue.ID, now, mutedUntil)
 	case "unmute":
-		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'open', muted_at = NULL, updated_at = $2 WHERE id = $1`, issue.ID, now)
+		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'open', muted_at = NULL, muted_until = NULL, updated_at = $2 WHERE id = $1`, issue.ID, now)
 	}
 	if err != nil {
 		return issue, err
 	}
 	actor := user.ID
-	if err := insertHistory(ctx, tx, issue.ID, kind, &actor, now); err != nil {
+	if action == "mute" {
+		detail := map[string]any{}
+		if mutedUntil != nil {
+			detail["muted_until"] = mutedUntil.UTC().Format(time.RFC3339)
+		} else {
+			detail["forever"] = true
+		}
+		err = insertHistoryDetail(ctx, tx, issue.ID, kind, &actor, now, detail)
+	} else {
+		err = insertHistory(ctx, tx, issue.ID, kind, &actor, now)
+	}
+	if err != nil {
 		return issue, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -613,10 +717,12 @@ const issueSelect = `
 		SELECT i.id, i.public_id, i.project_id, p.name, p.key, t.name, i.status, i.title,
 		       i.exception_type, i.culprit, i.level, i.count, i.count_in_current_release,
 		       i.first_seen, i.last_seen, i.first_release, i.last_release, i.last_environment,
-		       i.environments, i.handled, i.assignee_id, i.fingerprint
+		       i.environments, i.handled, i.assignee_id, au.name, au.email, au.avatar IS NOT NULL,
+		       i.fingerprint, i.muted_until
 		FROM issues i
 		LEFT JOIN projects p ON p.id = i.project_id
-		LEFT JOIN teams t ON t.id = p.team_id`
+		LEFT JOIN teams t ON t.id = p.team_id
+		LEFT JOIN users au ON au.id = i.assignee_id`
 
 func scanIssues(rows pgx.Rows) ([]Issue, error) {
 	var out []Issue
@@ -626,7 +732,8 @@ func scanIssues(rows pgx.Rows) ([]Issue, error) {
 			&i.ID, &i.PublicID, &i.ProjectID, &i.ProjectName, &i.ProjectKey, &i.TeamName, &i.Status, &i.Title,
 			&i.ExceptionType, &i.Culprit, &i.Level, &i.Count, &i.CountInCurrentRelease,
 			&i.FirstSeen, &i.LastSeen, &i.FirstRelease, &i.LastRelease, &i.LastEnvironment,
-			&i.Environments, &i.Handled, &i.AssigneeID, &i.Fingerprint,
+			&i.Environments, &i.Handled, &i.AssigneeID, &i.AssigneeName, &i.AssigneeEmail, &i.AssigneeHasAvatar,
+			&i.Fingerprint, &i.MutedUntil,
 		); err != nil {
 			return nil, err
 		}
