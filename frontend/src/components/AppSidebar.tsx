@@ -45,7 +45,7 @@ export function AppSidebar({
           to="/issues"
           className="flex items-center gap-2 overflow-hidden rounded-md px-1.5 py-1 text-sidebar-foreground group-data-[collapsible=icon]:px-0"
         >
-          <BrandMark className="bg-sidebar-primary" />
+          <BrandMark className="bg-sidebar-primary p-0.5" />
           <span className="truncate font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
             bugdocket
           </span>
