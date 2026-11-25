@@ -22,23 +22,31 @@ type Organisation struct {
 	DefaultProjectID *string `json:"default_project_id"`
 	LinearAPIKey     *string `json:"linear_api_key,omitempty"`
 	SlackBotToken    *string `json:"slack_bot_token,omitempty"`
+	SlackChannelID   *string `json:"slack_channel_id,omitempty"`
 }
 
 func (s *Store) GetOrg(ctx context.Context, orgID string) (Organisation, error) {
 	var o Organisation
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, name, default_project_id, linear_api_key, slack_bot_token
+		SELECT id, name, default_project_id, linear_api_key, slack_bot_token, slack_channel_id
 		FROM organisations WHERE id = $1`, orgID).
-		Scan(&o.ID, &o.Name, &o.DefaultProjectID, &o.LinearAPIKey, &o.SlackBotToken)
+		Scan(&o.ID, &o.Name, &o.DefaultProjectID, &o.LinearAPIKey, &o.SlackBotToken, &o.SlackChannelID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, ErrNotFound
 	}
 	return o, err
 }
 
-func (s *Store) UpdateOrg(ctx context.Context, orgID, name string, defaultProjectID, linearAPIKey, slackBotToken *string) (Organisation, error) {
+func (s *Store) UpdateOrg(ctx context.Context, orgID, name string, defaultProjectID, linearAPIKey, slackBotToken, slackChannelID *string) (Organisation, error) {
 	if strings.TrimSpace(name) == "" {
 		return Organisation{}, badRequest("name required")
+	}
+	channel := ""
+	if slackChannelID != nil {
+		channel = strings.TrimSpace(*slackChannelID)
+	}
+	if err := validateSlackChannel(channel); err != nil {
+		return Organisation{}, err
 	}
 	if defaultProjectID != nil && *defaultProjectID != "" {
 		var archived *time.Time
@@ -61,9 +69,10 @@ func (s *Store) UpdateOrg(ctx context.Context, orgID, name string, defaultProjec
 			default_project_id = $3,
 			linear_api_key = $4,
 			slack_bot_token = $5,
+			slack_channel_id = $6,
 			updated_at = now()
 		WHERE id = $1`,
-		orgID, strings.TrimSpace(name), nilIfEmptyPtr(defaultProjectID), nilIfEmptyPtr(linearAPIKey), nilIfEmptyPtr(slackBotToken))
+		orgID, strings.TrimSpace(name), nilIfEmptyPtr(defaultProjectID), nilIfEmptyPtr(linearAPIKey), nilIfEmptyPtr(slackBotToken), nullIfEmpty(channel))
 	if err != nil {
 		return Organisation{}, err
 	}
@@ -386,19 +395,18 @@ func (s *Store) AcceptInvite(ctx context.Context, token, password string) (User,
 }
 
 type Team struct {
-	ID             string  `json:"id"`
-	Name           string  `json:"name"`
-	Slug           string  `json:"slug"`
-	SlackChannelID *string `json:"slack_channel_id"`
-	LinearTeamID   *string `json:"linear_team_id"`
-	Archived       bool    `json:"archived"`
-	MemberCount    int     `json:"member_count"`
-	ProjectCount   int     `json:"project_count"`
+	ID           string  `json:"id"`
+	Name         string  `json:"name"`
+	Slug         string  `json:"slug"`
+	LinearTeamID *string `json:"linear_team_id"`
+	Archived     bool    `json:"archived"`
+	MemberCount  int     `json:"member_count"`
+	ProjectCount int     `json:"project_count"`
 }
 
 func (s *Store) ListTeams(ctx context.Context, orgID string, includeArchived bool) ([]Team, error) {
 	q := `
-		SELECT t.id, t.name, t.slug, t.slack_channel_id, t.linear_team_id, t.archived_at IS NOT NULL,
+		SELECT t.id, t.name, t.slug, t.linear_team_id, t.archived_at IS NOT NULL,
 			(SELECT count(*) FROM team_members tm WHERE tm.team_id = t.id),
 			(SELECT count(*) FROM projects p WHERE p.team_id = t.id AND p.archived_at IS NULL)
 		FROM teams t
@@ -415,7 +423,7 @@ func (s *Store) ListTeams(ctx context.Context, orgID string, includeArchived boo
 	out := []Team{}
 	for rows.Next() {
 		var t Team
-		if err := rows.Scan(&t.ID, &t.Name, &t.Slug, &t.SlackChannelID, &t.LinearTeamID, &t.Archived, &t.MemberCount, &t.ProjectCount); err != nil {
+		if err := rows.Scan(&t.ID, &t.Name, &t.Slug, &t.LinearTeamID, &t.Archived, &t.MemberCount, &t.ProjectCount); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -452,19 +460,15 @@ func (s *Store) CreateTeam(ctx context.Context, orgID, ownerID, name string) (Te
 	return s.getTeam(ctx, orgID, id)
 }
 
-func (s *Store) UpdateTeam(ctx context.Context, orgID, teamID, name, slackChannel, linear string) (Team, error) {
+func (s *Store) UpdateTeam(ctx context.Context, orgID, teamID, name, linear string) (Team, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return Team{}, badRequest("name required")
 	}
-	slackChannel = strings.TrimSpace(slackChannel)
-	if err := validateSlackChannel(slackChannel); err != nil {
-		return Team{}, err
-	}
 	tag, err := s.pool.Exec(ctx, `
-		UPDATE teams SET name = $3, slack_channel_id = NULLIF($4, ''), linear_team_id = NULLIF($5, ''), updated_at = now()
+		UPDATE teams SET name = $3, linear_team_id = NULLIF($4, ''), updated_at = now()
 		WHERE id = $1 AND organisation_id = $2 AND archived_at IS NULL`,
-		teamID, orgID, name, slackChannel, linear)
+		teamID, orgID, name, linear)
 	if err != nil {
 		return Team{}, err
 	}
@@ -537,11 +541,11 @@ func listLiveProjectIDs(ctx context.Context, tx pgx.Tx, orgID, teamID string) ([
 func (s *Store) getTeam(ctx context.Context, orgID, teamID string) (Team, error) {
 	var t Team
 	err := s.pool.QueryRow(ctx, `
-		SELECT t.id, t.name, t.slug, t.slack_channel_id, t.linear_team_id, t.archived_at IS NOT NULL,
+		SELECT t.id, t.name, t.slug, t.linear_team_id, t.archived_at IS NOT NULL,
 			(SELECT count(*) FROM team_members tm WHERE tm.team_id = t.id),
 			(SELECT count(*) FROM projects p WHERE p.team_id = t.id AND p.archived_at IS NULL)
 		FROM teams t WHERE t.id = $1 AND t.organisation_id = $2`, teamID, orgID).
-		Scan(&t.ID, &t.Name, &t.Slug, &t.SlackChannelID, &t.LinearTeamID, &t.Archived, &t.MemberCount, &t.ProjectCount)
+		Scan(&t.ID, &t.Name, &t.Slug, &t.LinearTeamID, &t.Archived, &t.MemberCount, &t.ProjectCount)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return t, ErrNotFound
 	}
@@ -549,21 +553,24 @@ func (s *Store) getTeam(ctx context.Context, orgID, teamID string) (Team, error)
 }
 
 type Project struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Slug      string `json:"slug"`
-	Key       string `json:"key"`
-	TeamID    string `json:"team_id"`
-	TeamName  string `json:"team_name"`
-	IsDefault bool   `json:"is_default"`
-	Archived  bool   `json:"archived"`
-	OpenCount int    `json:"open_count"`
+	ID                     string   `json:"id"`
+	Name                   string   `json:"name"`
+	Slug                   string   `json:"slug"`
+	Key                    string   `json:"key"`
+	TeamID                 string   `json:"team_id"`
+	TeamName               string   `json:"team_name"`
+	IsDefault              bool     `json:"is_default"`
+	Archived               bool     `json:"archived"`
+	OpenCount              int      `json:"open_count"`
+	SlackChannelID         *string  `json:"slack_channel_id"`
+	SlackQuietEnvironments []string `json:"slack_quiet_environments"`
 }
 
 func (s *Store) ListProjects(ctx context.Context, user User, includeArchived bool) ([]Project, error) {
 	q := `
 		SELECT p.id, p.name, p.slug, p.key, p.team_id, t.name, p.id = o.default_project_id, p.archived_at IS NOT NULL,
-			(SELECT count(*) FROM issues i WHERE i.project_id = p.id AND i.status = 'open')
+			(SELECT count(*) FROM issues i WHERE i.project_id = p.id AND i.status = 'open'),
+			p.slack_channel_id, coalesce(p.slack_quiet_environments, '{}')
 		FROM projects p
 		JOIN teams t ON t.id = p.team_id
 		JOIN organisations o ON o.id = p.organisation_id
@@ -585,8 +592,11 @@ func (s *Store) ListProjects(ctx context.Context, user User, includeArchived boo
 	out := []Project{}
 	for rows.Next() {
 		var p Project
-		if err := rows.Scan(&p.ID, &p.Name, &p.Slug, &p.Key, &p.TeamID, &p.TeamName, &p.IsDefault, &p.Archived, &p.OpenCount); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Slug, &p.Key, &p.TeamID, &p.TeamName, &p.IsDefault, &p.Archived, &p.OpenCount, &p.SlackChannelID, &p.SlackQuietEnvironments); err != nil {
 			return nil, err
+		}
+		if p.SlackQuietEnvironments == nil {
+			p.SlackQuietEnvironments = []string{}
 		}
 		out = append(out, p)
 	}
@@ -642,11 +652,16 @@ func (s *Store) CreateProject(ctx context.Context, orgID, teamID, name, key stri
 	return s.getProject(ctx, orgID, id)
 }
 
-func (s *Store) UpdateProject(ctx context.Context, orgID, projectID, name, teamID string) (Project, error) {
+func (s *Store) UpdateProject(ctx context.Context, orgID, projectID, name, teamID, slackChannel string, quiet []string) (Project, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return Project{}, badRequest("name required")
 	}
+	slackChannel = strings.TrimSpace(slackChannel)
+	if err := validateSlackChannel(slackChannel); err != nil {
+		return Project{}, err
+	}
+	quiet = parseQuietEnvironments(quiet)
 	var live int
 	err := s.pool.QueryRow(ctx, `
 		SELECT count(*) FROM teams WHERE id = $1 AND organisation_id = $2 AND archived_at IS NULL`,
@@ -658,9 +673,9 @@ func (s *Store) UpdateProject(ctx context.Context, orgID, projectID, name, teamI
 		return Project{}, badRequest("team not found")
 	}
 	tag, err := s.pool.Exec(ctx, `
-		UPDATE projects SET name = $3, team_id = $4, updated_at = now()
+		UPDATE projects SET name = $3, team_id = $4, slack_channel_id = NULLIF($5, ''), slack_quiet_environments = $6, updated_at = now()
 		WHERE id = $1 AND organisation_id = $2 AND archived_at IS NULL`,
-		projectID, orgID, name, teamID)
+		projectID, orgID, name, teamID, slackChannel, quiet)
 	if err != nil {
 		return Project{}, err
 	}
@@ -771,12 +786,16 @@ func unassignProjectIssues(ctx context.Context, tx pgx.Tx, projectID string) err
 func (s *Store) getProject(ctx context.Context, orgID, projectID string) (Project, error) {
 	var p Project
 	err := s.pool.QueryRow(ctx, `
-		SELECT p.id, p.name, p.slug, p.key, p.team_id, t.name, p.id = o.default_project_id, p.archived_at IS NOT NULL
+		SELECT p.id, p.name, p.slug, p.key, p.team_id, t.name, p.id = o.default_project_id, p.archived_at IS NOT NULL,
+			p.slack_channel_id, coalesce(p.slack_quiet_environments, '{}')
 		FROM projects p
 		JOIN teams t ON t.id = p.team_id
 		JOIN organisations o ON o.id = p.organisation_id
 		WHERE p.id = $1 AND p.organisation_id = $2`, projectID, orgID).
-		Scan(&p.ID, &p.Name, &p.Slug, &p.Key, &p.TeamID, &p.TeamName, &p.IsDefault, &p.Archived)
+		Scan(&p.ID, &p.Name, &p.Slug, &p.Key, &p.TeamID, &p.TeamName, &p.IsDefault, &p.Archived, &p.SlackChannelID, &p.SlackQuietEnvironments)
+	if p.SlackQuietEnvironments == nil {
+		p.SlackQuietEnvironments = []string{}
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -1070,6 +1089,19 @@ func validateSlackChannel(s string) error {
 		}
 	}
 	return badRequest("slack channel should be a channel id (C…) or #name")
+}
+
+func parseQuietEnvironments(in []string) []string {
+	out := []string{}
+	for _, s := range in {
+		for _, p := range strings.Split(s, ",") {
+			p = strings.TrimSpace(p)
+			if p != "" {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
 }
 
 func nilIfEmptyPtr(s *string) any {

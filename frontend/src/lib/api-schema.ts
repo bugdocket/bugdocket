@@ -554,12 +554,14 @@ export interface components {
             default_project_id?: string | null;
             linear_api_key?: string | null;
             slack_bot_token?: string | null;
+            slack_channel_id?: string | null;
         };
         UpdateOrgRequest: {
             name: string;
             default_project_id?: string | null;
             linear_api_key?: string | null;
             slack_bot_token?: string | null;
+            slack_channel_id?: string | null;
         };
         UserAdmin: {
             /** Format: uuid */
@@ -614,7 +616,6 @@ export interface components {
             id: string;
             name: string;
             slug: string;
-            slack_channel_id?: string | null;
             linear_team_id?: string | null;
             archived: boolean;
             member_count: number;
@@ -627,7 +628,6 @@ export interface components {
             /** @enum {string} */
             action?: "archive";
             name?: string;
-            slack_channel_id?: string;
             linear_team_id?: string;
         };
         Project: {
@@ -642,6 +642,8 @@ export interface components {
             is_default: boolean;
             archived: boolean;
             open_count: number;
+            slack_channel_id?: string | null;
+            slack_quiet_environments: string[];
         };
         CreateProjectRequest: {
             name: string;
@@ -653,6 +655,8 @@ export interface components {
             action?: "archive";
             name?: string;
             team_id?: string;
+            slack_channel_id?: string;
+            slack_quiet_environments?: string[];
         };
         IngestKey: {
             /** Format: uuid */

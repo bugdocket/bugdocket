@@ -14,6 +14,7 @@ export function OrgPage() {
   const [name, setName] = useState('')
   const [defaultProject, setDefaultProject] = useState('')
   const [slack, setSlack] = useState('')
+  const [slackChannel, setSlackChannel] = useState('')
   const [linear, setLinear] = useState('')
 
   useEffect(() => {
@@ -21,6 +22,7 @@ export function OrgPage() {
     setName(org.data.name)
     setDefaultProject(org.data.default_project_id ?? '')
     setSlack(org.data.slack_bot_token ?? '')
+    setSlackChannel(org.data.slack_channel_id ?? '')
     setLinear(org.data.linear_api_key ?? '')
   }, [org.data])
 
@@ -30,6 +32,7 @@ export function OrgPage() {
         name,
         default_project_id: defaultProject || null,
         slack_bot_token: slack,
+        slack_channel_id: slackChannel,
         linear_api_key: linear,
       }),
     onSuccess: () => {
@@ -70,7 +73,13 @@ export function OrgPage() {
           <SecretInput secret="Slack bot token" value={slack} onChange={setSlack} placeholder="xoxb-…" />
           <p className="text-xs text-muted-foreground">
             Bot User OAuth Token from your Slack app (needs <code>chat:write</code> and{' '}
-            <code>channels:read</code>). Each team still needs a channel, and the bot must be invited there.
+            <code>channels:read</code>). The bot must be invited to each channel you use.
+          </p>
+        </Field>
+        <Field label="Default Slack channel (optional)">
+          <Input value={slackChannel} onChange={(e) => setSlackChannel(e.target.value)} placeholder="C… or #alerts" />
+          <p className="text-xs text-muted-foreground">
+            Used when a project does not set its own channel. Channel id or #name.
           </p>
         </Field>
         <Field label="Linear API key (optional)">

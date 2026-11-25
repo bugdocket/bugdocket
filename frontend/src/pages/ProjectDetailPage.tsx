@@ -22,15 +22,28 @@ export function ProjectDetailPage({ projectKey }: { projectKey: string }) {
   const owner = boot.data?.user?.role === 'owner'
   const [name, setName] = useState('')
   const [teamID, setTeamID] = useState('')
+  const [slack, setSlack] = useState('')
+  const [quiet, setQuiet] = useState('')
 
   useEffect(() => {
     if (!project) return
     setName(project.name)
     setTeamID(project.team_id)
+    setSlack(project.slack_channel_id ?? '')
+    setQuiet((project.slack_quiet_environments ?? []).join(', '))
   }, [project])
 
   const save = useMutation({
-    mutationFn: () => api.updateProject(project!.id, { name, team_id: teamID }),
+    mutationFn: () =>
+      api.updateProject(project!.id, {
+        name,
+        team_id: teamID,
+        slack_channel_id: slack,
+        slack_quiet_environments: quiet
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
   })
   const archive = useMutation({
@@ -113,6 +126,30 @@ export function ProjectDetailPage({ projectKey }: { projectKey: string }) {
         <Field label="Key">
           <Input value={project.key} disabled />
         </Field>
+        {owner ? (
+          <>
+            <Field label="Slack channel (optional)">
+              <Input
+                value={slack}
+                onChange={(e) => setSlack(e.target.value)}
+                placeholder="use organisation default"
+              />
+              <p className="text-xs text-muted-foreground">
+                Channel id or #name. Leave empty to use the organisation default.
+              </p>
+            </Field>
+            <Field label="Quiet Slack environments (optional)">
+              <Input
+                value={quiet}
+                onChange={(e) => setQuiet(e.target.value)}
+                placeholder="staging, test"
+              />
+              <p className="text-xs text-muted-foreground">
+                Comma-separated. Leave empty to notify every environment. Matching is case-insensitive.
+              </p>
+            </Field>
+          </>
+        ) : null}
         <p className="text-sm text-muted-foreground">{project.open_count} open issues</p>
         {save.error ? <p className="text-sm text-destructive">{save.error.message}</p> : null}
         {archive.error ? <p className="text-sm text-destructive">{archive.error.message}</p> : null}

@@ -140,6 +140,7 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         text slack_bot_token
+        text slack_channel_id
     }
     projects {
         uuid id PK
@@ -152,6 +153,8 @@ erDiagram
         timestamptz archived_at
         timestamptz created_at
         timestamptz updated_at
+        text slack_channel_id
+        text_array slack_quiet_environments
     }
     routing_rules {
         uuid id PK
@@ -186,7 +189,6 @@ erDiagram
         timestamptz archived_at
         timestamptz created_at
         timestamptz updated_at
-        text slack_channel_id
     }
     users {
         uuid id PK

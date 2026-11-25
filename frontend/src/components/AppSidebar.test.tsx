@@ -36,6 +36,7 @@ function project(partial: Pick<Project, 'id' | 'key' | 'name' | 'open_count'>): 
     team_name: 'Platform',
     is_default: false,
     archived: false,
+    slack_quiet_environments: [],
     ...partial,
   }
 }

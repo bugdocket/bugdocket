@@ -2,12 +2,16 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
+
+	"bugdocket/internal/slack"
 
 	"github.com/gin-gonic/gin"
 )
@@ -33,10 +37,12 @@ func (s *Server) envelope(c *gin.Context) {
 		return
 	}
 	for _, ev := range events {
-		if err := s.Store.Ingest(c.Request.Context(), dsnID, pub, sec, ev); err != nil {
+		job, err := s.Store.Ingest(c.Request.Context(), dsnID, pub, sec, ev)
+		if err != nil {
 			writeErr(c, err)
 			return
 		}
+		s.notifySlack(job)
 	}
 	c.Status(http.StatusAccepted)
 }
@@ -53,10 +59,12 @@ func (s *Server) storeJSON(c *gin.Context) {
 		writeJSON(c, http.StatusBadRequest, gin.H{"error": "read"})
 		return
 	}
-	if err := s.Store.Ingest(c.Request.Context(), dsnID, pub, sec, body); err != nil {
+	job, err := s.Store.Ingest(c.Request.Context(), dsnID, pub, sec, body)
+	if err != nil {
 		writeErr(c, err)
 		return
 	}
+	s.notifySlack(job)
 	c.Status(http.StatusOK)
 }
 
@@ -144,6 +152,21 @@ func parseEnvelope(body []byte) [][]byte {
 		}
 	}
 	return events
+}
+
+func (s *Server) notifySlack(job *slack.NotifyJob) {
+	if job == nil {
+		return
+	}
+	j := *job
+	j.Link = slack.IssueURL(s.Frontend, s.PublicURL, j.PublicID)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if err := s.slackBot().PostIssue(ctx, j); err != nil {
+			s.log().Warn("slack notify", "err", err, "issue", j.PublicID, "channel", j.Channel)
+		}
+	}()
 }
 
 func cutLine(b []byte) (line, rest []byte, ok bool) {
