@@ -98,6 +98,7 @@ erDiagram
         text kind
         uuid actor_id FK
         timestamptz created_at
+        jsonb detail
     }
     issues {
         uuid id PK
