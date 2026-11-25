@@ -1,43 +1,24 @@
-import { useEffect, useState, type MouseEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { SelectBox } from '@/components/Field'
 import { IssueInspector } from '@/components/IssueInspector'
 import { StatusPill } from '@/components/StatusPill'
 import { UserAvatar } from '@/components/UserAvatar'
 import { useIsMobile } from '@/hooks/use-mobile'
 import type { Issue } from '@/lib/api'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  Pagination,
-  PaginationContent,
-  PaginationEllipsis,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from '@/components/ui/pagination'
 import { formatCompactWhen, formatWhen } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 export const DEFAULT_PAGE_SIZE = 25
+const PAGE_SIZE_OPTIONS = [10, 25, 50]
 
 export function projectKeyFromPath(pathname: string): string | undefined {
   const match = /^\/projects\/([^/]+)$/.exec(pathname)
   return match?.[1]
-}
-
-export function pageWindow(current: number, count: number): (number | 'ellipsis')[] {
-  if (count <= 7) return Array.from({ length: count }, (_, i) => i + 1)
-  const keep = new Set([1, count, current - 1, current, current + 1])
-  const sorted = [...keep].filter((p) => p >= 1 && p <= count).sort((a, b) => a - b)
-  const out: (number | 'ellipsis')[] = []
-  let prev = 0
-  for (const p of sorted) {
-    if (p - prev > 1) out.push('ellipsis')
-    out.push(p)
-    prev = p
-  }
-  return out
 }
 
 export function IssueList({
@@ -46,6 +27,7 @@ export function IssueList({
   page = 1,
   pageSize = DEFAULT_PAGE_SIZE,
   onPageChange,
+  onPageSizeChange,
   loading,
   empty,
   hideProject,
@@ -55,6 +37,7 @@ export function IssueList({
   page?: number
   pageSize?: number
   onPageChange?: (page: number) => void
+  onPageSizeChange?: (pageSize: number) => void
   loading?: boolean
   empty: string
   hideProject?: boolean
@@ -92,8 +75,7 @@ export function IssueList({
     setSelectedId(issue.id)
   }
 
-  function goTo(next: number, e: MouseEvent) {
-    e.preventDefault()
+  function goTo(next: number) {
     if (next < 1 || next > pageCount || next === page) return
     onPageChange?.(next)
   }
@@ -177,43 +159,63 @@ export function IssueList({
         <p className="text-sm text-muted-foreground">
           {from}–{to} of {total}
         </p>
-        <Pagination className="mx-0 w-auto justify-end">
-          <PaginationContent>
-            <PaginationItem>
-              <PaginationPrevious
-                href="#"
-                aria-disabled={atStart}
-                className={atStart ? 'pointer-events-none opacity-50' : undefined}
-                onClick={(e) => goTo(page - 1, e)}
-              />
-            </PaginationItem>
-            {pageWindow(page, pageCount).map((item, i) =>
-              item === 'ellipsis' ? (
-                <PaginationItem key={`e-${i}`}>
-                  <PaginationEllipsis />
-                </PaginationItem>
-              ) : (
-                <PaginationItem key={item}>
-                  <PaginationLink
-                    href="#"
-                    isActive={item === page}
-                    onClick={(e) => goTo(item, e)}
-                  >
-                    {item}
-                  </PaginationLink>
-                </PaginationItem>
-              ),
-            )}
-            <PaginationItem>
-              <PaginationNext
-                href="#"
-                aria-disabled={atEnd}
-                className={atEnd ? 'pointer-events-none opacity-50' : undefined}
-                onClick={(e) => goTo(page + 1, e)}
-              />
-            </PaginationItem>
-          </PaginationContent>
-        </Pagination>
+        <div className="flex flex-wrap items-center gap-6">
+          <div className="flex items-center gap-2">
+            <span className="text-sm">Rows per page</span>
+            <SelectBox
+              aria-label="Rows per page"
+              className="w-[4.5rem]"
+              value={String(pageSize)}
+              onValueChange={(v) => onPageSizeChange?.(Number(v))}
+              options={PAGE_SIZE_OPTIONS.map((n) => ({ value: String(n), label: String(n) }))}
+            />
+          </div>
+          <p className="text-sm font-medium">
+            Page {page} of {pageCount}
+          </p>
+          <div className="flex items-center gap-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Go to first page"
+              disabled={atStart}
+              onClick={() => goTo(1)}
+            >
+              <ChevronsLeft />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Go to previous page"
+              disabled={atStart}
+              onClick={() => goTo(page - 1)}
+            >
+              <ChevronLeft />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Go to next page"
+              disabled={atEnd}
+              onClick={() => goTo(page + 1)}
+            >
+              <ChevronRight />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Go to last page"
+              disabled={atEnd}
+              onClick={() => goTo(pageCount)}
+            >
+              <ChevronsRight />
+            </Button>
+          </div>
+        </div>
       </div>
     </div>
   )

@@ -17,11 +17,12 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
   const [env, setEnv] = useState('all')
   const [assigneeFilter, setAssigneeFilter] = useState<string[]>([])
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
   const people = useQuery({ queryKey: ['people'], queryFn: api.people })
   const issues = useQuery({
-    queryKey: ['issues', status, env, projectKey, assigneeFilter, page],
-    queryFn: () => api.issues(status, env, projectKey, assigneeFilter, page, DEFAULT_PAGE_SIZE),
+    queryKey: ['issues', status, env, projectKey, assigneeFilter, page, pageSize],
+    queryFn: () => api.issues(status, env, projectKey, assigneeFilter, page, pageSize),
   })
   useEffect(() => {
     setPage(1)
@@ -104,8 +105,12 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
           issues={issues.data?.items}
           total={issues.data?.total}
           page={issues.data?.page ?? page}
-          pageSize={issues.data?.page_size ?? DEFAULT_PAGE_SIZE}
+          pageSize={issues.data?.page_size ?? pageSize}
           onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size)
+            setPage(1)
+          }}
           loading={issues.isLoading}
           empty="No issues on this project."
           hideProject

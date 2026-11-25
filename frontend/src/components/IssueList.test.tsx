@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Issue } from '@/lib/api'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { IssueList, pageWindow, projectKeyFromPath } from './IssueList'
+import { IssueList, projectKeyFromPath } from './IssueList'
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => () => {},
@@ -34,26 +34,32 @@ function issue(n: number): Issue {
   }
 }
 
-function renderList(over: {
-  issues?: Issue[]
-  total?: number
-  page?: number
-  onPageChange?: (page: number) => void
-} = {}) {
+function renderList(
+  over: {
+    issues?: Issue[]
+    total?: number
+    page?: number
+    pageSize?: number
+    onPageChange?: (page: number) => void
+    onPageSizeChange?: (pageSize: number) => void
+  } = {},
+) {
   const onPageChange = over.onPageChange ?? vi.fn()
+  const onPageSizeChange = over.onPageSizeChange ?? vi.fn()
   render(
     <TooltipProvider>
       <IssueList
         issues={over.issues ?? [issue(1)]}
         total={over.total ?? over.issues?.length ?? 1}
         page={over.page ?? 1}
-        pageSize={25}
+        pageSize={over.pageSize ?? 25}
         onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
         empty="none"
       />
     </TooltipProvider>,
   )
-  return onPageChange
+  return { onPageChange, onPageSizeChange }
 }
 
 afterEach(cleanup)
@@ -71,38 +77,43 @@ describe('projectKeyFromPath', () => {
   })
 })
 
-describe('pageWindow', () => {
-  it('lists every page when there are few', () => {
-    expect(pageWindow(1, 3)).toEqual([1, 2, 3])
-  })
-
-  it('keeps first, last, and neighbours with ellipsis', () => {
-    expect(pageWindow(5, 12)).toEqual([1, 'ellipsis', 4, 5, 6, 'ellipsis', 12])
-  })
-})
-
 describe('IssueList pagination', () => {
-  it('shows the count and page buttons', () => {
+  it('shows the count, page label, and rows-per-page control', () => {
     renderList({ issues: Array.from({ length: 25 }, (_, i) => issue(i + 1)), total: 30, page: 1 })
     expect(screen.getByText('1–25 of 30')).toBeInTheDocument()
-    expect(screen.getByRole('navigation', { name: 'pagination' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Go to previous page' })).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByRole('link', { name: 'Go to next page' })).not.toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Rows per page' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Go to first page' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Go to previous page' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Go to next page' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Go to last page' })).toBeEnabled()
   })
 
   it('asks for the next page', () => {
-    const onPageChange = renderList({
+    const { onPageChange } = renderList({
       issues: Array.from({ length: 25 }, (_, i) => issue(i + 1)),
       total: 30,
       page: 1,
     })
-    fireEvent.click(screen.getByRole('link', { name: 'Go to next page' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Go to next page' }))
+    expect(onPageChange).toHaveBeenCalledWith(2)
+  })
+
+  it('asks for the last page', () => {
+    const { onPageChange } = renderList({
+      issues: Array.from({ length: 25 }, (_, i) => issue(i + 1)),
+      total: 30,
+      page: 1,
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Go to last page' }))
     expect(onPageChange).toHaveBeenCalledWith(2)
   })
 
   it('shows the last page count', () => {
     renderList({ issues: Array.from({ length: 5 }, (_, i) => issue(i + 26)), total: 30, page: 2 })
     expect(screen.getByText('26–30 of 30')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Go to next page' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Go to next page' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Go to last page' })).toBeDisabled()
   })
 })

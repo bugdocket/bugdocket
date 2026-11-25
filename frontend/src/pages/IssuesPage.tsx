@@ -15,11 +15,12 @@ export function IssuesPage() {
   const [projectsFilter, setProjectsFilter] = useState<string[]>([])
   const [assigneeFilter, setAssigneeFilter] = useState<string[]>([])
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
   const people = useQuery({ queryKey: ['people'], queryFn: api.people })
   const issues = useQuery({
-    queryKey: ['issues', status, env, projectsFilter, assigneeFilter, page],
-    queryFn: () => api.issues(status, env, projectsFilter, assigneeFilter, page, DEFAULT_PAGE_SIZE),
+    queryKey: ['issues', status, env, projectsFilter, assigneeFilter, page, pageSize],
+    queryFn: () => api.issues(status, env, projectsFilter, assigneeFilter, page, pageSize),
   })
   useEffect(() => {
     setPage(1)
@@ -107,8 +108,12 @@ export function IssuesPage() {
         issues={issues.data?.items}
         total={issues.data?.total}
         page={issues.data?.page ?? page}
-        pageSize={issues.data?.page_size ?? DEFAULT_PAGE_SIZE}
+        pageSize={issues.data?.page_size ?? pageSize}
         onPageChange={setPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size)
+          setPage(1)
+        }}
         loading={issues.isLoading}
         empty={
           projectsFilter.length > 0 || assigneeFilter.length > 0 || env === 'all' || status !== 'open'
