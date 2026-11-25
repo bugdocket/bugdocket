@@ -231,6 +231,8 @@ type slackIssueDest struct {
 	Count           int64
 	NotifyResolved  bool
 	NotifyAssigned  bool
+	NotifyMuted     bool
+	MutedUntil      *time.Time
 	LastEnvironment string
 	LastRelease     string
 	Culprit         string
@@ -243,17 +245,18 @@ func (s *Store) slackIssueDest(ctx context.Context, issueID string) (slackIssueD
 	var d slackIssueDest
 	var token, orgChannel, projectChannel, projectName, teamName *string
 	var lastEnv, lastRel, culprit, assigneeName, slackChannel, slackTS *string
-	var orgResolved, orgAssigned bool
-	var projResolved, projAssigned *bool
+	var mutedUntil *time.Time
+	var orgResolved, orgAssigned, orgMuted bool
+	var projResolved, projAssigned, projMuted *bool
 	err := s.pool.QueryRow(ctx, `
 		SELECT o.slack_bot_token, o.slack_channel_id, p.slack_channel_id,
 			coalesce(p.slack_quiet_environments, '{}'),
 			i.public_id, i.title, i.count, p.name, t.name,
-			o.slack_notify_resolved, o.slack_notify_assigned,
-			p.slack_notify_resolved, p.slack_notify_assigned,
+			o.slack_notify_resolved, o.slack_notify_assigned, o.slack_notify_muted,
+			p.slack_notify_resolved, p.slack_notify_assigned, p.slack_notify_muted,
 			i.last_environment, i.last_release, i.culprit,
 			coalesce(nullif(btrim(au.name), ''), au.email),
-			i.slack_channel, i.slack_ts
+			i.slack_channel, i.slack_ts, i.muted_until
 		FROM issues i
 		JOIN organisations o ON o.id = i.organisation_id
 		LEFT JOIN projects p ON p.id = i.project_id
@@ -261,8 +264,8 @@ func (s *Store) slackIssueDest(ctx context.Context, issueID string) (slackIssueD
 		LEFT JOIN users au ON au.id = i.assignee_id
 		WHERE i.id = $1`, issueID).Scan(
 		&token, &orgChannel, &projectChannel, &d.Quiet, &d.PublicID, &d.Title, &d.Count, &projectName, &teamName,
-		&orgResolved, &orgAssigned, &projResolved, &projAssigned,
-		&lastEnv, &lastRel, &culprit, &assigneeName, &slackChannel, &slackTS)
+		&orgResolved, &orgAssigned, &orgMuted, &projResolved, &projAssigned, &projMuted,
+		&lastEnv, &lastRel, &culprit, &assigneeName, &slackChannel, &slackTS, &mutedUntil)
 	if err != nil {
 		return d, err
 	}
@@ -275,6 +278,8 @@ func (s *Store) slackIssueDest(ctx context.Context, issueID string) (slackIssueD
 	d.Service = deref(projectName)
 	d.NotifyResolved = coalesceBool(projResolved, orgResolved)
 	d.NotifyAssigned = coalesceBool(projAssigned, orgAssigned)
+	d.NotifyMuted = coalesceBool(projMuted, orgMuted)
+	d.MutedUntil = mutedUntil
 	d.LastEnvironment = deref(lastEnv)
 	d.LastRelease = deref(lastRel)
 	d.Culprit = deref(culprit)
@@ -366,6 +371,10 @@ func (s *Store) slackActionJob(ctx context.Context, issueID string, kind slack.K
 		if !d.NotifyAssigned {
 			return nil, nil
 		}
+	case slack.KindMuted, slack.KindUnmuted:
+		if !d.NotifyMuted {
+			return nil, nil
+		}
 	default:
 		return nil, nil
 	}
@@ -384,6 +393,7 @@ func (s *Store) slackActionJob(ctx context.Context, issueID string, kind slack.K
 		Count:       d.Count,
 		Assignee:    d.Assignee,
 		ThreadTS:    d.SlackTS,
+		MuteUntil:   d.MutedUntil,
 	}, nil
 }
 

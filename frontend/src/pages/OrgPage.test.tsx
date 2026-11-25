@@ -29,6 +29,7 @@ describe('OrgPage', () => {
       slack_channel_id: null,
       slack_notify_resolved: false,
       slack_notify_assigned: false,
+      slack_notify_muted: false,
       linear_api_key: null,
     })
     vi.mocked(api.projects).mockResolvedValue([])

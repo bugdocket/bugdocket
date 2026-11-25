@@ -146,6 +146,7 @@ erDiagram
         text slack_channel_id
         boolean slack_notify_resolved
         boolean slack_notify_assigned
+        boolean slack_notify_muted
     }
     projects {
         uuid id PK
@@ -162,6 +163,7 @@ erDiagram
         text_array slack_quiet_environments
         boolean slack_notify_resolved
         boolean slack_notify_assigned
+        boolean slack_notify_muted
     }
     routing_rules {
         uuid id PK

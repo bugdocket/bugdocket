@@ -37,6 +37,7 @@ func (s *Server) updateOrg(c *gin.Context) {
 		SlackChannelID      *string `json:"slack_channel_id"`
 		SlackNotifyResolved bool    `json:"slack_notify_resolved"`
 		SlackNotifyAssigned bool    `json:"slack_notify_assigned"`
+		SlackNotifyMuted    bool    `json:"slack_notify_muted"`
 	}
 	if !bindJSON(c, &body) {
 		return
@@ -51,7 +52,7 @@ func (s *Server) updateOrg(c *gin.Context) {
 			return
 		}
 	}
-	o, err := s.Store.UpdateOrg(c.Request.Context(), u.OrganisationID, body.Name, body.DefaultProjectID, body.LinearAPIKey, body.SlackBotToken, body.SlackChannelID, body.SlackNotifyResolved, body.SlackNotifyAssigned)
+	o, err := s.Store.UpdateOrg(c.Request.Context(), u.OrganisationID, body.Name, body.DefaultProjectID, body.LinearAPIKey, body.SlackBotToken, body.SlackChannelID, body.SlackNotifyResolved, body.SlackNotifyAssigned, body.SlackNotifyMuted)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -260,6 +261,7 @@ func (s *Server) updateProject(c *gin.Context) {
 		SlackQuietEnvironments []string `json:"slack_quiet_environments"`
 		SlackNotifyResolved    *bool    `json:"slack_notify_resolved"`
 		SlackNotifyAssigned    *bool    `json:"slack_notify_assigned"`
+		SlackNotifyMuted       *bool    `json:"slack_notify_muted"`
 	}
 	if !bindJSON(c, &body) {
 		return
@@ -272,7 +274,7 @@ func (s *Server) updateProject(c *gin.Context) {
 		writeJSON(c, http.StatusOK, gin.H{"ok": true})
 		return
 	}
-	p, err := s.Store.UpdateProject(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Name, body.TeamID, body.SlackChannelID, body.SlackQuietEnvironments, body.SlackNotifyResolved, body.SlackNotifyAssigned)
+	p, err := s.Store.UpdateProject(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Name, body.TeamID, body.SlackChannelID, body.SlackQuietEnvironments, body.SlackNotifyResolved, body.SlackNotifyAssigned, body.SlackNotifyMuted)
 	if err != nil {
 		writeErr(c, err)
 		return

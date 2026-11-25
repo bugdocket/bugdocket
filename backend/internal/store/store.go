@@ -721,6 +721,10 @@ func (s *Store) SetIssueStatus(ctx context.Context, user User, publicID, action 
 		slackKind = slack.KindResolved
 	case "unresolve":
 		slackKind = slack.KindUnresolved
+	case "mute":
+		slackKind = slack.KindMuted
+	case "unmute":
+		slackKind = slack.KindUnmuted
 	default:
 		return out, nil, nil
 	}

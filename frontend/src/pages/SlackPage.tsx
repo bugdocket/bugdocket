@@ -15,6 +15,7 @@ export function SlackPage() {
   const [slackChannel, setSlackChannel] = useState('')
   const [notifyResolved, setNotifyResolved] = useState(false)
   const [notifyAssigned, setNotifyAssigned] = useState(false)
+  const [notifyMuted, setNotifyMuted] = useState(false)
 
   useEffect(() => {
     if (!org.data) return
@@ -22,6 +23,7 @@ export function SlackPage() {
     setSlackChannel(org.data.slack_channel_id ?? '')
     setNotifyResolved(org.data.slack_notify_resolved)
     setNotifyAssigned(org.data.slack_notify_assigned)
+    setNotifyMuted(org.data.slack_notify_muted)
   }, [org.data])
 
   const save = useMutation({
@@ -34,6 +36,7 @@ export function SlackPage() {
         slack_channel_id: slackChannel,
         slack_notify_resolved: notifyResolved,
         slack_notify_assigned: notifyAssigned,
+        slack_notify_muted: notifyMuted,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['org'] })
@@ -94,6 +97,15 @@ export function SlackPage() {
               onChange={(e) => setNotifyAssigned(e.target.checked)}
             />
             <span>When an issue is assigned or unassigned</span>
+          </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4"
+              checked={notifyMuted}
+              onChange={(e) => setNotifyMuted(e.target.checked)}
+            />
+            <span>When an issue is muted or unmuted</span>
           </label>
           <p className="text-xs text-muted-foreground">
             New issues and regressions always notify. These extras reply in that Slack thread and add or remove

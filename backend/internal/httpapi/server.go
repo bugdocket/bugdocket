@@ -481,7 +481,7 @@ func (s *Server) issueAction(c *gin.Context) {
 			writeErr(c, err)
 			return
 		}
-		issue, _, err = s.Store.SetIssueStatus(c.Request.Context(), u, c.Param("id"), body.Action, until)
+		issue, job, err = s.Store.SetIssueStatus(c.Request.Context(), u, c.Param("id"), body.Action, until)
 	default:
 		issue, job, err = s.Store.SetIssueStatus(c.Request.Context(), u, c.Param("id"), body.Action, nil)
 	}

@@ -32,6 +32,7 @@ export function OrgPage() {
         slack_channel_id: org.data?.slack_channel_id ?? '',
         slack_notify_resolved: org.data?.slack_notify_resolved ?? false,
         slack_notify_assigned: org.data?.slack_notify_assigned ?? false,
+        slack_notify_muted: org.data?.slack_notify_muted ?? false,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['org'] })

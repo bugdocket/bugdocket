@@ -256,7 +256,7 @@ func TestSlackActionJobsRespectFlags(t *testing.T) {
 		t.Fatal(err)
 	}
 	token, ch := "xoxb-test", "#alerts"
-	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, org.DefaultProjectID, org.LinearAPIKey, &token, &ch, false, false); err != nil {
+	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, org.DefaultProjectID, org.LinearAPIKey, &token, &ch, false, false, false); err != nil {
 		t.Fatal(err)
 	}
 	in.ingest(eventJSON(t, nil))
@@ -270,7 +270,7 @@ func TestSlackActionJobsRespectFlags(t *testing.T) {
 	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "unresolve", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, org.DefaultProjectID, org.LinearAPIKey, &token, &ch, true, true); err != nil {
+	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, org.DefaultProjectID, org.LinearAPIKey, &token, &ch, true, true, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := in.store.SaveIssueSlackMessage(in.ctx, iss.ID, "C123", "123.456"); err != nil {
@@ -296,7 +296,7 @@ func TestSlackActionJobsRespectFlags(t *testing.T) {
 	}
 	p := projects[0]
 	off := false
-	if _, err := in.store.UpdateProject(in.ctx, in.user.OrganisationID, p.ID, p.Name, p.TeamID, "", p.SlackQuietEnvironments, &off, nil); err != nil {
+	if _, err := in.store.UpdateProject(in.ctx, in.user.OrganisationID, p.ID, p.Name, p.TeamID, "", p.SlackQuietEnvironments, &off, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	_, job, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil)
@@ -320,5 +320,43 @@ func TestSlackActionJobsRespectFlags(t *testing.T) {
 	}
 	if job == nil || job.Kind != slack.KindUnassigned {
 		t.Fatalf("unassign job %#v", job)
+	}
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "unresolve", nil); err != nil {
+		t.Fatal(err)
+	}
+	_, job, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "mute", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job == nil || job.Kind != slack.KindMuted || job.MuteUntil != nil {
+		t.Fatalf("mute forever %#v", job)
+	}
+	_, job, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "unmute", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job == nil || job.Kind != slack.KindUnmuted {
+		t.Fatalf("unmute job %#v", job)
+	}
+	until := time.Now().UTC().Add(time.Hour)
+	_, job, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "mute", &until)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job == nil || job.Kind != slack.KindMuted || job.MuteUntil == nil {
+		t.Fatalf("mute until %#v", job)
+	}
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "unmute", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.store.UpdateProject(in.ctx, in.user.OrganisationID, p.ID, p.Name, p.TeamID, "", p.SlackQuietEnvironments, &off, nil, &off); err != nil {
+		t.Fatal(err)
+	}
+	_, job, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "mute", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job != nil {
+		t.Fatalf("project mute override off: %#v", job)
 	}
 }

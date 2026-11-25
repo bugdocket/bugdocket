@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDecide(t *testing.T) {
@@ -215,6 +216,8 @@ func TestPostIssueActionThreadIsShort(t *testing.T) {
 		{KindUnresolved, "", "Reopened"},
 		{KindAssigned, "Ada", "Assigned to Ada"},
 		{KindUnassigned, "", "Unassigned"},
+		{KindMuted, "", "Muted forever"},
+		{KindUnmuted, "", "Unmuted"},
 	}
 	for _, tc := range cases {
 		var body map[string]any
@@ -346,8 +349,32 @@ func TestReactionChange(t *testing.T) {
 	if name != "white_check_mark" || add {
 		t.Fatalf("unresolved %s %v", name, add)
 	}
+	name, add = ReactionChange(KindMuted)
+	if name != "mute" || !add {
+		t.Fatalf("muted %s %v", name, add)
+	}
+	name, add = ReactionChange(KindUnmuted)
+	if name != "mute" || add {
+		t.Fatalf("unmuted %s %v", name, add)
+	}
 	name, add = ReactionChange(KindNew)
 	if name != "" || add {
 		t.Fatalf("new %s %v", name, add)
+	}
+}
+
+func TestMuteText(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
+	if got := muteText(nil, now); got != "Muted forever" {
+		t.Fatalf("forever %q", got)
+	}
+	hour := now.Add(time.Hour)
+	if got := muteText(&hour, now); got != "Muted for 1 hour" {
+		t.Fatalf("hour %q", got)
+	}
+	custom := now.Add(90 * time.Minute)
+	if got := muteText(&custom, now); got != "Muted until 25 Nov 2026, 13:30 UTC" {
+		t.Fatalf("custom %q", got)
 	}
 }

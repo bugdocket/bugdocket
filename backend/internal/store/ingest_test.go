@@ -132,7 +132,7 @@ func TestIngestUnassignedWhenNoDefaultProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	empty := ""
-	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, &empty, org.LinearAPIKey, org.SlackBotToken, org.SlackChannelID, org.SlackNotifyResolved, org.SlackNotifyAssigned); err != nil {
+	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, &empty, org.LinearAPIKey, org.SlackBotToken, org.SlackChannelID, org.SlackNotifyResolved, org.SlackNotifyAssigned, org.SlackNotifyMuted); err != nil {
 		t.Fatal(err)
 	}
 	in.ingest(eventJSON(t, nil))

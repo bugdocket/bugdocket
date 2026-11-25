@@ -615,6 +615,7 @@ export interface components {
             slack_channel_id?: string | null;
             slack_notify_resolved: boolean;
             slack_notify_assigned: boolean;
+            slack_notify_muted: boolean;
         };
         UpdateOrgRequest: {
             name: string;
@@ -624,6 +625,7 @@ export interface components {
             slack_channel_id?: string | null;
             slack_notify_resolved?: boolean;
             slack_notify_assigned?: boolean;
+            slack_notify_muted?: boolean;
         };
         UserAdmin: {
             /** Format: uuid */
@@ -708,6 +710,7 @@ export interface components {
             slack_quiet_environments: string[];
             slack_notify_resolved?: boolean | null;
             slack_notify_assigned?: boolean | null;
+            slack_notify_muted?: boolean | null;
         };
         CreateProjectRequest: {
             name: string;
@@ -723,6 +726,7 @@ export interface components {
             slack_quiet_environments?: string[];
             slack_notify_resolved?: boolean | null;
             slack_notify_assigned?: boolean | null;
+            slack_notify_muted?: boolean | null;
         };
         IngestKey: {
             /** Format: uuid */

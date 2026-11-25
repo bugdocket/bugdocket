@@ -35,6 +35,7 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
   const [quiet, setQuiet] = useState('')
   const [notifyResolved, setNotifyResolved] = useState('inherit')
   const [notifyAssigned, setNotifyAssigned] = useState('inherit')
+  const [notifyMuted, setNotifyMuted] = useState('inherit')
 
   useEffect(() => {
     if (!project) return
@@ -42,6 +43,7 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
     setQuiet((project.slack_quiet_environments ?? []).join(', '))
     setNotifyResolved(flagValue(project.slack_notify_resolved))
     setNotifyAssigned(flagValue(project.slack_notify_assigned))
+    setNotifyMuted(flagValue(project.slack_notify_muted))
   }, [project])
 
   const save = useMutation({
@@ -56,6 +58,7 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
           .filter(Boolean),
         slack_notify_resolved: parseFlag(notifyResolved),
         slack_notify_assigned: parseFlag(notifyAssigned),
+        slack_notify_muted: parseFlag(notifyMuted),
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
   })
@@ -112,9 +115,17 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
           disabled={!owner}
           options={flagOptions}
         />
+      </Field>
+      <Field label="Notify when muted or unmuted">
+        <SelectBox
+          value={notifyMuted}
+          onValueChange={setNotifyMuted}
+          disabled={!owner}
+          options={flagOptions}
+        />
         <p className="text-xs text-muted-foreground">
           Organisation defaults are off. Inherit uses those defaults. Quiet environments do not apply. Replies
-          go in the original Slack thread.
+          go in the original Slack thread. Mute says how long for.
         </p>
       </Field>
       {save.error ? <p className="text-sm text-destructive">{save.error.message}</p> : null}

@@ -31,6 +31,7 @@ export function ProjectDetailPage({ projectKey }: { projectKey: string }) {
         slack_quiet_environments: project!.slack_quiet_environments,
         slack_notify_resolved: project!.slack_notify_resolved,
         slack_notify_assigned: project!.slack_notify_assigned,
+        slack_notify_muted: project!.slack_notify_muted,
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
   })

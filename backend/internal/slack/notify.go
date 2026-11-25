@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Kind is why a Slack message would fire.
@@ -17,6 +18,8 @@ const (
 	KindUnresolved Kind = "unresolved"
 	KindAssigned   Kind = "assigned"
 	KindUnassigned Kind = "unassigned"
+	KindMuted      Kind = "muted"
+	KindUnmuted    Kind = "unmuted"
 )
 
 // DecisionInput is the ingest snapshot used to decide whether to post.
@@ -90,6 +93,7 @@ type NotifyJob struct {
 	Assignee    string
 	Link        string
 	ThreadTS    string
+	MuteUntil   *time.Time
 }
 
 // PostResult is the Slack channel id and message ts from chat.postMessage.
@@ -100,7 +104,7 @@ type PostResult struct {
 
 func isThreadAction(kind Kind) bool {
 	switch kind {
-	case KindResolved, KindUnresolved, KindAssigned, KindUnassigned:
+	case KindResolved, KindUnresolved, KindAssigned, KindUnassigned, KindMuted, KindUnmuted:
 		return true
 	default:
 		return false
@@ -118,6 +122,10 @@ func ReactionChange(kind Kind) (name string, add bool) {
 		return "white_check_mark", true
 	case KindUnresolved:
 		return "white_check_mark", false
+	case KindMuted:
+		return "mute", true
+	case KindUnmuted:
+		return "mute", false
 	default:
 		return "", false
 	}
@@ -136,8 +144,8 @@ func IssueURL(frontend, publicURL, publicID string) string {
 }
 
 // PostIssue sends a Block Kit message for a notify job. Resolve, unresolve,
-// assign, and unassign are short thread replies under ThreadTS; they do not
-// post a new top-level message.
+// assign, unassign, mute, and unmute are short thread replies under ThreadTS;
+// they do not post a new top-level message.
 func (c *Client) PostIssue(ctx context.Context, job NotifyJob) (PostResult, error) {
 	if job.Token == "" || job.Channel == "" {
 		return PostResult{}, nil
@@ -284,9 +292,40 @@ func actionText(job NotifyJob) string {
 		return "Assigned"
 	case KindUnassigned:
 		return "Unassigned"
+	case KindMuted:
+		return muteText(job.MuteUntil, time.Now().UTC())
+	case KindUnmuted:
+		return "Unmuted"
 	default:
 		return ""
 	}
+}
+
+func muteText(until *time.Time, now time.Time) string {
+	if until == nil {
+		return "Muted forever"
+	}
+	d := until.Sub(now)
+	switch {
+	case nearDuration(d, time.Hour):
+		return "Muted for 1 hour"
+	case nearDuration(d, 4*time.Hour):
+		return "Muted for 4 hours"
+	case nearDuration(d, 24*time.Hour):
+		return "Muted for 1 day"
+	case nearDuration(d, 7*24*time.Hour):
+		return "Muted for 1 week"
+	default:
+		return "Muted until " + until.UTC().Format("2 Jan 2006, 15:04 UTC")
+	}
+}
+
+func nearDuration(got, want time.Duration) bool {
+	diff := got - want
+	if diff < 0 {
+		diff = -diff
+	}
+	return diff < 2*time.Minute
 }
 
 func truncateRunes(s string, n int) string {
