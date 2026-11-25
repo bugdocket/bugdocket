@@ -70,8 +70,7 @@ export function OrgPage() {
           <SecretInput secret="Slack bot token" value={slack} onChange={setSlack} placeholder="xoxb-…" />
           <p className="text-xs text-muted-foreground">
             Bot User OAuth Token from your Slack app (needs <code>chat:write</code> and{' '}
-            <code>channels:read</code>). After changing scopes, reinstall the app and paste the new token.
-            Each team still needs a channel, and the bot must be invited there.
+            <code>channels:read</code>). Each team still needs a channel, and the bot must be invited there.
           </p>
         </Field>
         <Field label="Linear API key (optional)">
