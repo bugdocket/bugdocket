@@ -105,7 +105,7 @@ export function IssuePage({ id }: { id: string }) {
         {issue.culprit ? ` · ${issue.culprit}` : ''}
       </p>
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="mt-6 gap-0">
+      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="mt-6 min-w-0 gap-0">
         <TabsList variant="line" className="h-auto w-full justify-start rounded-none border-b border-border bg-transparent p-0">
           {tabs.map((t) => (
             <TabsTrigger key={t.id} value={t.id} className="rounded-none">
@@ -113,19 +113,19 @@ export function IssuePage({ id }: { id: string }) {
             </TabsTrigger>
           ))}
         </TabsList>
-        <TabsContent value="details" className="mt-6">
+        <TabsContent value="details" className="mt-6 min-w-0">
           <EventDetails data={q.data} onSelectEvent={selectEvent} onSelectDate={selectDate} />
         </TabsContent>
-        <TabsContent value="events" className="mt-6">
+        <TabsContent value="events" className="mt-6 min-w-0">
           <EventList data={q.data} onSelect={selectEvent} />
         </TabsContent>
-        <TabsContent value="tags" className="mt-6">
+        <TabsContent value="tags" className="mt-6 min-w-0">
           <TagBreakdown tags={q.data.tags} />
         </TabsContent>
-        <TabsContent value="grouping" className="mt-6">
+        <TabsContent value="grouping" className="mt-6 min-w-0">
           <GroupingPanel grouping={q.data.grouping} />
         </TabsContent>
-        <TabsContent value="history" className="mt-6">
+        <TabsContent value="history" className="mt-6 min-w-0">
           <HistoryList history={q.data.history} />
         </TabsContent>
       </Tabs>

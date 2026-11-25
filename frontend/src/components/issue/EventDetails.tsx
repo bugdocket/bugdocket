@@ -6,6 +6,7 @@ import { Stack } from '@/components/issue/Stack'
 import { TrendChart } from '@/components/issue/TrendChart'
 import type { IssueDetail, IssueEventSummary } from '@/lib/api'
 import { formatWhen } from '@/lib/time'
+import { cn } from '@/lib/utils'
 
 export function EventDetails({
   data,
@@ -28,8 +29,8 @@ export function EventDetails({
   const tagEntries = Object.entries(event.tags ?? {})
 
   return (
-    <div className="grid gap-6">
-      <Card>
+    <div className="grid min-w-0 gap-6">
+      <Card className="min-w-0">
         <TrendChart trend={data.trend} onSelectDate={onSelectDate} />
       </Card>
 
@@ -58,12 +59,12 @@ export function EventDetails({
       {event.exceptions?.length ? (
         <Stack exceptions={event.exceptions} />
       ) : event.message ? (
-        <pre className="overflow-auto rounded-lg border border-border bg-card p-4 font-mono text-sm">{event.message}</pre>
+        <Dump className="rounded-lg border border-border bg-card p-4 text-sm">{event.message}</Dump>
       ) : (
         <p className="text-sm text-muted-foreground">No stacktrace on this event.</p>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid min-w-0 gap-4 md:grid-cols-2">
         <MetaCard title="Event">
           <Row k="environment" v={event.environment} />
           <Row k="release" v={event.release} />
@@ -106,19 +107,19 @@ export function EventDetails({
       </div>
 
       {event.contexts && Object.keys(event.contexts).length > 0 ? (
-        <Card>
+        <Card className="min-w-0">
           <h2 className="mb-2 text-sm font-medium">Contexts</h2>
-          <pre className="overflow-auto font-mono text-xs">{JSON.stringify(event.contexts, null, 2)}</pre>
+          <Dump>{JSON.stringify(event.contexts, null, 2)}</Dump>
         </Card>
       ) : null}
       {event.extra && Object.keys(event.extra).length > 0 ? (
-        <Card>
+        <Card className="min-w-0">
           <h2 className="mb-2 text-sm font-medium">Extra</h2>
-          <pre className="overflow-auto font-mono text-xs">{JSON.stringify(event.extra, null, 2)}</pre>
+          <Dump>{JSON.stringify(event.extra, null, 2)}</Dump>
         </Card>
       ) : null}
       {event.breadcrumbs?.length ? (
-        <Card>
+        <Card className="min-w-0">
           <h2 className="mb-3 text-sm font-medium">Breadcrumbs</h2>
           <ol className="grid gap-2">
             {event.breadcrumbs.map((b, i) => (
@@ -127,16 +128,16 @@ export function EventDetails({
                   {[b.timestamp, b.category, b.level, b.type].filter(Boolean).join(' · ')}
                 </span>
                 {b.message ? <div>{b.message}</div> : null}
-                {b.data ? <pre className="text-muted-foreground">{JSON.stringify(b.data)}</pre> : null}
+                {b.data ? <Dump className="text-muted-foreground">{JSON.stringify(b.data)}</Dump> : null}
               </li>
             ))}
           </ol>
         </Card>
       ) : null}
 
-      <details className="rounded-lg border border-border bg-card p-4">
+      <details className="min-w-0 rounded-lg border border-border bg-card p-4">
         <summary className="cursor-pointer text-sm font-medium">Raw event</summary>
-        <pre className="mt-3 max-h-[480px] overflow-auto font-mono text-xs">{JSON.stringify(event.payload, null, 2)}</pre>
+        <Dump className="mt-3 max-h-[480px]">{JSON.stringify(event.payload, null, 2)}</Dump>
       </details>
     </div>
   )
@@ -144,10 +145,18 @@ export function EventDetails({
 
 function MetaCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Card className="grid gap-1.5">
+    <Card className="grid min-w-0 gap-1.5">
       <h2 className="text-sm font-medium">{title}</h2>
       {children}
     </Card>
+  )
+}
+
+function Dump({ children, className }: { children: string; className?: string }) {
+  return (
+    <pre className={cn('min-w-0 overflow-x-auto whitespace-pre-wrap break-all font-mono text-xs', className)}>
+      {children}
+    </pre>
   )
 }
 

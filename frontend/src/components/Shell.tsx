@@ -23,7 +23,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <BrandMark />
             <span className="font-semibold tracking-tight">bugdocket</span>
           </div>
-          <div className="p-6">{children}</div>
+          <div className="min-w-0 p-6">{children}</div>
         </SidebarInset>
       </SidebarProvider>
     </TooltipProvider>
