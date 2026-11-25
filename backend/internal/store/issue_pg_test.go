@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -58,6 +59,42 @@ func TestListIssuesFilters(t *testing.T) {
 	}
 }
 
+func TestListIssuesPagination(t *testing.T) {
+	in := setupInstall(t)
+	for i := 0; i < 30; i++ {
+		in.ingest(eventJSON(t, map[string]any{
+			"exception": exceptionValues(fmt.Sprintf("Err%d", i), "fail"),
+		}))
+	}
+
+	first, err := in.store.ListIssues(in.ctx, in.user, "open", "", nil, nil, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Total != 30 || first.Page != 1 || first.PageSize != 25 || len(first.Items) != 25 {
+		t.Fatalf("page 1 default: total=%d page=%d size=%d n=%d", first.Total, first.Page, first.PageSize, len(first.Items))
+	}
+
+	second, err := in.store.ListIssues(in.ctx, in.user, "open", "", nil, nil, 2, 25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Total != 30 || second.Page != 2 || len(second.Items) != 5 {
+		t.Fatalf("page 2: total=%d page=%d n=%d", second.Total, second.Page, len(second.Items))
+	}
+	if second.Items[0].PublicID == first.Items[0].PublicID {
+		t.Fatalf("page 2 repeated %s", second.Items[0].PublicID)
+	}
+
+	clamped, err := in.store.ListIssues(in.ctx, in.user, "open", "", nil, nil, 99, 25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if clamped.Page != 2 || len(clamped.Items) != 5 {
+		t.Fatalf("past last page: page=%d n=%d", clamped.Page, len(clamped.Items))
+	}
+}
+
 func TestListIssuesAssigneeAndMemberVisibility(t *testing.T) {
 	in := setupInstall(t)
 	support, err := in.store.CreateTeam(in.ctx, in.user.OrganisationID, in.user.ID, "Support")
@@ -75,12 +112,12 @@ func TestListIssuesAssigneeAndMemberVisibility(t *testing.T) {
 	if len(ownerSees) != 1 {
 		t.Fatalf("owner: %d", len(ownerSees))
 	}
-	memberList, err := in.store.ListIssues(in.ctx, member, "open", "", nil, nil)
+	memberList, err := in.store.ListIssues(in.ctx, member, "open", "", nil, nil, 1, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(memberList) != 0 {
-		t.Fatalf("member should not see Engineering issue, got %d", len(memberList))
+	if len(memberList.Items) != 0 {
+		t.Fatalf("member should not see Engineering issue, got %d", len(memberList.Items))
 	}
 
 	eng := in.invite("eng-"+testEmail(t), "member", []string{in.team("Engineering").ID})
@@ -107,12 +144,12 @@ func TestListIssuesAssigneeAndMemberVisibility(t *testing.T) {
 	if moved.PublicID != "PAY-1" {
 		t.Fatalf("moved id %s", moved.PublicID)
 	}
-	memberList, err = in.store.ListIssues(in.ctx, member, "open", "", nil, nil)
+	memberList, err = in.store.ListIssues(in.ctx, member, "open", "", nil, nil, 1, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(memberList) != 1 || memberList[0].PublicID != "PAY-1" {
-		t.Fatalf("member after move: %+v", memberList)
+	if len(memberList.Items) != 1 || memberList.Items[0].PublicID != "PAY-1" {
+		t.Fatalf("member after move: %+v", memberList.Items)
 	}
 }
 

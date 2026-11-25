@@ -1,5 +1,68 @@
-import { describe, expect, it } from 'vitest'
-import { projectKeyFromPath } from './IssueList'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Issue } from '@/lib/api'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { IssueList, projectKeyFromPath } from './IssueList'
+
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => () => {},
+  useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) =>
+    select({ location: { pathname: '/issues' } }),
+}))
+
+vi.mock('@/components/IssueInspector', () => ({
+  IssueInspector: () => <aside>inspector</aside>,
+}))
+
+vi.mock('@/hooks/use-mobile', () => ({
+  useIsMobile: () => false,
+}))
+
+function issue(n: number): Issue {
+  return {
+    id: `i${n}`,
+    public_id: `APP-${n}`,
+    status: 'open',
+    title: `boom ${n}`,
+    count: 1,
+    count_in_current_release: 1,
+    first_seen: '2026-01-01T00:00:00Z',
+    last_seen: '2026-01-01T00:00:00Z',
+    environments: ['production'],
+    handled: false,
+    fingerprint: `fp${n}`,
+  }
+}
+
+function renderList(
+  over: {
+    issues?: Issue[]
+    total?: number
+    page?: number
+    pageSize?: number
+    onPageChange?: (page: number) => void
+    onPageSizeChange?: (pageSize: number) => void
+  } = {},
+) {
+  const onPageChange = over.onPageChange ?? vi.fn()
+  const onPageSizeChange = over.onPageSizeChange ?? vi.fn()
+  render(
+    <TooltipProvider>
+      <IssueList
+        issues={over.issues ?? [issue(1)]}
+        total={over.total ?? over.issues?.length ?? 1}
+        page={over.page ?? 1}
+        pageSize={over.pageSize ?? 25}
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
+        empty="none"
+      />
+    </TooltipProvider>,
+  )
+  return { onPageChange, onPageSizeChange }
+}
+
+afterEach(cleanup)
 
 describe('projectKeyFromPath', () => {
   it('reads the project key from a project issues URL', () => {
@@ -11,5 +74,46 @@ describe('projectKeyFromPath', () => {
     expect(projectKeyFromPath('/projects/PRD/detail')).toBeUndefined()
     expect(projectKeyFromPath('/issues')).toBeUndefined()
     expect(projectKeyFromPath('/issues/PRD-1')).toBeUndefined()
+  })
+})
+
+describe('IssueList pagination', () => {
+  it('shows the count, page label, and rows-per-page control', () => {
+    renderList({ issues: Array.from({ length: 25 }, (_, i) => issue(i + 1)), total: 30, page: 1 })
+    expect(screen.getByText('1–25 of 30')).toBeInTheDocument()
+    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Rows per page' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Go to first page' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Go to previous page' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Go to next page' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Go to last page' })).toBeEnabled()
+  })
+
+  it('asks for the next page', () => {
+    const { onPageChange } = renderList({
+      issues: Array.from({ length: 25 }, (_, i) => issue(i + 1)),
+      total: 30,
+      page: 1,
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Go to next page' }))
+    expect(onPageChange).toHaveBeenCalledWith(2)
+  })
+
+  it('asks for the last page', () => {
+    const { onPageChange } = renderList({
+      issues: Array.from({ length: 25 }, (_, i) => issue(i + 1)),
+      total: 30,
+      page: 1,
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Go to last page' }))
+    expect(onPageChange).toHaveBeenCalledWith(2)
+  })
+
+  it('shows the last page count', () => {
+    renderList({ issues: Array.from({ length: 5 }, (_, i) => issue(i + 26)), total: 30, page: 2 })
+    expect(screen.getByText('26–30 of 30')).toBeInTheDocument()
+    expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Go to next page' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Go to last page' })).toBeDisabled()
   })
 })

@@ -552,64 +552,113 @@ func parseAssigneeFilter(raw []string) (ids []string, includeUnassigned bool) {
 
 var assigneeIDRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
-func (s *Store) ListIssues(ctx context.Context, user User, status, env string, projectKeys, assignees []string) ([]Issue, error) {
-	if err := s.expireMutes(ctx, user.OrganisationID); err != nil {
-		return nil, err
+const (
+	defaultIssuePageSize = 25
+	maxIssuePageSize     = 100
+)
+
+func clampIssuePage(page, pageSize int) (int, int) {
+	if pageSize < 1 {
+		pageSize = defaultIssuePageSize
 	}
+	if pageSize > maxIssuePageSize {
+		pageSize = maxIssuePageSize
+	}
+	if page < 1 {
+		page = 1
+	}
+	return page, pageSize
+}
+
+func issueListScope(user User, status, env string, projectKeys, assignees []string) (where string, args []any) {
 	if status == "" {
 		status = "open"
 	}
-	q := issueSelect + `
+	where = `
 		WHERE i.organisation_id = $1`
-	args := []any{user.OrganisationID}
+	args = []any{user.OrganisationID}
 	n := 2
 	if user.Role != "owner" {
-		q += ` AND (i.project_id IS NULL OR t.id IN (SELECT team_id FROM team_members WHERE user_id = $` + itoa(n) + `))`
+		where += ` AND (i.project_id IS NULL OR t.id IN (SELECT team_id FROM team_members WHERE user_id = $` + itoa(n) + `))`
 		args = append(args, user.ID)
 		n++
 	}
 	keys, includeUnassigned := parseProjectFilter(projectKeys)
 	if includeUnassigned && len(keys) > 0 {
-		q += ` AND (i.project_id IS NULL OR p.key = ANY($` + itoa(n) + `))`
+		where += ` AND (i.project_id IS NULL OR p.key = ANY($` + itoa(n) + `))`
 		args = append(args, keys)
 		n++
 	} else if includeUnassigned {
-		q += ` AND i.project_id IS NULL`
+		where += ` AND i.project_id IS NULL`
 	} else if len(keys) > 0 {
-		q += ` AND p.key = ANY($` + itoa(n) + `)`
+		where += ` AND p.key = ANY($` + itoa(n) + `)`
 		args = append(args, keys)
 		n++
 	}
 	assigneeIDs, includeUnassignedPeople := parseAssigneeFilter(assignees)
 	if includeUnassignedPeople && len(assigneeIDs) > 0 {
-		q += ` AND (i.assignee_id IS NULL OR i.assignee_id::text = ANY($` + itoa(n) + `))`
+		where += ` AND (i.assignee_id IS NULL OR i.assignee_id::text = ANY($` + itoa(n) + `))`
 		args = append(args, assigneeIDs)
 		n++
 	} else if includeUnassignedPeople {
-		q += ` AND i.assignee_id IS NULL`
+		where += ` AND i.assignee_id IS NULL`
 	} else if len(assigneeIDs) > 0 {
-		q += ` AND i.assignee_id::text = ANY($` + itoa(n) + `)`
+		where += ` AND i.assignee_id::text = ANY($` + itoa(n) + `)`
 		args = append(args, assigneeIDs)
 		n++
 	}
 	if status != "all" {
-		q += ` AND i.status = $` + itoa(n)
+		where += ` AND i.status = $` + itoa(n)
 		args = append(args, status)
 		n++
 	}
 	if env == "" {
-		q += ` AND i.environments && ARRAY['production','prod']`
+		where += ` AND i.environments && ARRAY['production','prod']`
 	} else if env != "all" {
-		q += ` AND $` + itoa(n) + ` = ANY (i.environments)`
+		where += ` AND $` + itoa(n) + ` = ANY (i.environments)`
 		args = append(args, env)
 	}
-	q += ` ORDER BY i.last_seen DESC LIMIT 100`
-	rows, err := s.pool.Query(ctx, q, args...)
+	return where, args
+}
+
+func (s *Store) ListIssues(ctx context.Context, user User, status, env string, projectKeys, assignees []string, page, pageSize int) (IssueList, error) {
+	var out IssueList
+	if err := s.expireMutes(ctx, user.OrganisationID); err != nil {
+		return out, err
+	}
+	page, pageSize = clampIssuePage(page, pageSize)
+	where, args := issueListScope(user, status, env, projectKeys, assignees)
+	countQ := `SELECT COUNT(*) FROM issues i
+		LEFT JOIN projects p ON p.id = i.project_id
+		LEFT JOIN teams t ON t.id = p.team_id` + where
+	if err := s.pool.QueryRow(ctx, countQ, args...).Scan(&out.Total); err != nil {
+		return out, err
+	}
+	pageCount := 1
+	if out.Total > 0 {
+		pageCount = (out.Total + pageSize - 1) / pageSize
+	}
+	if page > pageCount {
+		page = pageCount
+	}
+	out.Page = page
+	out.PageSize = pageSize
+	n := len(args) + 1
+	q := issueSelect + where + ` ORDER BY i.last_seen DESC LIMIT $` + itoa(n) + ` OFFSET $` + itoa(n+1)
+	rows, err := s.pool.Query(ctx, q, append(args, pageSize, (page-1)*pageSize)...)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	defer rows.Close()
-	return scanIssues(rows)
+	items, err := scanIssues(rows)
+	if err != nil {
+		return out, err
+	}
+	if items == nil {
+		items = []Issue{}
+	}
+	out.Items = items
+	return out, nil
 }
 
 func (s *Store) expireMutes(ctx context.Context, orgID string) error {

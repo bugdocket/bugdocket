@@ -2,6 +2,7 @@ import type { components } from './api-schema'
 
 export type User = components['schemas']['User']
 export type Issue = components['schemas']['Issue']
+export type IssueList = components['schemas']['IssueList']
 export type IssueDetail = components['schemas']['IssueDetail']
 export type IssueEventDetail = components['schemas']['IssueEventDetail']
 export type IssueEventSummary = components['schemas']['IssueEventSummary']
@@ -91,8 +92,20 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ action: 'revoke' }),
     }),
-  issues: (status: string, env: string, project?: string | string[], assignee?: string | string[]) => {
-    const q = new URLSearchParams({ status, env })
+  issues: (
+    status: string,
+    env: string,
+    project?: string | string[],
+    assignee?: string | string[],
+    page = 1,
+    pageSize = 25,
+  ) => {
+    const q = new URLSearchParams({
+      status,
+      env,
+      page: String(page),
+      page_size: String(pageSize),
+    })
     const keys = Array.isArray(project) ? project : project ? [project] : []
     for (const key of keys) {
       if (key) q.append('project', key)
@@ -101,7 +114,7 @@ export const api = {
     for (const id of people) {
       if (id) q.append('assignee', id)
     }
-    return req<Issue[]>(`/api/issues?${q}`)
+    return req<IssueList>(`/api/issues?${q}`)
   },
   issue: (id: string, event?: string) => {
     const q = event ? `?event=${encodeURIComponent(event)}` : ''

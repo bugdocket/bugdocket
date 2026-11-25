@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { FunnelX } from 'lucide-react'
-import { useState } from 'react'
-import { IssueList } from '@/components/IssueList'
+import { useEffect, useState } from 'react'
+import { DEFAULT_PAGE_SIZE, IssueList } from '@/components/IssueList'
 import { MultiSelect } from '@/components/MultiSelect'
 import { PageToolbar } from '@/components/PageToolbar'
 import { SelectBox } from '@/components/Field'
@@ -14,12 +14,17 @@ export function IssuesPage() {
   const [env, setEnv] = useState('')
   const [projectsFilter, setProjectsFilter] = useState<string[]>([])
   const [assigneeFilter, setAssigneeFilter] = useState<string[]>([])
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
   const people = useQuery({ queryKey: ['people'], queryFn: api.people })
   const issues = useQuery({
-    queryKey: ['issues', status, env, projectsFilter, assigneeFilter],
-    queryFn: () => api.issues(status, env, projectsFilter, assigneeFilter),
+    queryKey: ['issues', status, env, projectsFilter, assigneeFilter, page, pageSize],
+    queryFn: () => api.issues(status, env, projectsFilter, assigneeFilter, page, pageSize),
   })
+  useEffect(() => {
+    setPage(1)
+  }, [status, env, projectsFilter, assigneeFilter])
   const oneProject = projectsFilter.length === 1 && projectsFilter[0] !== 'unassigned'
   const hasFilters =
     status !== 'all' || env !== 'all' || projectsFilter.length > 0 || assigneeFilter.length > 0
@@ -100,7 +105,15 @@ export function IssuesPage() {
       />
       <IssueList
         key={`${status}-${env}-${projectsFilter.join(',')}-${assigneeFilter.join(',')}`}
-        issues={issues.data}
+        issues={issues.data?.items}
+        total={issues.data?.total}
+        page={issues.data?.page ?? page}
+        pageSize={issues.data?.page_size ?? pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size)
+          setPage(1)
+        }}
         loading={issues.isLoading}
         empty={
           projectsFilter.length > 0 || assigneeFilter.length > 0 || env === 'all' || status !== 'open'
