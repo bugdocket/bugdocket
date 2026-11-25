@@ -51,7 +51,7 @@ describe('OrgPage', () => {
 
   it('alerts when Slack rejects the bot token', async () => {
     vi.mocked(api.updateOrg).mockRejectedValue(
-      new Error('Slack bot token is missing chat:write. Add chat:write under Bot Token Scopes, reinstall the app, and paste the new token'),
+      new Error('Slack bot token is missing chat:write, channels:read. Add chat:write, channels:read under Bot Token Scopes, reinstall the app, and paste the new token'),
     )
     render(wrap(<OrgPage />))
     const token = await screen.findByPlaceholderText('xoxb-…')

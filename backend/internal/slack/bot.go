@@ -12,8 +12,11 @@ import (
 	"time"
 )
 
-// RequiredBotScopes are the bot token scopes bugdocket needs to post.
-var RequiredBotScopes = []string{"chat:write"}
+// RequiredBotScopes are the bot token scopes bugdocket needs to post and
+// look up public channels. Slack grants these on the *installed* token, not
+// on the app's current scope list — changing scopes without reinstalling
+// leaves the old grants on the existing xoxb- token.
+var RequiredBotScopes = []string{"chat:write", "channels:read"}
 
 const defaultAPI = "https://slack.com/api"
 
@@ -61,7 +64,7 @@ func (c *Client) CheckBotToken(ctx context.Context, token string) error {
 
 	have := parseScopes(hdr.Get("X-OAuth-Scopes"))
 	if len(have) == 0 {
-		return c.probeChatWrite(ctx, token)
+		return c.probeRequiredScopes(ctx, token)
 	}
 	missing := missingScopes(have, RequiredBotScopes)
 	if len(missing) == 0 {
@@ -70,25 +73,54 @@ func (c *Client) CheckBotToken(ctx context.Context, token string) error {
 	return missingScopesError(missing)
 }
 
-func (c *Client) probeChatWrite(ctx context.Context, token string) error {
-	resp, _, err := c.call(ctx, "chat.postMessage", token, map[string]string{
+// probeRequiredScopes is used when Slack omits X-OAuth-Scopes. Each method
+// is checked independently so a successful chat:write probe cannot mask a
+// missing channels:read grant.
+func (c *Client) probeRequiredScopes(ctx context.Context, token string) error {
+	var missing []string
+	ok, err := c.methodHasScope(ctx, token, "chat.postMessage", map[string]any{
 		"channel": "BUGDOCKET_SCOPE_CHECK",
 		"text":    "bugdocket scope check",
+	}, "channel_not_found", "not_in_channel", "invalid_arguments", "invalid_channel")
+	if err != nil {
+		return err
+	}
+	if !ok {
+		missing = append(missing, "chat:write")
+	}
+	ok, err = c.methodHasScope(ctx, token, "conversations.list", map[string]any{
+		"limit": 1,
+		"types": "public_channel",
 	})
 	if err != nil {
-		return fmt.Errorf("could not reach Slack to verify the bot token")
+		return err
+	}
+	if !ok {
+		missing = append(missing, "channels:read")
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	return missingScopesError(missing)
+}
+
+func (c *Client) methodHasScope(ctx context.Context, token, method string, payload map[string]any, okErrors ...string) (bool, error) {
+	resp, _, err := c.call(ctx, method, token, payload)
+	if err != nil {
+		return false, fmt.Errorf("could not reach Slack to verify the bot token")
 	}
 	if resp.OK {
-		return nil
+		return true, nil
 	}
-	switch resp.Error {
-	case "missing_scope":
-		return missingScopesError(RequiredBotScopes)
-	case "channel_not_found", "not_in_channel", "invalid_arguments", "invalid_channel":
-		return nil
-	default:
-		return fmt.Errorf("Slack rejected the bot token (%s)", slackErr(resp.Error))
+	if resp.Error == "missing_scope" {
+		return false, nil
 	}
+	for _, e := range okErrors {
+		if resp.Error == e {
+			return true, nil
+		}
+	}
+	return false, fmt.Errorf("Slack rejected the bot token (%s)", slackErr(resp.Error))
 }
 
 func missingScopesError(missing []string) error {
@@ -96,7 +128,7 @@ func missingScopesError(missing []string) error {
 	return fmt.Errorf("Slack bot token is missing %s. Add %s under Bot Token Scopes, reinstall the app, and paste the new token", list, list)
 }
 
-func (c *Client) call(ctx context.Context, method, token string, payload map[string]string) (apiResponse, http.Header, error) {
+func (c *Client) call(ctx context.Context, method, token string, payload map[string]any) (apiResponse, http.Header, error) {
 	base := c.BaseURL
 	if base == "" {
 		base = defaultAPI

@@ -66,7 +66,16 @@ func TestCheckBotToken(t *testing.T) {
 			want: "missing chat:write",
 		},
 		{
-			name:  "accepts bot with chat:write",
+			name:  "rejects missing channels:read",
+			token: "xoxb-no-channels",
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("X-OAuth-Scopes", "chat:write")
+				writeJSON(w, 200, map[string]any{"ok": true, "bot_id": "B1"})
+			},
+			want: "missing channels:read",
+		},
+		{
+			name:  "accepts bot with required scopes",
 			token: "xoxb-good",
 			handler: func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("X-OAuth-Scopes", "chat:write,channels:read")
@@ -74,7 +83,7 @@ func TestCheckBotToken(t *testing.T) {
 			},
 		},
 		{
-			name:  "falls back to chat.postMessage when scopes header is empty",
+			name:  "falls back to method probes when scopes header is empty",
 			token: "xoxb-probe",
 			handler: func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
@@ -82,6 +91,8 @@ func TestCheckBotToken(t *testing.T) {
 					writeJSON(w, 200, map[string]any{"ok": true, "bot_id": "B1"})
 				case "/chat.postMessage":
 					writeJSON(w, 200, map[string]any{"ok": false, "error": "channel_not_found"})
+				case "/conversations.list":
+					writeJSON(w, 200, map[string]any{"ok": true, "channels": []any{}})
 				default:
 					t.Errorf("unexpected %s", r.URL.Path)
 					writeJSON(w, 200, map[string]any{"ok": false, "error": "unknown_method"})
@@ -89,16 +100,38 @@ func TestCheckBotToken(t *testing.T) {
 			},
 		},
 		{
-			name:  "probe reports missing_scope",
-			token: "xoxb-probe-missing",
+			name:  "probe reports missing chat:write",
+			token: "xoxb-probe-missing-chat",
 			handler: func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path == "/auth.test" {
+				switch r.URL.Path {
+				case "/auth.test":
 					writeJSON(w, 200, map[string]any{"ok": true, "bot_id": "B1"})
-					return
+				case "/chat.postMessage":
+					writeJSON(w, 200, map[string]any{"ok": false, "error": "missing_scope"})
+				case "/conversations.list":
+					writeJSON(w, 200, map[string]any{"ok": true, "channels": []any{}})
+				default:
+					writeJSON(w, 200, map[string]any{"ok": false, "error": "unknown_method"})
 				}
-				writeJSON(w, 200, map[string]any{"ok": false, "error": "missing_scope"})
 			},
 			want: "missing chat:write",
+		},
+		{
+			name:  "probe reports missing channels:read even when chat:write works",
+			token: "xoxb-probe-missing-channels",
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/auth.test":
+					writeJSON(w, 200, map[string]any{"ok": true, "bot_id": "B1"})
+				case "/chat.postMessage":
+					writeJSON(w, 200, map[string]any{"ok": false, "error": "channel_not_found"})
+				case "/conversations.list":
+					writeJSON(w, 200, map[string]any{"ok": false, "error": "missing_scope"})
+				default:
+					writeJSON(w, 200, map[string]any{"ok": false, "error": "unknown_method"})
+				}
+			},
+			want: "missing channels:read",
 		},
 	}
 
