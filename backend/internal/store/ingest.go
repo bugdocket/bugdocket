@@ -347,30 +347,27 @@ func (s *Store) slackActionJob(ctx context.Context, issueID string, kind slack.K
 	if err != nil {
 		return nil, err
 	}
-	if d.Token == "" {
+	if d.Token == "" || d.SlackTS == "" {
 		return nil, nil
 	}
-	channel := d.Channel
+	channel := d.SlackChannel
 	if channel == "" {
-		channel = d.SlackChannel
+		channel = d.Channel
 	}
 	if channel == "" {
 		return nil, nil
 	}
 	switch kind {
-	case slack.KindResolved:
+	case slack.KindResolved, slack.KindUnresolved:
 		if !d.NotifyResolved {
 			return nil, nil
 		}
-	case slack.KindAssigned:
+	case slack.KindAssigned, slack.KindUnassigned:
 		if !d.NotifyAssigned {
 			return nil, nil
 		}
 	default:
 		return nil, nil
-	}
-	if d.SlackChannel != "" && d.SlackTS != "" {
-		channel = d.SlackChannel
 	}
 	return &slack.NotifyJob{
 		Token:       d.Token,

@@ -97,7 +97,7 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
           case-insensitive.
         </p>
       </Field>
-      <Field label="Notify when resolved">
+      <Field label="Notify when resolved or reopened">
         <SelectBox
           value={notifyResolved}
           onValueChange={setNotifyResolved}
@@ -105,7 +105,7 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
           options={flagOptions}
         />
       </Field>
-      <Field label="Notify when assigned">
+      <Field label="Notify when assigned or unassigned">
         <SelectBox
           value={notifyAssigned}
           onValueChange={setNotifyAssigned}
@@ -113,8 +113,8 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
           options={flagOptions}
         />
         <p className="text-xs text-muted-foreground">
-          Organisation defaults are off. Inherit uses those defaults. Quiet environments do not apply to
-          resolve or assign.
+          Organisation defaults are off. Inherit uses those defaults. Quiet environments do not apply. Replies
+          go in the original Slack thread.
         </p>
       </Field>
       {save.error ? <p className="text-sm text-destructive">{save.error.message}</p> : null}

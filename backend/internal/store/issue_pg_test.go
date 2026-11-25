@@ -283,8 +283,12 @@ func TestSlackActionJobsRespectFlags(t *testing.T) {
 	if job == nil || job.Kind != slack.KindResolved || job.Channel != "C123" || job.ThreadTS != "123.456" {
 		t.Fatalf("resolve job %#v", job)
 	}
-	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "unresolve", nil); err != nil {
+	_, job, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "unresolve", nil)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if job == nil || job.Kind != slack.KindUnresolved || job.ThreadTS != "123.456" {
+		t.Fatalf("unresolve job %#v", job)
 	}
 	projects, err := in.store.ListProjects(in.ctx, in.user, false)
 	if err != nil || len(projects) == 0 {
@@ -309,5 +313,12 @@ func TestSlackActionJobsRespectFlags(t *testing.T) {
 	}
 	if job == nil || job.Kind != slack.KindAssigned || job.Assignee == "" {
 		t.Fatalf("assign inherits org on: %#v", job)
+	}
+	_, job, err = in.store.AssignIssue(in.ctx, in.user, "APP-1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job == nil || job.Kind != slack.KindUnassigned {
+		t.Fatalf("unassign job %#v", job)
 	}
 }

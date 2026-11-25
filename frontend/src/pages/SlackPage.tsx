@@ -84,7 +84,7 @@ export function SlackPage() {
               checked={notifyResolved}
               onChange={(e) => setNotifyResolved(e.target.checked)}
             />
-            <span>When an issue is resolved</span>
+            <span>When an issue is resolved or reopened</span>
           </label>
           <label className="flex items-start gap-2 text-sm">
             <input
@@ -96,8 +96,8 @@ export function SlackPage() {
             <span>When an issue is assigned or unassigned</span>
           </label>
           <p className="text-xs text-muted-foreground">
-            New issues and regressions always notify. These extras are off unless you turn them on. A project
-            can override each one.
+            New issues and regressions always notify. These extras reply in that Slack thread and add or remove
+            an emoji on the original. They are off unless you turn them on. A project can override each one.
           </p>
         </Field>
         {save.error ? (

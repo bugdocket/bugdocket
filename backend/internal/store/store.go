@@ -715,10 +715,16 @@ func (s *Store) SetIssueStatus(ctx context.Context, user User, publicID, action 
 	if err != nil {
 		return out, nil, err
 	}
-	if action != "resolve" {
+	var slackKind slack.Kind
+	switch action {
+	case "resolve":
+		slackKind = slack.KindResolved
+	case "unresolve":
+		slackKind = slack.KindUnresolved
+	default:
 		return out, nil, nil
 	}
-	job, jerr := s.slackActionJob(ctx, out.ID, slack.KindResolved)
+	job, jerr := s.slackActionJob(ctx, out.ID, slackKind)
 	if jerr != nil {
 		return out, nil, nil
 	}

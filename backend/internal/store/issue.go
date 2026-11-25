@@ -552,7 +552,11 @@ func (s *Store) AssignIssue(ctx context.Context, user User, publicID string, ass
 	if err != nil {
 		return out, nil, err
 	}
-	job, jerr := s.slackActionJob(ctx, out.ID, slack.KindAssigned)
+	slackKind := slack.KindAssigned
+	if person == nil {
+		slackKind = slack.KindUnassigned
+	}
+	job, jerr := s.slackActionJob(ctx, out.ID, slackKind)
 	if jerr != nil {
 		return out, nil, nil
 	}

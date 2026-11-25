@@ -14,7 +14,9 @@ const (
 	KindNew        Kind = "new"
 	KindRegression Kind = "regression"
 	KindResolved   Kind = "resolved"
+	KindUnresolved Kind = "unresolved"
 	KindAssigned   Kind = "assigned"
+	KindUnassigned Kind = "unassigned"
 )
 
 // DecisionInput is the ingest snapshot used to decide whether to post.
@@ -96,15 +98,28 @@ type PostResult struct {
 	TS      string
 }
 
-// ReactionFor is the emoji on the original message for an action notify.
-func ReactionFor(kind Kind) string {
+func isThreadAction(kind Kind) bool {
+	switch kind {
+	case KindResolved, KindUnresolved, KindAssigned, KindUnassigned:
+		return true
+	default:
+		return false
+	}
+}
+
+// ReactionChange is the emoji to add or remove on the original ingest message.
+func ReactionChange(kind Kind) (name string, add bool) {
 	switch kind {
 	case KindAssigned:
-		return "eyes"
+		return "eyes", true
+	case KindUnassigned:
+		return "eyes", false
 	case KindResolved:
-		return "white_check_mark"
+		return "white_check_mark", true
+	case KindUnresolved:
+		return "white_check_mark", false
 	default:
-		return ""
+		return "", false
 	}
 }
 
@@ -120,12 +135,42 @@ func IssueURL(frontend, publicURL, publicID string) string {
 	return base + "/issues/" + publicID
 }
 
-// PostIssue sends a Block Kit message for a notify job. Action jobs with
-// ThreadTS reply in that thread instead of posting a new top-level message.
+// PostIssue sends a Block Kit message for a notify job. Resolve, unresolve,
+// assign, and unassign are short thread replies under ThreadTS; they do not
+// post a new top-level message.
 func (c *Client) PostIssue(ctx context.Context, job NotifyJob) (PostResult, error) {
 	if job.Token == "" || job.Channel == "" {
 		return PostResult{}, nil
 	}
+	if isThreadAction(job.Kind) {
+		return c.postThreadAction(ctx, job)
+	}
+	return c.postIssueCard(ctx, job)
+}
+
+func (c *Client) postThreadAction(ctx context.Context, job NotifyJob) (PostResult, error) {
+	if job.ThreadTS == "" {
+		return PostResult{}, nil
+	}
+	text := actionText(job)
+	fallback := text
+	if job.Link != "" && job.PublicID != "" {
+		text += " · <" + job.Link + "|" + job.PublicID + ">"
+	}
+	return c.postMessage(ctx, job.Token, map[string]any{
+		"channel":   job.Channel,
+		"thread_ts": job.ThreadTS,
+		"text":      fallback,
+		"blocks": []any{
+			map[string]any{
+				"type": "section",
+				"text": map[string]any{"type": "mrkdwn", "text": text},
+			},
+		},
+	})
+}
+
+func (c *Client) postIssueCard(ctx context.Context, job NotifyJob) (PostResult, error) {
 	heading := actionHeading(job)
 	fallback := heading + " " + job.PublicID
 	if job.Title != "" {
@@ -173,15 +218,15 @@ func (c *Client) PostIssue(ctx context.Context, job NotifyJob) (PostResult, erro
 			"text": map[string]any{"type": "mrkdwn", "text": "<" + job.Link + "|Open in bugdocket>"},
 		})
 	}
-	payload := map[string]any{
+	return c.postMessage(ctx, job.Token, map[string]any{
 		"channel": job.Channel,
 		"text":    fallback,
 		"blocks":  blocks,
-	}
-	if job.ThreadTS != "" {
-		payload["thread_ts"] = job.ThreadTS
-	}
-	resp, _, err := c.call(ctx, "chat.postMessage", job.Token, payload)
+	})
+}
+
+func (c *Client) postMessage(ctx context.Context, token string, payload map[string]any) (PostResult, error) {
+	resp, _, err := c.call(ctx, "chat.postMessage", token, payload)
 	if err != nil {
 		return PostResult{}, fmt.Errorf("could not reach Slack to post")
 	}
@@ -191,38 +236,56 @@ func (c *Client) PostIssue(ctx context.Context, job NotifyJob) (PostResult, erro
 	return PostResult{Channel: resp.Channel, TS: resp.TS}, nil
 }
 
-// AddReaction puts an emoji on a message. already_reacted is success.
-func (c *Client) AddReaction(ctx context.Context, token, channel, timestamp, name string) error {
+func react(ctx context.Context, c *Client, method, token, channel, timestamp, name, okErr string) error {
 	if token == "" || channel == "" || timestamp == "" || name == "" {
 		return nil
 	}
-	resp, _, err := c.call(ctx, "reactions.add", token, map[string]any{
+	resp, _, err := c.call(ctx, method, token, map[string]any{
 		"channel":   channel,
 		"timestamp": timestamp,
 		"name":      name,
 	})
 	if err != nil {
-		return fmt.Errorf("could not reach Slack to add a reaction")
+		return fmt.Errorf("could not reach Slack to update a reaction")
 	}
-	if resp.OK || resp.Error == "already_reacted" {
+	if resp.OK || resp.Error == okErr {
 		return nil
 	}
 	return fmt.Errorf("Slack rejected the reaction (%s)", slackErr(resp.Error))
 }
 
+// AddReaction puts an emoji on a message. already_reacted is success.
+func (c *Client) AddReaction(ctx context.Context, token, channel, timestamp, name string) error {
+	return react(ctx, c, "reactions.add", token, channel, timestamp, name, "already_reacted")
+}
+
+// RemoveReaction takes an emoji off a message. no_reaction is success.
+func (c *Client) RemoveReaction(ctx context.Context, token, channel, timestamp, name string) error {
+	return react(ctx, c, "reactions.remove", token, channel, timestamp, name, "no_reaction")
+}
+
 func actionHeading(job NotifyJob) string {
-	switch job.Kind {
-	case KindRegression:
+	if job.Kind == KindRegression {
 		return "Regression"
+	}
+	return "New issue"
+}
+
+func actionText(job NotifyJob) string {
+	switch job.Kind {
 	case KindResolved:
-		return "✅ Issue resolved"
+		return "Resolved"
+	case KindUnresolved:
+		return "Reopened"
 	case KindAssigned:
-		if strings.TrimSpace(job.Assignee) == "" {
-			return "👀 Issue unassigned"
+		if name := strings.TrimSpace(job.Assignee); name != "" {
+			return "Assigned to " + name
 		}
-		return "👀 Issue assigned"
+		return "Assigned"
+	case KindUnassigned:
+		return "Unassigned"
 	default:
-		return "New issue"
+		return ""
 	}
 }
 

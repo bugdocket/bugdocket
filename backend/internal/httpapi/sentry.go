@@ -200,19 +200,19 @@ func (s *Server) notifySlack(job *slack.NotifyJob) {
 				s.log().Warn("slack save ts", "err", err, "issue", j.PublicID)
 			}
 		}
-		if name := slack.ReactionFor(j.Kind); name != "" {
-			ts := j.ThreadTS
-			if ts == "" {
-				ts = posted.TS
-			}
+		if name, add := slack.ReactionChange(j.Kind); name != "" && j.ThreadTS != "" {
 			ch := posted.Channel
 			if ch == "" {
 				ch = j.Channel
 			}
-			if ts != "" {
-				if err := cli.AddReaction(ctx, j.Token, ch, ts, name); err != nil {
-					s.log().Warn("slack reaction", "err", err, "issue", j.PublicID, "name", name)
-				}
+			var err error
+			if add {
+				err = cli.AddReaction(ctx, j.Token, ch, j.ThreadTS, name)
+			} else {
+				err = cli.RemoveReaction(ctx, j.Token, ch, j.ThreadTS, name)
+			}
+			if err != nil {
+				s.log().Warn("slack reaction", "err", err, "issue", j.PublicID, "name", name)
 			}
 		}
 	}()

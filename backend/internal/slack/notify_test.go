@@ -204,65 +204,103 @@ func TestPostIssueOmitsEmptyLink(t *testing.T) {
 	}
 }
 
-func TestPostIssueResolvedAndAssignedHeadings(t *testing.T) {
+func TestPostIssueActionThreadIsShort(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		kind     Kind
 		assignee string
 		want     string
 	}{
-		{KindResolved, "", "✅ Issue resolved"},
-		{KindAssigned, "Ada", "👀 Issue assigned"},
-		{KindAssigned, "", "👀 Issue unassigned"},
+		{KindResolved, "", "Resolved"},
+		{KindUnresolved, "", "Reopened"},
+		{KindAssigned, "Ada", "Assigned to Ada"},
+		{KindUnassigned, "", "Unassigned"},
 	}
 	for _, tc := range cases {
 		var body map[string]any
+		called := false
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			called = true
 			raw, _ := io.ReadAll(r.Body)
 			_ = json.Unmarshal(raw, &body)
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"ok":true}`))
+			_, _ = w.Write([]byte(`{"ok":true,"channel":"C1","ts":"9.9"}`))
 		}))
 		cli := New()
 		cli.HTTP = srv.Client()
 		cli.BaseURL = srv.URL
 		if _, err := cli.PostIssue(context.Background(), NotifyJob{
-			Token: "xoxb-ok", Channel: "#alerts", Kind: tc.kind, PublicID: "PAY-1", Assignee: tc.assignee, Count: 1,
+			Token: "xoxb-ok", Channel: "C1", Kind: tc.kind, PublicID: "PAY-1", ThreadTS: "1.2",
+			Assignee: tc.assignee, Link: "http://localhost:5173/issues/PAY-1", Count: 1, Team: "Payments",
 		}); err != nil {
 			srv.Close()
 			t.Fatal(err)
 		}
 		srv.Close()
+		if !called {
+			t.Fatalf("%s: slack not called", tc.want)
+		}
+		if body["thread_ts"] != "1.2" {
+			t.Fatalf("%s: thread_ts %v", tc.want, body["thread_ts"])
+		}
 		text, _ := body["text"].(string)
-		if !strings.Contains(text, tc.want) {
-			t.Fatalf("%s: text %q", tc.want, text)
+		if text != tc.want {
+			t.Fatalf("text %q want %q", text, tc.want)
+		}
+		raw, _ := json.Marshal(body["blocks"])
+		s := string(raw)
+		if !strings.Contains(s, tc.want) || !strings.Contains(s, "PAY-1") {
+			t.Fatalf("blocks %s", s)
+		}
+		if strings.Contains(s, "Payments") || strings.Contains(s, "New issue") {
+			t.Fatalf("full card leaked: %s", s)
 		}
 	}
 }
 
-func TestPostIssueThreadsUnderOriginal(t *testing.T) {
+func TestPostIssueActionSkipsWithoutThread(t *testing.T) {
 	t.Parallel()
-	var body map[string]any
+	called := false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/chat.postMessage" {
-			t.Errorf("path %s", r.URL.Path)
-		}
-		raw, _ := io.ReadAll(r.Body)
-		_ = json.Unmarshal(raw, &body)
+		called = true
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"ok":true,"channel":"C1","ts":"9.9"}`))
+		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))
 	t.Cleanup(srv.Close)
 	cli := New()
 	cli.HTTP = srv.Client()
 	cli.BaseURL = srv.URL
 	if _, err := cli.PostIssue(context.Background(), NotifyJob{
-		Token: "xoxb-ok", Channel: "C1", Kind: KindAssigned, PublicID: "PAY-1", ThreadTS: "1.2", Assignee: "Ada",
+		Token: "xoxb-ok", Channel: "#alerts", Kind: KindResolved, PublicID: "PAY-1",
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if body["thread_ts"] != "1.2" {
-		t.Fatalf("thread_ts %v", body["thread_ts"])
+	if called {
+		t.Fatal("posted a top-level resolve")
+	}
+}
+
+func TestRemoveReaction(t *testing.T) {
+	t.Parallel()
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/reactions.remove" {
+			t.Errorf("path %s", r.URL.Path)
+		}
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":false,"error":"no_reaction"}`))
+	}))
+	t.Cleanup(srv.Close)
+	cli := New()
+	cli.HTTP = srv.Client()
+	cli.BaseURL = srv.URL
+	if err := cli.RemoveReaction(context.Background(), "xoxb-ok", "C1", "1.2", "white_check_mark"); err != nil {
+		t.Fatal(err)
+	}
+	if body["name"] != "white_check_mark" {
+		t.Fatalf("body %#v", body)
 	}
 }
 
@@ -290,15 +328,26 @@ func TestAddReaction(t *testing.T) {
 	}
 }
 
-func TestReactionFor(t *testing.T) {
+func TestReactionChange(t *testing.T) {
 	t.Parallel()
-	if got := ReactionFor(KindAssigned); got != "eyes" {
-		t.Fatalf("assigned %q", got)
+	name, add := ReactionChange(KindAssigned)
+	if name != "eyes" || !add {
+		t.Fatalf("assigned %s %v", name, add)
 	}
-	if got := ReactionFor(KindResolved); got != "white_check_mark" {
-		t.Fatalf("resolved %q", got)
+	name, add = ReactionChange(KindUnassigned)
+	if name != "eyes" || add {
+		t.Fatalf("unassigned %s %v", name, add)
 	}
-	if got := ReactionFor(KindNew); got != "" {
-		t.Fatalf("new %q", got)
+	name, add = ReactionChange(KindResolved)
+	if name != "white_check_mark" || !add {
+		t.Fatalf("resolved %s %v", name, add)
+	}
+	name, add = ReactionChange(KindUnresolved)
+	if name != "white_check_mark" || add {
+		t.Fatalf("unresolved %s %v", name, add)
+	}
+	name, add = ReactionChange(KindNew)
+	if name != "" || add {
+		t.Fatalf("new %s %v", name, add)
 	}
 }
