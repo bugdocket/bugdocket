@@ -771,6 +771,7 @@ export interface components {
             assignee_id?: string | null;
             assignee_name?: string | null;
             assignee_email?: string | null;
+            assignee_has_avatar?: boolean;
             fingerprint: string;
         };
         IssueEventSummary: {

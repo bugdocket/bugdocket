@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"bugdocket/internal/grouping"
 )
@@ -158,6 +159,33 @@ func TestTagsFromEvent(t *testing.T) {
 	fallback := tagsFromEvent(&env, nil, nil, nil, []byte(`{`))
 	if fallback["environment"] != "staging" {
 		t.Fatalf("unparseable payload should use column values: %#v", fallback)
+	}
+}
+
+func TestParseMutedUntil(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
+	forever, err := ParseMutedUntil(nil, now)
+	if err != nil || forever != nil {
+		t.Fatalf("nil: %v %v", forever, err)
+	}
+	empty := ""
+	forever, err = ParseMutedUntil(&empty, now)
+	if err != nil || forever != nil {
+		t.Fatalf("empty: %v %v", forever, err)
+	}
+	raw := "2026-11-25T16:00:00.000Z"
+	got, err := ParseMutedUntil(&raw, now)
+	if err != nil || got == nil || !got.Equal(now.Add(4*time.Hour)) {
+		t.Fatalf("future: %v %v", got, err)
+	}
+	past := "2026-11-25T11:00:00Z"
+	if _, err := ParseMutedUntil(&past, now); err == nil {
+		t.Fatal("past should fail")
+	}
+	bad := "tomorrow"
+	if _, err := ParseMutedUntil(&bad, now); err == nil {
+		t.Fatal("garbage should fail")
 	}
 }
 

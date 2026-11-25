@@ -101,6 +101,9 @@ type IssueDetail struct {
 
 func (s *Store) lookupIssue(ctx context.Context, user User, publicID string) (Issue, error) {
 	var zero Issue
+	if err := s.expireMutes(ctx, user.OrganisationID); err != nil {
+		return zero, err
+	}
 	q := issueSelect + `
 		WHERE i.organisation_id = $1 AND i.public_id = $2`
 	args := []any{user.OrganisationID, publicID}
@@ -472,7 +475,7 @@ func (s *Store) listAssigneesForProject(ctx context.Context, orgID string, proje
 		))`
 		args = append(args, *projectID)
 	}
-	q += ` ORDER BY u.email`
+	q += ` ORDER BY lower(coalesce(nullif(btrim(u.name), ''), u.email)), u.email`
 	rows, err := s.pool.Query(ctx, q, args...)
 	if err != nil {
 		return nil, err

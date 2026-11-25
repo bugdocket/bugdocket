@@ -353,6 +353,38 @@ paths:
                   $ref: "#/components/schemas/Person"
         "401":
           $ref: "#/components/responses/Error"
+  /api/users/{id}/avatar:
+    get:
+      tags: [people]
+      summary: A person's picture
+      operationId: getUserAvatar
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: Image
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/users/{id}:
     post:
       tags: [people]
@@ -1566,8 +1598,14 @@ components:
         assignee_email:
           type: string
           nullable: true
+        assignee_has_avatar:
+          type: boolean
         fingerprint:
           type: string
+        muted_until:
+          type: string
+          format: date-time
+          nullable: true
     IssueEventSummary:
       type: object
       required: [event_id, timestamp, tags]
@@ -1837,6 +1875,11 @@ components:
           type: string
           format: uuid
           nullable: true
+        muted_until:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the mute ends. Omit or null to mute forever.
     Person:
       type: object
       required: [id, name, email]

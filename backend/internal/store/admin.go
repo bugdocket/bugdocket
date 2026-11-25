@@ -557,7 +557,9 @@ type Project struct {
 func (s *Store) ListProjects(ctx context.Context, user User, includeArchived bool) ([]Project, error) {
 	q := `
 		SELECT p.id, p.name, p.slug, p.key, p.team_id, t.name, p.id = o.default_project_id, p.archived_at IS NOT NULL,
-			(SELECT count(*) FROM issues i WHERE i.project_id = p.id AND i.status = 'open')
+			(SELECT count(*) FROM issues i WHERE i.project_id = p.id AND (
+				i.status = 'open' OR (i.status = 'muted' AND i.muted_until IS NOT NULL AND i.muted_until <= now())
+			))
 		FROM projects p
 		JOIN teams t ON t.id = p.team_id
 		JOIN organisations o ON o.id = p.organisation_id
