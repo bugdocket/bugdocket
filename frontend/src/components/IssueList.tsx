@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -49,15 +49,7 @@ export function IssueList({
 
   const rows = issues ?? []
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
-  const selected = rows.find((i) => i.id === selectedId) ?? rows[0] ?? null
-
-  useEffect(() => {
-    if (!selected) {
-      setSelectedId(null)
-      return
-    }
-    if (selectedId !== selected.id) setSelectedId(selected.id)
-  }, [selected, selectedId])
+  const selected = rows.find((i) => i.id === selectedId) ?? null
 
   function open(issue: Issue) {
     navigate({
@@ -72,7 +64,7 @@ export function IssueList({
       open(issue)
       return
     }
-    setSelectedId(issue.id)
+    setSelectedId((id) => (id === issue.id ? null : issue.id))
   }
 
   function goTo(next: number) {

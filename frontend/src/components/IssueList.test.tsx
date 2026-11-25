@@ -77,6 +77,27 @@ describe('projectKeyFromPath', () => {
   })
 })
 
+describe('IssueList selection', () => {
+  it('does not show a preview until a row is clicked', () => {
+    renderList({ issues: [issue(1), issue(2)] })
+    expect(screen.queryByText('inspector')).not.toBeInTheDocument()
+  })
+
+  it('shows the preview after a row is clicked', () => {
+    renderList({ issues: [issue(1), issue(2)] })
+    fireEvent.click(screen.getByText('boom 2'))
+    expect(screen.getByText('inspector')).toBeInTheDocument()
+  })
+
+  it('hides the preview when the selected row is clicked again', () => {
+    renderList({ issues: [issue(1), issue(2)] })
+    fireEvent.click(screen.getByText('boom 1'))
+    expect(screen.getByText('inspector')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('boom 1'))
+    expect(screen.queryByText('inspector')).not.toBeInTheDocument()
+  })
+})
+
 describe('IssueList pagination', () => {
   it('shows the count, page label, and rows-per-page control', () => {
     renderList({ issues: Array.from({ length: 25 }, (_, i) => issue(i + 1)), total: 30, page: 1 })
