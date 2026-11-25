@@ -5,7 +5,6 @@ import { useEffect, useState } from 'react'
 import { DEFAULT_PAGE_SIZE, IssueList } from '@/components/IssueList'
 import { MultiSelect } from '@/components/MultiSelect'
 import { PageToolbar } from '@/components/PageToolbar'
-import { SelectBox } from '@/components/Field'
 import { Shell } from '@/components/Shell'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
@@ -13,8 +12,8 @@ import { api } from '@/lib/api'
 
 export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
   const navigate = useNavigate()
-  const [status, setStatus] = useState('all')
-  const [env, setEnv] = useState('all')
+  const [status, setStatus] = useState<string[]>([])
+  const [env, setEnv] = useState<string[]>([])
   const [assigneeFilter, setAssigneeFilter] = useState<string[]>([])
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
@@ -22,7 +21,8 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
   const people = useQuery({ queryKey: ['people'], queryFn: api.people })
   const issues = useQuery({
     queryKey: ['issues', status, env, projectKey, assigneeFilter, page, pageSize],
-    queryFn: () => api.issues(status, env, projectKey, assigneeFilter, page, pageSize),
+    queryFn: () =>
+      api.issues(status.length ? status : ['all'], env.length ? env : ['all'], projectKey, assigneeFilter, page, pageSize),
   })
   useEffect(() => {
     setPage(1)
@@ -58,31 +58,29 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
         }
         filters={
           <div className="flex flex-wrap gap-2">
-            <SelectBox
+            <MultiSelect
               aria-label="Status"
-              className="w-36"
+              className="w-44"
+              placeholder="All statuses"
               value={status}
-              onValueChange={setStatus}
+              onChange={setStatus}
               options={[
-                { value: 'all', label: 'All statuses' },
                 { value: 'open', label: 'Open' },
                 { value: 'muted', label: 'Muted' },
                 { value: 'resolved', label: 'Resolved' },
               ]}
             />
-            <SelectBox
+            <MultiSelect
               aria-label="Environment"
               className="w-44"
+              placeholder="All environments"
               value={env}
-              onValueChange={setEnv}
-              options={[
-                { value: 'all', label: 'All environments' },
-                { value: '', label: 'Production' },
-              ]}
+              onChange={setEnv}
+              options={[{ value: 'production', label: 'Production' }]}
             />
             <MultiSelect
               aria-label="Assignee"
-              className="w-52"
+              className="w-44"
               placeholder="All people"
               value={assigneeFilter}
               onChange={setAssigneeFilter}
@@ -101,7 +99,7 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
         <p className="text-sm text-destructive">Project not found.</p>
       ) : (
         <IssueList
-          key={`${status}-${env}-${projectKey}-${assigneeFilter.join(',')}`}
+          key={`${status.join(',')}-${env.join(',')}-${projectKey}-${assigneeFilter.join(',')}`}
           issues={issues.data?.items}
           total={issues.data?.total}
           page={issues.data?.page ?? page}

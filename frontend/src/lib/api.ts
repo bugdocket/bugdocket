@@ -58,6 +58,10 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>
 }
 
+function asQueryList(v?: string | string[]) {
+  return (Array.isArray(v) ? v : v != null ? [v] : []).filter(Boolean)
+}
+
 export const api = {
   bootstrap: () => req<Bootstrap>('/api/bootstrap'),
   setup: (body: SetupRequest) => req<SetupResponse>('/api/setup', { method: 'POST', body: JSON.stringify(body) }),
@@ -93,27 +97,21 @@ export const api = {
       body: JSON.stringify({ action: 'revoke' }),
     }),
   issues: (
-    status: string,
-    env: string,
+    status: string | string[],
+    env: string | string[],
     project?: string | string[],
     assignee?: string | string[],
     page = 1,
     pageSize = 25,
   ) => {
     const q = new URLSearchParams({
-      status,
-      env,
       page: String(page),
       page_size: String(pageSize),
     })
-    const keys = Array.isArray(project) ? project : project ? [project] : []
-    for (const key of keys) {
-      if (key) q.append('project', key)
-    }
-    const people = Array.isArray(assignee) ? assignee : assignee ? [assignee] : []
-    for (const id of people) {
-      if (id) q.append('assignee', id)
-    }
+    for (const s of asQueryList(status)) q.append('status', s)
+    for (const e of asQueryList(env)) q.append('env', e)
+    for (const key of asQueryList(project)) q.append('project', key)
+    for (const id of asQueryList(assignee)) q.append('assignee', id)
     return req<IssueList>(`/api/issues?${q}`)
   },
   issue: (id: string, event?: string) => {
