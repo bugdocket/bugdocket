@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { IssueInspector } from '@/components/IssueInspector'
 import { StatusPill } from '@/components/StatusPill'
@@ -84,9 +85,9 @@ export function IssueList({
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium">{issue.title}</span>
                   {hideProject ? null : (
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {issue.project_name ?? 'Unassigned'}
-                    </span>
+                    <Badge variant="secondary" className="mt-0.5 max-w-full">
+                      <span className="truncate">{issue.project_name ?? 'Unassigned'}</span>
+                    </Badge>
                   )}
                 </span>
                 <StatusPill status={issue.status} />
