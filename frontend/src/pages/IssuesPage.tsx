@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
+import { FunnelX } from 'lucide-react'
 import { useState } from 'react'
 import { IssueList } from '@/components/IssueList'
 import { MultiSelect } from '@/components/MultiSelect'
 import { PageToolbar } from '@/components/PageToolbar'
 import { SelectBox } from '@/components/Field'
 import { Shell } from '@/components/Shell'
+import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 
 export function IssuesPage() {
@@ -17,6 +19,7 @@ export function IssuesPage() {
     queryFn: () => api.issues(status, env, projectsFilter),
   })
   const oneProject = projectsFilter.length === 1 && projectsFilter[0] !== 'unassigned'
+  const hasFilters = status !== 'all' || env !== 'all' || projectsFilter.length > 0
 
   return (
     <Shell>
@@ -33,6 +36,7 @@ export function IssuesPage() {
               value={status}
               onValueChange={setStatus}
               options={[
+                { value: 'all', label: 'All statuses' },
                 { value: 'open', label: 'Open' },
                 { value: 'muted', label: 'Muted' },
                 { value: 'resolved', label: 'Resolved' },
@@ -59,6 +63,20 @@ export function IssuesPage() {
                 ...(projects.data ?? []).map((p) => ({ value: p.key, label: `${p.key} · ${p.name}` })),
               ]}
             />
+            {hasFilters ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setStatus('all')
+                  setEnv('all')
+                  setProjectsFilter([])
+                }}
+              >
+                <FunnelX />
+                Clear all
+              </Button>
+            ) : null}
           </div>
         }
       />
