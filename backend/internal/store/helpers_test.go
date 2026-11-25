@@ -35,6 +35,28 @@ func TestIssuePublicID(t *testing.T) {
 	}
 }
 
+func TestParseAssigneeFilter(t *testing.T) {
+	t.Parallel()
+	ids, unassigned := parseAssigneeFilter(nil)
+	if len(ids) != 0 || unassigned {
+		t.Fatalf("empty: %v %v", ids, unassigned)
+	}
+	ids, unassigned = parseAssigneeFilter([]string{
+		"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+		"unassigned",
+		"not-a-uuid",
+		"AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
+		" bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb ",
+	})
+	if !unassigned || len(ids) != 2 || ids[0] != "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" || ids[1] != "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb" {
+		t.Fatalf("mixed: %v unassigned=%v", ids, unassigned)
+	}
+	ids, unassigned = parseAssigneeFilter([]string{"unassigned,cccccccc-cccc-cccc-cccc-cccccccccccc"})
+	if !unassigned || len(ids) != 1 {
+		t.Fatalf("csv: %v unassigned=%v", ids, unassigned)
+	}
+}
+
 func TestParseProjectFilter(t *testing.T) {
 	t.Parallel()
 	keys, unassigned := parseProjectFilter(nil)

@@ -485,6 +485,8 @@ type Issue struct {
 	Environments          []string  `json:"environments"`
 	Handled               bool      `json:"handled"`
 	AssigneeID            *string   `json:"assignee_id"`
+	AssigneeName          *string   `json:"assignee_name"`
+	AssigneeEmail         *string   `json:"assignee_email"`
 	Fingerprint           string    `json:"fingerprint"`
 }
 
@@ -511,7 +513,35 @@ func parseProjectFilter(projectKeys []string) (keys []string, includeUnassigned 
 	return keys, includeUnassigned
 }
 
-func (s *Store) ListIssues(ctx context.Context, user User, status, env string, projectKeys []string) ([]Issue, error) {
+func parseAssigneeFilter(raw []string) (ids []string, includeUnassigned bool) {
+	seen := map[string]bool{}
+	for _, r := range raw {
+		for _, part := range strings.Split(r, ",") {
+			s := strings.TrimSpace(part)
+			if s == "" {
+				continue
+			}
+			id := strings.ToLower(s)
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			if id == "unassigned" {
+				includeUnassigned = true
+				continue
+			}
+			if !assigneeIDRe.MatchString(s) {
+				continue
+			}
+			ids = append(ids, strings.ToLower(s))
+		}
+	}
+	return ids, includeUnassigned
+}
+
+var assigneeIDRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+func (s *Store) ListIssues(ctx context.Context, user User, status, env string, projectKeys, assignees []string) ([]Issue, error) {
 	if status == "" {
 		status = "open"
 	}
@@ -534,6 +564,18 @@ func (s *Store) ListIssues(ctx context.Context, user User, status, env string, p
 	} else if len(keys) > 0 {
 		q += ` AND p.key = ANY($` + itoa(n) + `)`
 		args = append(args, keys)
+		n++
+	}
+	assigneeIDs, includeUnassignedPeople := parseAssigneeFilter(assignees)
+	if includeUnassignedPeople && len(assigneeIDs) > 0 {
+		q += ` AND (i.assignee_id IS NULL OR i.assignee_id::text = ANY($` + itoa(n) + `))`
+		args = append(args, assigneeIDs)
+		n++
+	} else if includeUnassignedPeople {
+		q += ` AND i.assignee_id IS NULL`
+	} else if len(assigneeIDs) > 0 {
+		q += ` AND i.assignee_id::text = ANY($` + itoa(n) + `)`
+		args = append(args, assigneeIDs)
 		n++
 	}
 	if status != "all" {
@@ -613,10 +655,11 @@ const issueSelect = `
 		SELECT i.id, i.public_id, i.project_id, p.name, p.key, t.name, i.status, i.title,
 		       i.exception_type, i.culprit, i.level, i.count, i.count_in_current_release,
 		       i.first_seen, i.last_seen, i.first_release, i.last_release, i.last_environment,
-		       i.environments, i.handled, i.assignee_id, i.fingerprint
+		       i.environments, i.handled, i.assignee_id, au.name, au.email, i.fingerprint
 		FROM issues i
 		LEFT JOIN projects p ON p.id = i.project_id
-		LEFT JOIN teams t ON t.id = p.team_id`
+		LEFT JOIN teams t ON t.id = p.team_id
+		LEFT JOIN users au ON au.id = i.assignee_id`
 
 func scanIssues(rows pgx.Rows) ([]Issue, error) {
 	var out []Issue
@@ -626,7 +669,7 @@ func scanIssues(rows pgx.Rows) ([]Issue, error) {
 			&i.ID, &i.PublicID, &i.ProjectID, &i.ProjectName, &i.ProjectKey, &i.TeamName, &i.Status, &i.Title,
 			&i.ExceptionType, &i.Culprit, &i.Level, &i.Count, &i.CountInCurrentRelease,
 			&i.FirstSeen, &i.LastSeen, &i.FirstRelease, &i.LastRelease, &i.LastEnvironment,
-			&i.Environments, &i.Handled, &i.AssigneeID, &i.Fingerprint,
+			&i.Environments, &i.Handled, &i.AssigneeID, &i.AssigneeName, &i.AssigneeEmail, &i.Fingerprint,
 		); err != nil {
 			return nil, err
 		}
