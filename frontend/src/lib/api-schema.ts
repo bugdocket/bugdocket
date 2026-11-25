@@ -196,6 +196,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List live people */
+        get: operations["getPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/{id}": {
         parameters: {
             query?: never;
@@ -435,6 +452,23 @@ export interface paths {
         put?: never;
         /** Issue action */
         post: operations["postIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/issues/{id}/assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** People assignable to this issue */
+        get: operations["getIssueAssignees"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -737,6 +771,9 @@ export interface components {
             environments: string[];
             handled: boolean;
             assignee_id?: string | null;
+            assignee_name?: string | null;
+            assignee_email?: string | null;
+            assignee_has_avatar?: boolean;
             fingerprint: string;
         };
         IssueEventSummary: {
@@ -838,8 +875,11 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "first_seen" | "resolved" | "unresolved" | "muted" | "unmuted" | "regression";
+            kind: "first_seen" | "resolved" | "unresolved" | "muted" | "unmuted" | "regression" | "assigned" | "unassigned" | "moved";
             actor_email?: string | null;
+            detail?: {
+                [key: string]: unknown;
+            } | null;
             /** Format: date-time */
             created_at: string;
         };
@@ -867,7 +907,17 @@ export interface components {
         };
         IssueActionRequest: {
             /** @enum {string} */
-            action: "resolve" | "unresolve" | "mute" | "unmute";
+            action: "resolve" | "unresolve" | "mute" | "unmute" | "assign" | "move";
+            /** Format: uuid */
+            assignee_id?: string | null;
+            /** Format: uuid */
+            project_id?: string | null;
+        };
+        Person: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string;
         };
     };
     responses: {
@@ -1271,6 +1321,27 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    getPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"][];
+                };
+            };
+            401: components["responses"]["Error"];
         };
     };
     postUser: {
@@ -1765,6 +1836,8 @@ export interface operations {
                 env?: string;
                 /** @description Repeat for multiple keys (APP, PAY). `unassigned` includes issues with no project. Empty means all. */
                 project?: string[];
+                /** @description Repeat for multiple people. User uuid, or `unassigned` for issues with no assignee. */
+                assignee?: string[];
             };
             header?: never;
             path?: never;
@@ -1837,6 +1910,31 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getIssueAssignees: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"][];
+                };
+            };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
         };

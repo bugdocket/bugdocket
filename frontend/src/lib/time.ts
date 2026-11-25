@@ -18,7 +18,7 @@ export function formatCompactWhen(iso: string) {
   if (sec < 60) return 'just now'
   if (sec < 3600) return `${Math.floor(sec / 60)} min`
   if (sec < 86400) return `${Math.floor(sec / 3600)} hr`
-  if (sec < 172800) return 'Yesterday'
+  if (sec < 5 * 86400) return `${Math.floor(sec / 86400)}d`
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 

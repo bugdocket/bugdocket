@@ -42,7 +42,7 @@ func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey stri
 	if err != nil {
 		return wrap("ingest", err)
 	}
-	issueID, created, regressed, ts, err := upsertIssue(ctx, tx, key.OrganisationID, projectID, parsed)
+	issueID, created, regressed, muteExpired, ts, err := upsertIssue(ctx, tx, key.OrganisationID, projectID, parsed)
 	if err != nil {
 		return wrap("ingest", err)
 	}
@@ -56,6 +56,11 @@ func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey stri
 	}
 	if regressed {
 		if err := insertHistory(ctx, tx, issueID, "regression", nil, time.Now().UTC()); err != nil {
+			return wrap("ingest", err)
+		}
+	}
+	if muteExpired {
+		if err := insertHistoryDetail(ctx, tx, issueID, "unmuted", nil, time.Now().UTC(), map[string]any{"reason": "expired"}); err != nil {
 			return wrap("ingest", err)
 		}
 	}
@@ -86,7 +91,7 @@ func (s *Store) lookupIngestKey(ctx context.Context, dsnID int, publicKey, secre
 	return key, nil
 }
 
-func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string, parsed grouping.ParsedEvent) (issueID string, created, regressed bool, ts time.Time, err error) {
+func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string, parsed grouping.ParsedEvent) (issueID string, created, regressed, muteExpired bool, ts time.Time, err error) {
 	fp := grouping.GroupingKey(parsed)
 	env := parsed.Environment
 	rel := parsed.Release
@@ -104,20 +109,21 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 	}
 
 	var status string
+	var mutedUntil *time.Time
 	if projectID != nil {
 		err = tx.QueryRow(ctx, `
-			SELECT id, status, handled FROM issues WHERE project_id = $1 AND fingerprint = $2 FOR UPDATE`,
-			*projectID, fp).Scan(&issueID, &status, new(bool))
+			SELECT id, status, handled, muted_until FROM issues WHERE project_id = $1 AND fingerprint = $2 FOR UPDATE`,
+			*projectID, fp).Scan(&issueID, &status, new(bool), &mutedUntil)
 	} else {
 		err = tx.QueryRow(ctx, `
-			SELECT id, status, handled FROM issues
+			SELECT id, status, handled, muted_until FROM issues
 			WHERE organisation_id = $1 AND project_id IS NULL AND fingerprint = $2 FOR UPDATE`,
-			orgID, fp).Scan(&issueID, &status, new(bool))
+			orgID, fp).Scan(&issueID, &status, new(bool), &mutedUntil)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		shortID, publicID, allocErr := allocIssueID(ctx, tx, orgID, projectID)
 		if allocErr != nil {
-			return "", false, false, ts, allocErr
+			return "", false, false, false, ts, allocErr
 		}
 		envs := []string{}
 		if env != "" {
@@ -136,12 +142,12 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 			nullIfEmpty(env), envs, issueHandled,
 		).Scan(&issueID)
 		if err != nil {
-			return "", false, false, ts, err
+			return "", false, false, false, ts, err
 		}
-		return issueID, true, false, ts, nil
+		return issueID, true, false, false, ts, nil
 	}
 	if err != nil {
-		return "", false, false, ts, err
+		return "", false, false, false, ts, err
 	}
 
 	newStatus := status
@@ -150,6 +156,9 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 		newStatus = "open"
 		lastRegressed = now
 		regressed = true
+	} else if status == "muted" && mutedUntil != nil && !mutedUntil.After(now) {
+		newStatus = "open"
+		muteExpired = true
 	}
 	_, err = tx.Exec(ctx, `
 		UPDATE issues SET
@@ -170,13 +179,15 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 			status = $7,
 			last_regressed_at = COALESCE($8, last_regressed_at),
 			level = COALESCE($9, level),
+			muted_at = CASE WHEN $10 THEN NULL ELSE muted_at END,
+			muted_until = CASE WHEN $10 THEN NULL ELSE muted_until END,
 			updated_at = now()
 		WHERE id = $1`,
-		issueID, rel, ts, nullIfEmpty(rel), env, issueHandled, newStatus, lastRegressed, nullIfEmpty(parsed.Level))
+		issueID, rel, ts, nullIfEmpty(rel), env, issueHandled, newStatus, lastRegressed, nullIfEmpty(parsed.Level), muteExpired)
 	if err != nil {
-		return "", false, false, ts, err
+		return "", false, false, false, ts, err
 	}
-	return issueID, false, regressed, ts, nil
+	return issueID, false, regressed, muteExpired, ts, nil
 }
 
 func allocIssueID(ctx context.Context, tx pgx.Tx, orgID string, projectID *string) (shortID int, publicID string, err error) {

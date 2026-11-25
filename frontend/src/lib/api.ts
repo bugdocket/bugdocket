@@ -35,6 +35,8 @@ export type UpdateProjectRequest = components['schemas']['UpdateProjectRequest']
 export type UpdateTeamRequest = components['schemas']['UpdateTeamRequest']
 export type RoutingRuleInput = components['schemas']['RoutingRuleInput']
 export type IssueAction = components['schemas']['IssueActionRequest']['action']
+export type IssueActionRequest = components['schemas']['IssueActionRequest']
+export type Person = components['schemas']['Person']
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
@@ -89,11 +91,15 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ action: 'revoke' }),
     }),
-  issues: (status: string, env: string, project?: string | string[]) => {
+  issues: (status: string, env: string, project?: string | string[], assignee?: string | string[]) => {
     const q = new URLSearchParams({ status, env })
     const keys = Array.isArray(project) ? project : project ? [project] : []
     for (const key of keys) {
       if (key) q.append('project', key)
+    }
+    const people = Array.isArray(assignee) ? assignee : assignee ? [assignee] : []
+    for (const id of people) {
+      if (id) q.append('assignee', id)
     }
     return req<Issue[]>(`/api/issues?${q}`)
   },
@@ -101,8 +107,10 @@ export const api = {
     const q = event ? `?event=${encodeURIComponent(event)}` : ''
     return req<IssueDetail>(`/api/issues/${id}${q}`)
   },
-  issueAction: (id: string, action: IssueAction) =>
-    req<Issue>(`/api/issues/${id}`, { method: 'POST', body: JSON.stringify({ action }) }),
+  issueAction: (id: string, body: IssueActionRequest) =>
+    req<Issue>(`/api/issues/${id}`, { method: 'POST', body: JSON.stringify(body) }),
+  people: () => req<Person[]>('/api/people'),
+  issueAssignees: (id: string) => req<Person[]>(`/api/issues/${id}/assignees`),
   org: () => req<Organisation>('/api/org'),
   updateOrg: (body: UpdateOrgRequest) => req<Organisation>('/api/org', { method: 'POST', body: JSON.stringify(body) }),
   users: () => req<UserAdmin[]>('/api/users'),

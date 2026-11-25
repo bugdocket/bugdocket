@@ -1,0 +1,248 @@
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+)
+
+func TestListIssuesFilters(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, nil))
+	in.ingest(eventJSON(t, map[string]any{
+		"environment": "staging",
+		"exception":   exceptionValues("TimeoutError", "slow"),
+	}))
+	if _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	openProd := in.list("open", "", nil, nil)
+	if len(openProd) != 0 {
+		t.Fatalf("default list should hide staging and resolved, got %d", len(openProd))
+	}
+	openAllEnv := in.list("open", "all", nil, nil)
+	if len(openAllEnv) != 1 || openAllEnv[0].PublicID != "APP-2" {
+		t.Fatalf("open all-env: %+v", openAllEnv)
+	}
+	staging := in.list("open", "staging", nil, nil)
+	if len(staging) != 1 || staging[0].PublicID != "APP-2" {
+		t.Fatalf("staging: %+v", staging)
+	}
+	resolved := in.list("resolved", "", nil, nil)
+	if len(resolved) != 1 || resolved[0].PublicID != "APP-1" {
+		t.Fatalf("resolved: %+v", resolved)
+	}
+	all := in.list("all", "all", nil, nil)
+	if len(all) != 2 {
+		t.Fatalf("all: %d", len(all))
+	}
+
+	byProject := in.list("all", "all", []string{"APP"}, nil)
+	if len(byProject) != 2 {
+		t.Fatalf("project APP: %d", len(byProject))
+	}
+	none := in.list("all", "all", []string{"PAY"}, nil)
+	if len(none) != 0 {
+		t.Fatalf("missing project: %d", len(none))
+	}
+	unassignedProj := in.list("all", "all", []string{"unassigned"}, nil)
+	if len(unassignedProj) != 0 {
+		t.Fatalf("unassigned project: %d", len(unassignedProj))
+	}
+
+	unassignedPeople := in.list("all", "all", nil, []string{"unassigned"})
+	if len(unassignedPeople) != 2 {
+		t.Fatalf("unassigned people: %d", len(unassignedPeople))
+	}
+}
+
+func TestListIssuesAssigneeAndMemberVisibility(t *testing.T) {
+	in := setupInstall(t)
+	support, err := in.store.CreateTeam(in.ctx, in.user.OrganisationID, in.user.ID, "Support")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pay, err := in.store.CreateProject(in.ctx, in.user.OrganisationID, support.ID, "Payments", "PAY")
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := in.invite(testEmail(t)+".m", "member", []string{support.ID})
+	in.ingest(eventJSON(t, nil))
+
+	ownerSees := in.list("open", "", nil, nil)
+	if len(ownerSees) != 1 {
+		t.Fatalf("owner: %d", len(ownerSees))
+	}
+	memberList, err := in.store.ListIssues(in.ctx, member, "open", "", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(memberList) != 0 {
+		t.Fatalf("member should not see Engineering issue, got %d", len(memberList))
+	}
+
+	eng := in.invite("eng-"+testEmail(t), "member", []string{in.team("Engineering").ID})
+	got, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", &eng.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AssigneeID == nil || *got.AssigneeID != eng.ID {
+		t.Fatalf("assignee %#v", got.AssigneeID)
+	}
+	mine := in.list("open", "", nil, []string{eng.ID})
+	if len(mine) != 1 {
+		t.Fatalf("assignee filter: %d", len(mine))
+	}
+	stillUnassigned := in.list("open", "", nil, []string{"unassigned"})
+	if len(stillUnassigned) != 0 {
+		t.Fatalf("unassigned after assign: %d", len(stillUnassigned))
+	}
+
+	moved, err := in.store.MoveIssue(in.ctx, in.user, "APP-1", &pay.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.PublicID != "PAY-1" {
+		t.Fatalf("moved id %s", moved.PublicID)
+	}
+	memberList, err = in.store.ListIssues(in.ctx, member, "open", "", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(memberList) != 1 || memberList[0].PublicID != "PAY-1" {
+		t.Fatalf("member after move: %+v", memberList)
+	}
+}
+
+func TestSetIssueStatusAndExpireMutes(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, nil))
+
+	got, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "resolved" {
+		t.Fatalf("resolve: %s", got.Status)
+	}
+	got, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil)
+	if err != nil || got.Status != "resolved" {
+		t.Fatalf("resolve noop: %v %s", err, got.Status)
+	}
+	got, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "unresolve", nil)
+	if err != nil || got.Status != "open" {
+		t.Fatalf("unresolve: %v %s", err, got.Status)
+	}
+
+	until := time.Now().UTC().Add(2 * time.Hour)
+	got, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "mute", &until)
+	if err != nil || got.Status != "muted" || got.MutedUntil == nil {
+		t.Fatalf("mute: %v %+v", err, got)
+	}
+	got, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "unmute", nil)
+	if err != nil || got.Status != "open" {
+		t.Fatalf("unmute: %v %s", err, got.Status)
+	}
+	got, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "mute", nil)
+	if err != nil || got.Status != "muted" || got.MutedUntil != nil {
+		t.Fatalf("mute forever: %v muted_until=%v", err, got.MutedUntil)
+	}
+
+	kinds := historyKinds(in.detail("APP-1"))
+	if kinds[0] != "muted" {
+		t.Fatalf("history %v", kinds)
+	}
+	if _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "nope", nil); err == nil {
+		t.Fatal("unknown action")
+	}
+
+	until = time.Now().UTC().Add(time.Hour)
+	if _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "unmute", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "mute", &until); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.store.pool.Exec(in.ctx, `UPDATE issues SET muted_until = $1 WHERE public_id = $2`,
+		time.Now().UTC().Add(-time.Minute), "APP-1"); err != nil {
+		t.Fatal(err)
+	}
+	open := in.list("open", "", nil, nil)
+	if len(open) != 1 || open[0].Status != "open" {
+		t.Fatalf("expire via list: %+v", open)
+	}
+	muted := in.list("muted", "", nil, nil)
+	if len(muted) != 0 {
+		t.Fatalf("muted after expire: %d", len(muted))
+	}
+	d := in.detail("APP-1")
+	if !expiredUnmute(d.History[0]) {
+		t.Fatalf("expire history %+v", d.History[0])
+	}
+}
+
+func TestAssignAndMoveIssue(t *testing.T) {
+	in := setupInstall(t)
+	pay, err := in.store.CreateProject(in.ctx, in.user.OrganisationID, in.team("Engineering").ID, "Payments", "PAY")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = in.store.CreateRoutingRule(in.ctx, in.user.OrganisationID, "staging to pay", pay.ID, true,
+		json.RawMessage(`{"all":[{"field":"environment","op":"eq","value":"staging"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng := in.invite("asg-"+testEmail(t), "member", []string{in.team("Engineering").ID})
+	in.ingest(eventJSON(t, nil))
+	in.ingest(eventJSON(t, map[string]any{
+		"environment": "staging",
+		"exception":   exceptionValues("OSError", "disk"),
+	}))
+
+	got, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", &eng.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AssigneeEmail == nil || *got.AssigneeEmail != eng.Email {
+		t.Fatalf("assigned email %#v", got.AssigneeEmail)
+	}
+	again, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", &eng.ID)
+	if err != nil || again.AssigneeID == nil || *again.AssigneeID != eng.ID {
+		t.Fatalf("assign noop: %v %#v", err, again.AssigneeID)
+	}
+	cleared, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", nil)
+	if err != nil || cleared.AssigneeID != nil {
+		t.Fatalf("unassign: %v %#v", err, cleared.AssigneeID)
+	}
+	bogus := "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+	if _, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", &bogus); !errors.Is(err, ErrBadRequest) {
+		t.Fatalf("bad assignee: %v", err)
+	}
+
+	moved, err := in.store.MoveIssue(in.ctx, in.user, "APP-1", &pay.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.PublicID != "PAY-2" {
+		t.Fatalf("move onto PAY with existing PAY-1: got %s", moved.PublicID)
+	}
+	d := in.detail("PAY-2")
+	if d.History[0].Kind != "moved" {
+		t.Fatalf("move history %v", historyKinds(d))
+	}
+
+	in.ingest(eventJSON(t, nil))
+	if _, err := in.store.MoveIssue(in.ctx, in.user, "APP-2", &pay.ID); !errors.Is(err, ErrConflict) {
+		t.Fatalf("clash: %v", err)
+	}
+
+	unassigned, err := in.store.MoveIssue(in.ctx, in.user, "PAY-2", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unassigned.PublicID != "U-1" || unassigned.ProjectID != nil {
+		t.Fatalf("unassigned move %+v", unassigned)
+	}
+}

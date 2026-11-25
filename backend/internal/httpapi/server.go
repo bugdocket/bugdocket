@@ -62,6 +62,7 @@ func (s *Server) Handler() http.Handler {
 	r.GET("/api/org", s.org)
 	r.POST("/api/org", s.updateOrg)
 	r.GET("/api/users", s.users)
+	r.GET("/api/users/:id/avatar", s.userAvatar)
 	r.POST("/api/users/:id", s.updateUser)
 	r.GET("/api/invites", s.invites)
 	r.POST("/api/invites", s.createInvite)
@@ -80,8 +81,10 @@ func (s *Server) Handler() http.Handler {
 	r.POST("/api/routing-rules", s.createRoutingRule)
 	r.POST("/api/routing-rules/reorder", s.reorderRoutingRules)
 	r.POST("/api/routing-rules/:id", s.updateRoutingRule)
+	r.GET("/api/people", s.people)
 	r.GET("/api/issues", s.issues)
 	r.GET("/api/issues/:id", s.issue)
+	r.GET("/api/issues/:id/assignees", s.issueAssignees)
 	r.POST("/api/issues/:id", s.issueAction)
 	r.POST("/api/:dsn_id/envelope/", s.envelope)
 	r.POST("/api/:dsn_id/store/", s.storeJSON)
@@ -258,6 +261,19 @@ func (s *Server) avatar(c *gin.Context) {
 		return
 	}
 	data, ct, err := s.Store.GetAvatar(c.Request.Context(), u.ID)
+	s.writeAvatar(c, data, ct, err)
+}
+
+func (s *Server) userAvatar(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	data, ct, err := s.Store.GetOrgMemberAvatar(c.Request.Context(), u.OrganisationID, c.Param("id"))
+	s.writeAvatar(c, data, ct, err)
+}
+
+func (s *Server) writeAvatar(c *gin.Context, data []byte, ct string, err error) {
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -385,7 +401,7 @@ func (s *Server) issues(c *gin.Context) {
 	if !ok {
 		return
 	}
-	list, err := s.Store.ListIssues(c.Request.Context(), u, c.Query("status"), c.Query("env"), c.QueryArray("project"))
+	list, err := s.Store.ListIssues(c.Request.Context(), u, c.Query("status"), c.Query("env"), c.QueryArray("project"), c.QueryArray("assignee"))
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -409,19 +425,65 @@ func (s *Server) issue(c *gin.Context) {
 	writeJSON(c, http.StatusOK, detail)
 }
 
+func (s *Server) people(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	list, err := s.Store.ListPeople(c.Request.Context(), u.OrganisationID)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, list)
+}
+
+func (s *Server) issueAssignees(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	list, err := s.Store.ListIssueAssignees(c.Request.Context(), u, c.Param("id"))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, list)
+}
+
 func (s *Server) issueAction(c *gin.Context) {
 	u, ok := s.requireUser(c)
 	if !ok {
 		return
 	}
 	var body struct {
-		Action string `json:"action"`
+		Action     string  `json:"action"`
+		AssigneeID *string `json:"assignee_id"`
+		ProjectID  *string `json:"project_id"`
+		MutedUntil *string `json:"muted_until"`
 	}
 	if !bindJSON(c, &body) || body.Action == "" {
 		writeJSON(c, http.StatusBadRequest, gin.H{"error": "action required"})
 		return
 	}
-	issue, err := s.Store.SetIssueStatus(c.Request.Context(), u, c.Param("id"), body.Action)
+	var issue store.Issue
+	var err error
+	switch body.Action {
+	case "assign":
+		issue, err = s.Store.AssignIssue(c.Request.Context(), u, c.Param("id"), body.AssigneeID)
+	case "move":
+		issue, err = s.Store.MoveIssue(c.Request.Context(), u, c.Param("id"), body.ProjectID)
+	case "mute":
+		var until *time.Time
+		until, err = store.ParseMutedUntil(body.MutedUntil, time.Now().UTC())
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
+		issue, err = s.Store.SetIssueStatus(c.Request.Context(), u, c.Param("id"), body.Action, until)
+	default:
+		issue, err = s.Store.SetIssueStatus(c.Request.Context(), u, c.Param("id"), body.Action, nil)
+	}
 	if err != nil {
 		writeErr(c, err)
 		return

@@ -58,10 +58,18 @@ type TagGroup struct {
 
 // HistoryEntry is API JSON for one issue activity row (muted, resolved, …).
 type HistoryEntry struct {
-	ID         string    `json:"id"`
-	Kind       string    `json:"kind"`
-	ActorEmail *string   `json:"actor_email"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID         string          `json:"id"`
+	Kind       string          `json:"kind"`
+	ActorEmail *string         `json:"actor_email"`
+	Detail     json.RawMessage `json:"detail,omitempty"`
+	CreatedAt  time.Time       `json:"created_at"`
+}
+
+// Person is API JSON for a live org member in assignee pickers and filters.
+type Person struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
 }
 
 // GroupingInfo is API JSON explaining why events share this issue (fingerprint + algorithm).
@@ -93,6 +101,9 @@ type IssueDetail struct {
 
 func (s *Store) lookupIssue(ctx context.Context, user User, publicID string) (Issue, error) {
 	var zero Issue
+	if err := s.expireMutes(ctx, user.OrganisationID); err != nil {
+		return zero, err
+	}
 	q := issueSelect + `
 		WHERE i.organisation_id = $1 AND i.public_id = $2`
 	args := []any{user.OrganisationID, publicID}
@@ -363,7 +374,7 @@ func tagPriority(k string) int {
 
 func (s *Store) issueHistory(ctx context.Context, issueID string) ([]HistoryEntry, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT h.id, h.kind, u.email, h.created_at
+		SELECT h.id, h.kind, u.email, h.detail, h.created_at
 		FROM issue_history h
 		LEFT JOIN users u ON u.id = h.actor_id
 		WHERE h.issue_id = $1
@@ -375,7 +386,7 @@ func (s *Store) issueHistory(ctx context.Context, issueID string) ([]HistoryEntr
 	var out []HistoryEntry
 	for rows.Next() {
 		var e HistoryEntry
-		if err := rows.Scan(&e.ID, &e.Kind, &e.ActorEmail, &e.CreatedAt); err != nil {
+		if err := rows.Scan(&e.ID, &e.Kind, &e.ActorEmail, &e.Detail, &e.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, e)
@@ -419,8 +430,283 @@ func (s *Store) issueTrend(ctx context.Context, issueID string) ([]TrendBucket, 
 }
 
 func insertHistory(ctx context.Context, tx pgx.Tx, issueID, kind string, actorID *string, at time.Time) error {
+	return insertHistoryDetail(ctx, tx, issueID, kind, actorID, at, nil)
+}
+
+func insertHistoryDetail(ctx context.Context, tx pgx.Tx, issueID, kind string, actorID *string, at time.Time, detail any) error {
+	var payload []byte
+	if detail != nil {
+		var err error
+		payload, err = json.Marshal(detail)
+		if err != nil {
+			return err
+		}
+	}
 	_, err := tx.Exec(ctx, `
-		INSERT INTO issue_history (issue_id, kind, actor_id, created_at)
-		VALUES ($1, $2, $3, $4)`, issueID, kind, actorID, at)
+		INSERT INTO issue_history (issue_id, kind, actor_id, created_at, detail)
+		VALUES ($1, $2, $3, $4, $5)`, issueID, kind, actorID, at, payload)
 	return err
+}
+
+func (s *Store) ListPeople(ctx context.Context, orgID string) ([]Person, error) {
+	return s.listAssigneesForProject(ctx, orgID, nil)
+}
+
+func (s *Store) ListIssueAssignees(ctx context.Context, user User, publicID string) ([]Person, error) {
+	issue, err := s.lookupIssue(ctx, user, publicID)
+	if err != nil {
+		return nil, err
+	}
+	return s.listAssigneesForProject(ctx, user.OrganisationID, issue.ProjectID)
+}
+
+func (s *Store) listAssigneesForProject(ctx context.Context, orgID string, projectID *string) ([]Person, error) {
+	q := `
+		SELECT u.id, u.name, u.email
+		FROM users u
+		WHERE u.organisation_id = $1 AND u.disabled_at IS NULL`
+	args := []any{orgID}
+	if projectID != nil {
+		q += `
+		AND (u.role = 'owner' OR u.id IN (
+			SELECT tm.user_id FROM team_members tm
+			JOIN projects p ON p.team_id = tm.team_id
+			WHERE p.id = $2
+		))`
+		args = append(args, *projectID)
+	}
+	q += ` ORDER BY lower(coalesce(nullif(btrim(u.name), ''), u.email)), u.email`
+	rows, err := s.pool.Query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Person{}
+	for rows.Next() {
+		var p Person
+		if err := rows.Scan(&p.ID, &p.Name, &p.Email); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) AssignIssue(ctx context.Context, user User, publicID string, assigneeID *string) (Issue, error) {
+	issue, err := s.lookupIssue(ctx, user, publicID)
+	if err != nil {
+		return issue, err
+	}
+	if assigneeID != nil && *assigneeID == "" {
+		assigneeID = nil
+	}
+	if sameOpt(issue.AssigneeID, assigneeID) {
+		return issue, nil
+	}
+	var person *Person
+	if assigneeID != nil {
+		people, err := s.listAssigneesForProject(ctx, user.OrganisationID, issue.ProjectID)
+		if err != nil {
+			return issue, err
+		}
+		found := false
+		for i := range people {
+			if people[i].ID == *assigneeID {
+				person = &people[i]
+				found = true
+				break
+			}
+		}
+		if !found {
+			return issue, badRequest("person is not assignable on this project")
+		}
+	}
+	now := time.Now().UTC()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return issue, err
+	}
+	defer tx.Rollback(ctx)
+	_, err = tx.Exec(ctx, `UPDATE issues SET assignee_id = $2, updated_at = $3 WHERE id = $1`, issue.ID, assigneeID, now)
+	if err != nil {
+		return issue, err
+	}
+	kind := "unassigned"
+	var detail any
+	if person != nil {
+		kind = "assigned"
+		detail = map[string]any{"assignee_id": person.ID, "assignee_name": person.Name, "assignee_email": person.Email}
+	} else if issue.AssigneeID != nil {
+		detail = map[string]any{"assignee_id": *issue.AssigneeID, "assignee_name": strVal(issue.AssigneeName), "assignee_email": strVal(issue.AssigneeEmail)}
+	}
+	actor := user.ID
+	if err := insertHistoryDetail(ctx, tx, issue.ID, kind, &actor, now, detail); err != nil {
+		return issue, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return issue, err
+	}
+	return s.lookupIssue(ctx, user, publicID)
+}
+
+func (s *Store) MoveIssue(ctx context.Context, user User, publicID string, projectID *string) (Issue, error) {
+	issue, err := s.lookupIssue(ctx, user, publicID)
+	if err != nil {
+		return issue, err
+	}
+	if projectID != nil && *projectID == "" {
+		projectID = nil
+	}
+	if sameOpt(issue.ProjectID, projectID) {
+		return issue, nil
+	}
+	var dest *Project
+	if projectID != nil {
+		p, err := s.visibleLiveProject(ctx, user, *projectID)
+		if err != nil {
+			return issue, err
+		}
+		dest = &p
+	}
+	now := time.Now().UTC()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return issue, err
+	}
+	defer tx.Rollback(ctx)
+	clash, err := fingerprintTaken(ctx, tx, user.OrganisationID, projectID, issue.Fingerprint, issue.ID)
+	if err != nil {
+		return issue, err
+	}
+	if clash {
+		return issue, conflict("destination already has this issue")
+	}
+	shortID, newPublicID, err := allocIssueID(ctx, tx, user.OrganisationID, projectID)
+	if err != nil {
+		return issue, err
+	}
+	assigneeID := issue.AssigneeID
+	if assigneeID != nil && !s.liveUserSeesProject(ctx, user.OrganisationID, *assigneeID, projectID) {
+		assigneeID = nil
+	}
+	_, err = tx.Exec(ctx, `
+		UPDATE issues SET project_id = $2, short_id = $3, public_id = $4, assignee_id = $5, updated_at = $6
+		WHERE id = $1`, issue.ID, projectID, shortID, newPublicID, assigneeID, now)
+	if err != nil {
+		if strings.Contains(err.Error(), "issues_project_fingerprint") || strings.Contains(err.Error(), "issues_unassigned_fingerprint") {
+			return issue, conflict("destination already has this issue")
+		}
+		return issue, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE events SET project_id = $2 WHERE issue_id = $1`, issue.ID, projectID); err != nil {
+		return issue, err
+	}
+	toKey, toName := "", "Unassigned"
+	if dest != nil {
+		toKey, toName = dest.Key, dest.Name
+	}
+	fromKey, fromName := "", "Unassigned"
+	if issue.ProjectKey != nil {
+		fromKey = *issue.ProjectKey
+	}
+	if issue.ProjectName != nil {
+		fromName = *issue.ProjectName
+	}
+	actor := user.ID
+	detail := map[string]any{
+		"from_project_key":  fromKey,
+		"from_project_name": fromName,
+		"to_project_key":    toKey,
+		"to_project_name":   toName,
+		"from_public_id":    issue.PublicID,
+		"to_public_id":      newPublicID,
+	}
+	if err := insertHistoryDetail(ctx, tx, issue.ID, "moved", &actor, now, detail); err != nil {
+		return issue, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return issue, err
+	}
+	return s.lookupIssue(ctx, user, newPublicID)
+}
+
+func (s *Store) visibleLiveProject(ctx context.Context, user User, projectID string) (Project, error) {
+	p, err := s.getProject(ctx, user.OrganisationID, projectID)
+	if err != nil {
+		return p, err
+	}
+	if p.Archived {
+		return p, ErrNotFound
+	}
+	if user.Role == "owner" {
+		return p, nil
+	}
+	var n int
+	err = s.pool.QueryRow(ctx, `SELECT count(*) FROM team_members WHERE team_id = $1 AND user_id = $2`, p.TeamID, user.ID).Scan(&n)
+	if err != nil {
+		return p, err
+	}
+	if n == 0 {
+		return p, ErrNotFound
+	}
+	return p, nil
+}
+
+func (s *Store) liveUserSeesProject(ctx context.Context, orgID, userID string, projectID *string) bool {
+	var role string
+	err := s.pool.QueryRow(ctx, `
+		SELECT role FROM users WHERE id = $1 AND organisation_id = $2 AND disabled_at IS NULL`,
+		userID, orgID).Scan(&role)
+	if err != nil {
+		return false
+	}
+	if projectID == nil || role == "owner" {
+		return true
+	}
+	var n int
+	err = s.pool.QueryRow(ctx, `
+		SELECT count(*) FROM team_members tm
+		JOIN projects p ON p.team_id = tm.team_id
+		WHERE tm.user_id = $1 AND p.id = $2 AND p.archived_at IS NULL`, userID, *projectID).Scan(&n)
+	return err == nil && n > 0
+}
+
+func fingerprintTaken(ctx context.Context, tx pgx.Tx, orgID string, projectID *string, fingerprint, issueID string) (bool, error) {
+	var id string
+	var err error
+	if projectID == nil {
+		err = tx.QueryRow(ctx, `
+			SELECT id FROM issues
+			WHERE organisation_id = $1 AND project_id IS NULL AND fingerprint = $2 AND id <> $3
+			FOR UPDATE`, orgID, fingerprint, issueID).Scan(&id)
+	} else {
+		err = tx.QueryRow(ctx, `
+			SELECT id FROM issues
+			WHERE project_id = $1 AND fingerprint = $2 AND id <> $3
+			FOR UPDATE`, *projectID, fingerprint, issueID).Scan(&id)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func sameOpt(a, b *string) bool {
+	if a == nil && b == nil {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return *a == *b
+}
+
+func strVal(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

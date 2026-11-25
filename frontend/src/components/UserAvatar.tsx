@@ -17,6 +17,7 @@ export function UserAvatar({
   name,
   email,
   hasAvatar,
+  src,
   rev,
   tone = 'sidebar',
   className,
@@ -24,14 +25,15 @@ export function UserAvatar({
   name?: string
   email?: string
   hasAvatar?: boolean
+  src?: string
   rev?: number | string
   tone?: 'sidebar' | 'page'
   className?: string
 }) {
   const label = name?.trim() || email || 'User'
   if (hasAvatar) {
-    const src = rev ? `/api/me/avatar?v=${rev}` : '/api/me/avatar'
-    return <img src={src} alt="" className={cn('size-7 shrink-0 rounded-full object-cover', className)} />
+    const img = src ?? (rev ? `/api/me/avatar?v=${rev}` : '/api/me/avatar')
+    return <img src={img} alt="" title={label} className={cn('size-7 shrink-0 rounded-full object-cover', className)} />
   }
   return (
     <span
