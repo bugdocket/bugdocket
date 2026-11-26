@@ -37,6 +37,8 @@ export type UpdateTeamRequest = components['schemas']['UpdateTeamRequest']
 export type RoutingRuleInput = components['schemas']['RoutingRuleInput']
 export type IssueAction = components['schemas']['IssueActionRequest']['action']
 export type IssueActionRequest = components['schemas']['IssueActionRequest']
+export type IssueBulkActionRequest = components['schemas']['IssueBulkActionRequest']
+export type IssueBulkActionResult = components['schemas']['IssueBulkActionResult']
 export type Person = components['schemas']['Person']
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
@@ -120,6 +122,8 @@ export const api = {
   },
   issueAction: (id: string, body: IssueActionRequest) =>
     req<Issue>(`/api/issues/${id}`, { method: 'POST', body: JSON.stringify(body) }),
+  issueBulkAction: (body: IssueBulkActionRequest) =>
+    req<IssueBulkActionResult>('/api/issues/actions', { method: 'POST', body: JSON.stringify(body) }),
   people: () => req<Person[]>('/api/people'),
   issueAssignees: (id: string) => req<Person[]>(`/api/issues/${id}/assignees`),
   org: () => req<Organisation>('/api/org'),

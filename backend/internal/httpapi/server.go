@@ -84,6 +84,7 @@ func (s *Server) Handler() http.Handler {
 	r.POST("/api/routing-rules/:id", s.updateRoutingRule)
 	r.GET("/api/people", s.people)
 	r.GET("/api/issues", s.issues)
+	r.POST("/api/issues/actions", s.issueBulkAction)
 	r.GET("/api/issues/:id", s.issue)
 	r.GET("/api/issues/:id/assignees", s.issueAssignees)
 	r.POST("/api/issues/:id", s.issueAction)
@@ -449,6 +450,42 @@ func (s *Server) issueAssignees(c *gin.Context) {
 		return
 	}
 	writeJSON(c, http.StatusOK, list)
+}
+
+func (s *Server) issueBulkAction(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		IDs        []string `json:"ids"`
+		Action     string   `json:"action"`
+		AssigneeID *string  `json:"assignee_id"`
+		ProjectID  *string  `json:"project_id"`
+		MutedUntil *string  `json:"muted_until"`
+	}
+	if !bindJSON(c, &body) || body.Action == "" {
+		writeJSON(c, http.StatusBadRequest, gin.H{"error": "action required"})
+		return
+	}
+	var until *time.Time
+	var err error
+	if body.Action == "mute" {
+		until, err = store.ParseMutedUntil(body.MutedUntil, time.Now().UTC())
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
+	}
+	result, jobs, err := s.Store.BulkIssueAction(c.Request.Context(), u, body.IDs, body.Action, body.AssigneeID, body.ProjectID, until)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	for _, job := range jobs {
+		s.notifySlack(job)
+	}
+	writeJSON(c, http.StatusOK, result)
 }
 
 func (s *Server) issueAction(c *gin.Context) {

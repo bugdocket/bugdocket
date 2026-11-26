@@ -301,6 +301,47 @@ func TestAssignAndMoveIssue(t *testing.T) {
 	}
 }
 
+func TestBulkIssueAction(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, nil))
+	in.ingest(eventJSON(t, map[string]any{
+		"exception": exceptionValues("TimeoutError", "slow"),
+	}))
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	got, _, err := in.store.BulkIssueAction(in.ctx, in.user, []string{"APP-1", "APP-2", "APP-1"}, "resolve", nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Updated != 1 || len(got.Skipped) != 1 || got.Skipped[0] != "APP-1" || len(got.Errors) != 0 {
+		t.Fatalf("resolve mixed: %+v", got)
+	}
+	if in.issue("APP-2").Status != "resolved" {
+		t.Fatalf("APP-2 status %s", in.issue("APP-2").Status)
+	}
+
+	missing, _, err := in.store.BulkIssueAction(in.ctx, in.user, []string{"APP-9"}, "resolve", nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if missing.Updated != 0 || len(missing.Errors) != 1 || missing.Errors[0].ID != "APP-9" || missing.Errors[0].Error != "not found" {
+		t.Fatalf("missing: %+v", missing)
+	}
+
+	if _, _, err := in.store.BulkIssueAction(in.ctx, in.user, nil, "resolve", nil, nil, nil); !errors.Is(err, ErrBadRequest) {
+		t.Fatalf("empty ids: %v", err)
+	}
+	tooMany := make([]string, 101)
+	for i := range tooMany {
+		tooMany[i] = fmt.Sprintf("APP-%d", i+1)
+	}
+	if _, _, err := in.store.BulkIssueAction(in.ctx, in.user, tooMany, "resolve", nil, nil, nil); !errors.Is(err, ErrBadRequest) {
+		t.Fatalf("too many: %v", err)
+	}
+}
+
 func TestSlackActionJobsRespectFlags(t *testing.T) {
 	in := setupInstall(t)
 	org, err := in.store.GetOrg(in.ctx, in.user.OrganisationID)
