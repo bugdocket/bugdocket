@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Bell, BellOff, CircleCheck, FolderKanban, RotateCcw, User } from 'lucide-react'
+import { Bell, BellOff, CircleCheck, FolderKanban, ListX, RotateCcw, User } from 'lucide-react'
 import { useState } from 'react'
 import {
   AssignPersonDialog,
@@ -95,7 +95,8 @@ export function IssueBulkActions({
           Move to project
         </DropdownMenuItem>
       </ActionsMenu>
-      <Button type="button" variant="ghost" size="sm" onClick={onClear}>
+      <Button type="button" variant="outline" size="sm" onClick={onClear}>
+        <ListX className="size-3.5" />
         Clear
       </Button>
       {act.error ? <p className="text-sm text-destructive">{act.error.message}</p> : null}
