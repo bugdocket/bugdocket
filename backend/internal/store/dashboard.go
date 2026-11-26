@@ -17,14 +17,17 @@ type Dashboard struct {
 	Assignees          []DashboardAssignee `json:"assignees"`
 }
 
+const ingestDailyDays = 30
+
 // DashboardIngested is API JSON for event ingest counts in UTC calendar windows.
 type DashboardIngested struct {
-	Today         int `json:"today"`
-	TodayPrev     int `json:"today_prev"`
-	ThisWeek      int `json:"this_week"`
-	ThisWeekPrev  int `json:"this_week_prev"`
-	ThisMonth     int `json:"this_month"`
-	ThisMonthPrev int `json:"this_month_prev"`
+	Today         int           `json:"today"`
+	TodayPrev     int           `json:"today_prev"`
+	ThisWeek      int           `json:"this_week"`
+	ThisWeekPrev  int           `json:"this_week_prev"`
+	ThisMonth     int           `json:"this_month"`
+	ThisMonthPrev int           `json:"this_month_prev"`
+	Daily         []TrendBucket `json:"daily"`
 }
 
 // DashboardProject is API JSON for one live project (or the unassigned bucket) issue status breakdown.
@@ -93,17 +96,35 @@ func dashboardOrgScope(alias string, user User) (string, []any) {
 	return cond, args
 }
 
+func ingestDailyStart(now time.Time) time.Time {
+	today, _, _ := utcWindows(now)
+	return today.AddDate(0, 0, -(ingestDailyDays - 1))
+}
+
+func fillDailyBuckets(start time.Time, days int, byDay map[string]int) []TrendBucket {
+	out := make([]TrendBucket, 0, days)
+	for i := 0; i < days; i++ {
+		d := start.AddDate(0, 0, i).Format("2006-01-02")
+		out = append(out, TrendBucket{Date: d, Count: byDay[d]})
+	}
+	return out
+}
+
 func (s *Store) Dashboard(ctx context.Context, user User) (Dashboard, error) {
 	out := Dashboard{
 		Projects:  []DashboardProject{},
 		Assignees: []DashboardAssignee{},
 	}
+	out.Ingested.Daily = []TrendBucket{}
 	now := time.Now().UTC()
 	today, _, _ := utcWindows(now)
 	if err := s.dashboardQueue(ctx, user, today, &out); err != nil {
 		return out, wrap("dashboard", err)
 	}
 	if err := s.dashboardIngest(ctx, user, ingestWindowsAt(now), &out); err != nil {
+		return out, wrap("dashboard", err)
+	}
+	if err := s.dashboardIngestDaily(ctx, user, ingestDailyStart(now), &out); err != nil {
 		return out, wrap("dashboard", err)
 	}
 	if err := s.dashboardProjects(ctx, user, &out); err != nil {
@@ -154,6 +175,36 @@ func (s *Store) dashboardIngest(ctx context.Context, user User, w ingestWindows,
 		&out.Ingested.ThisWeek, &out.Ingested.ThisWeekPrev,
 		&out.Ingested.ThisMonth, &out.Ingested.ThisMonthPrev,
 	)
+}
+
+func (s *Store) dashboardIngestDaily(ctx context.Context, user User, start time.Time, out *Dashboard) error {
+	cond, args := dashboardOrgScope("e", user)
+	n := len(args) + 1
+	args = append(args, start)
+	rows, err := s.pool.Query(ctx, `
+		SELECT (e.received_at AT TIME ZONE 'UTC')::date::text, count(*)::int
+		FROM events e
+		WHERE `+cond+`
+			AND e.received_at >= $`+itoa(n)+`
+		GROUP BY 1`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	byDay := map[string]int{}
+	for rows.Next() {
+		var day string
+		var count int
+		if err := rows.Scan(&day, &count); err != nil {
+			return err
+		}
+		byDay[day] = count
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	out.Ingested.Daily = fillDailyBuckets(start, ingestDailyDays, byDay)
+	return nil
 }
 
 func (s *Store) dashboardProjects(ctx context.Context, user User, out *Dashboard) error {

@@ -17,6 +17,14 @@ func TestDashboardEmpty(t *testing.T) {
 	if got.Ingested.Today != 0 || got.Ingested.ThisWeek != 0 || got.Ingested.ThisMonth != 0 {
 		t.Fatalf("ingested %+v", got.Ingested)
 	}
+	if len(got.Ingested.Daily) != ingestDailyDays {
+		t.Fatalf("daily len %d", len(got.Ingested.Daily))
+	}
+	for _, d := range got.Ingested.Daily {
+		if d.Count != 0 {
+			t.Fatalf("daily %+v", d)
+		}
+	}
 	if got.Projects == nil || len(got.Projects) != 0 {
 		t.Fatalf("projects %#v", got.Projects)
 	}
@@ -78,6 +86,12 @@ func TestDashboardAggregates(t *testing.T) {
 	}
 	if got.Ingested.Today != 5 || got.Ingested.ThisWeek < got.Ingested.Today || got.Ingested.ThisMonth < got.Ingested.ThisWeek {
 		t.Fatalf("ingested %+v", got.Ingested)
+	}
+	if len(got.Ingested.Daily) != ingestDailyDays {
+		t.Fatalf("daily len %d", len(got.Ingested.Daily))
+	}
+	if last := got.Ingested.Daily[len(got.Ingested.Daily)-1]; last.Count != got.Ingested.Today {
+		t.Fatalf("daily today %+v ingested %d", last, got.Ingested.Today)
 	}
 
 	byKey := map[string]DashboardProject{}
@@ -239,5 +253,40 @@ func TestDashboardNewTodayUsesFirstSeen(t *testing.T) {
 	}
 	if got.Open != 2 {
 		t.Fatalf("open %d", got.Open)
+	}
+}
+
+func TestDashboardIngestDaily(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, nil))
+	in.ingest(eventJSON(t, map[string]any{"exception": exceptionValues("TimeoutError", "slow")}))
+	start := ingestDailyStart(time.Now().UTC())
+	if _, err := in.store.pool.Exec(in.ctx, `
+		UPDATE events SET received_at = $1
+		WHERE organisation_id = $2 AND issue_id = (
+			SELECT id FROM issues WHERE organisation_id = $2 AND public_id = 'APP-2'
+		)`, start.Add(time.Hour), in.user.OrganisationID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := in.store.Dashboard(in.ctx, in.user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Ingested.Daily) != ingestDailyDays {
+		t.Fatalf("daily len %d", len(got.Ingested.Daily))
+	}
+	if got.Ingested.Daily[0].Date != start.Format("2006-01-02") || got.Ingested.Daily[0].Count != 1 {
+		t.Fatalf("first %+v", got.Ingested.Daily[0])
+	}
+	last := got.Ingested.Daily[len(got.Ingested.Daily)-1]
+	if last.Count != 1 {
+		t.Fatalf("last %+v", last)
+	}
+	sum := 0
+	for _, d := range got.Ingested.Daily {
+		sum += d.Count
+	}
+	if sum != 2 {
+		t.Fatalf("sum %d", sum)
 	}
 }

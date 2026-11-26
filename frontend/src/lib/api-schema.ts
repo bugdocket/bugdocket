@@ -1044,6 +1044,8 @@ export interface components {
             this_month: number;
             /** @description Events ingested in the previous UTC month, up to the same elapsed time. */
             this_month_prev: number;
+            /** @description Events ingested per UTC calendar day for the last 30 days, including today. Missing days are zero. */
+            daily: components["schemas"]["TrendBucket"][];
         };
         DashboardProject: {
             /** Format: uuid */

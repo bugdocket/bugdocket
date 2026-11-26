@@ -2102,7 +2102,7 @@ components:
             $ref: "#/components/schemas/DashboardAssignee"
     DashboardIngested:
       type: object
-      required: [today, today_prev, this_week, this_week_prev, this_month, this_month_prev]
+      required: [today, today_prev, this_week, this_week_prev, this_month, this_month_prev, daily]
       properties:
         today:
           type: integer
@@ -2119,6 +2119,11 @@ components:
         this_month_prev:
           type: integer
           description: Events ingested in the previous UTC month, up to the same elapsed time.
+        daily:
+          type: array
+          description: Events ingested per UTC calendar day for the last 30 days, including today. Missing days are zero.
+          items:
+            $ref: "#/components/schemas/TrendBucket"
     DashboardProject:
       type: object
       required: [name, open, muted, resolved]

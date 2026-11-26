@@ -32,6 +32,34 @@ func TestUTCWindows(t *testing.T) {
 	}
 }
 
+func TestFillDailyBuckets(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	got := fillDailyBuckets(start, 3, map[string]int{"2026-11-02": 4})
+	if len(got) != 3 {
+		t.Fatalf("len %d", len(got))
+	}
+	if got[0] != (TrendBucket{Date: "2026-11-01", Count: 0}) {
+		t.Fatalf("day0 %+v", got[0])
+	}
+	if got[1] != (TrendBucket{Date: "2026-11-02", Count: 4}) {
+		t.Fatalf("day1 %+v", got[1])
+	}
+	if got[2] != (TrendBucket{Date: "2026-11-03", Count: 0}) {
+		t.Fatalf("day2 %+v", got[2])
+	}
+}
+
+func TestIngestDailyStart(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 26, 15, 4, 5, 0, time.UTC)
+	got := ingestDailyStart(now)
+	want := time.Date(2026, 10, 28, 0, 0, 0, 0, time.UTC)
+	if !got.Equal(want) {
+		t.Fatalf("start %s want %s", got, want)
+	}
+}
+
 func TestIngestWindowsAtPreviousElapsed(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 15, 4, 5, 0, time.UTC)
