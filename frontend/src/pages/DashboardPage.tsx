@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import { ArrowDown, ArrowUp, Minus } from 'lucide-react'
 import { PageToolbar } from '@/components/PageToolbar'
 import { Shell } from '@/components/Shell'
 import { StatusPill } from '@/components/StatusPill'
@@ -99,23 +100,79 @@ function IngestCard({
   prior: number
   priorLabel: string
 }) {
+  const { fill, pct, dir } = ingestCompare(value, prior)
   return (
-    <Card className="grid gap-1 p-4">
+    <Card className="grid gap-3 p-4">
       <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="text-2xl font-semibold tracking-tight tabular-nums">{value.toLocaleString()}</p>
-      <p className="text-xs tabular-nums text-muted-foreground">{compareLine(value, prior, priorLabel)}</p>
+      <div className="grid gap-1">
+        <p className="text-2xl font-semibold tracking-tight tabular-nums">{value.toLocaleString()}</p>
+        <IngestDelta pct={pct} dir={dir} priorLabel={priorLabel} />
+      </div>
+      <div
+        role="meter"
+        aria-label={`${label} compared with ${priorLabel}`}
+        aria-valuemin={0}
+        aria-valuemax={Math.max(value, prior, 1)}
+        aria-valuenow={value}
+        className="h-2 overflow-hidden rounded-full bg-muted"
+      >
+        <div
+          className={cn(
+            'h-full rounded-full',
+            dir === 'up' && 'bg-ok',
+            dir === 'down' && 'bg-open',
+            dir === 'flat' && 'bg-primary',
+          )}
+          style={{ width: `${fill}%` }}
+        />
+      </div>
+      <p className="text-xs tabular-nums text-muted-foreground">
+        {prior.toLocaleString()} {priorLabel}
+      </p>
     </Card>
   )
 }
 
-function compareLine(value: number, prior: number, priorLabel: string) {
-  if (prior === 0 && value === 0) return `0 ${priorLabel}`
-  if (prior === 0) return `up from 0 ${priorLabel}`
-  if (value === 0) return `down from ${prior.toLocaleString()} ${priorLabel}`
+function IngestDelta({
+  pct,
+  dir,
+  priorLabel,
+}: {
+  pct: number | null
+  dir: 'up' | 'down' | 'flat'
+  priorLabel: string
+}) {
+  const Icon = dir === 'up' ? ArrowUp : dir === 'down' ? ArrowDown : Minus
+  const label =
+    dir === 'flat'
+      ? `same as ${priorLabel}`
+      : pct == null
+        ? `${dir} from 0 ${priorLabel}`
+        : `${dir} ${Math.abs(pct)}% vs ${priorLabel}`
+  return (
+    <span
+      aria-label={label}
+      className={cn(
+        'inline-flex items-center gap-0.5 text-xs font-medium tabular-nums',
+        dir === 'up' && 'text-ok',
+        dir === 'down' && 'text-open',
+        dir === 'flat' && 'text-muted-foreground',
+      )}
+    >
+      <Icon className="size-3" aria-hidden />
+      {pct == null ? (dir === 'flat' ? '0%' : null) : `${Math.abs(pct)}%`}
+    </span>
+  )
+}
+
+function ingestCompare(value: number, prior: number) {
+  const max = Math.max(value, prior)
+  const fill = max === 0 ? 0 : (value / max) * 100
+  if (prior === 0 && value === 0) return { fill, pct: 0, dir: 'flat' as const }
+  if (prior === 0) return { fill, pct: null, dir: 'up' as const }
   const pct = Math.round(((value - prior) / prior) * 100)
-  if (pct === 0) return `same as ${priorLabel} (${prior.toLocaleString()})`
-  const dir = pct > 0 ? 'up' : 'down'
-  return `${dir} ${Math.abs(pct)}% vs ${priorLabel} (${prior.toLocaleString()})`
+  const dir = pct > 0 ? ('up' as const) : pct < 0 ? ('down' as const) : ('flat' as const)
+  return { fill, pct, dir }
 }
 
 function StatCard({
