@@ -183,6 +183,42 @@ func TestDashboardIngestWindows(t *testing.T) {
 	}
 }
 
+func TestDashboardIngestPreviousElapsed(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, nil))
+	in.ingest(eventJSON(t, map[string]any{"exception": exceptionValues("TimeoutError", "slow")}))
+	in.ingest(eventJSON(t, map[string]any{"exception": exceptionValues("AuthError", "denied")}))
+
+	w := ingestWindowsAt(time.Now().UTC())
+	midPrevDay := w.prevDayStart.Add(w.prevDayEnd.Sub(w.prevDayStart) / 2)
+	afterPrevDay := w.prevDayEnd.Add(time.Hour)
+	if _, err := in.store.pool.Exec(in.ctx, `
+		UPDATE events SET received_at = $1
+		WHERE organisation_id = $2 AND issue_id = (
+			SELECT id FROM issues WHERE organisation_id = $2 AND public_id = 'APP-2'
+		)`, midPrevDay, in.user.OrganisationID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.store.pool.Exec(in.ctx, `
+		UPDATE events SET received_at = $1
+		WHERE organisation_id = $2 AND issue_id = (
+			SELECT id FROM issues WHERE organisation_id = $2 AND public_id = 'APP-3'
+		)`, afterPrevDay, in.user.OrganisationID); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := in.store.Dashboard(in.ctx, in.user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Ingested.Today != 1 {
+		t.Fatalf("today %d", got.Ingested.Today)
+	}
+	if got.Ingested.TodayPrev != 1 {
+		t.Fatalf("today prev %d", got.Ingested.TodayPrev)
+	}
+}
+
 func TestDashboardNewTodayUsesFirstSeen(t *testing.T) {
 	in := setupInstall(t)
 	old := time.Now().UTC().Add(-48 * time.Hour).Format(time.RFC3339Nano)

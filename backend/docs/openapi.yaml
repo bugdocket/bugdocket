@@ -2102,14 +2102,23 @@ components:
             $ref: "#/components/schemas/DashboardAssignee"
     DashboardIngested:
       type: object
-      required: [today, this_week, this_month]
+      required: [today, today_prev, this_week, this_week_prev, this_month, this_month_prev]
       properties:
         today:
           type: integer
+        today_prev:
+          type: integer
+          description: Events ingested in the previous UTC day, up to the same elapsed time.
         this_week:
           type: integer
+        this_week_prev:
+          type: integer
+          description: Events ingested in the previous UTC week, up to the same elapsed time.
         this_month:
           type: integer
+        this_month_prev:
+          type: integer
+          description: Events ingested in the previous UTC month, up to the same elapsed time.
     DashboardProject:
       type: object
       required: [name, open, muted, resolved]

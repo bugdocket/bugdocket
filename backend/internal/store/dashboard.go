@@ -19,9 +19,12 @@ type Dashboard struct {
 
 // DashboardIngested is API JSON for event ingest counts in UTC calendar windows.
 type DashboardIngested struct {
-	Today     int `json:"today"`
-	ThisWeek  int `json:"this_week"`
-	ThisMonth int `json:"this_month"`
+	Today         int `json:"today"`
+	TodayPrev     int `json:"today_prev"`
+	ThisWeek      int `json:"this_week"`
+	ThisWeekPrev  int `json:"this_week_prev"`
+	ThisMonth     int `json:"this_month"`
+	ThisMonthPrev int `json:"this_month_prev"`
 }
 
 // DashboardProject is API JSON for one live project (or the unassigned bucket) issue status breakdown.
@@ -54,6 +57,27 @@ func utcWindows(now time.Time) (today, week, month time.Time) {
 	return today, week, month
 }
 
+type ingestWindows struct {
+	today, week, month           time.Time
+	prevDayStart, prevDayEnd     time.Time
+	prevWeekStart, prevWeekEnd   time.Time
+	prevMonthStart, prevMonthEnd time.Time
+}
+
+func ingestWindowsAt(now time.Time) ingestWindows {
+	now = now.UTC()
+	today, week, month := utcWindows(now)
+	prevDay := today.AddDate(0, 0, -1)
+	prevWeek := week.AddDate(0, 0, -7)
+	prevMonth := month.AddDate(0, -1, 0)
+	return ingestWindows{
+		today: today, week: week, month: month,
+		prevDayStart: prevDay, prevDayEnd: prevDay.Add(now.Sub(today)),
+		prevWeekStart: prevWeek, prevWeekEnd: prevWeek.Add(now.Sub(week)),
+		prevMonthStart: prevMonth, prevMonthEnd: prevMonth.Add(now.Sub(month)),
+	}
+}
+
 func dashboardOrgScope(alias string, user User) (string, []any) {
 	cond := alias + `.organisation_id = $1`
 	args := []any{user.OrganisationID}
@@ -72,11 +96,12 @@ func (s *Store) Dashboard(ctx context.Context, user User) (Dashboard, error) {
 		Projects:  []DashboardProject{},
 		Assignees: []DashboardAssignee{},
 	}
-	today, week, month := utcWindows(time.Now())
+	now := time.Now().UTC()
+	today, _, _ := utcWindows(now)
 	if err := s.dashboardQueue(ctx, user, today, &out); err != nil {
 		return out, wrap("dashboard", err)
 	}
-	if err := s.dashboardIngest(ctx, user, today, week, month, &out); err != nil {
+	if err := s.dashboardIngest(ctx, user, ingestWindowsAt(now), &out); err != nil {
 		return out, wrap("dashboard", err)
 	}
 	if err := s.dashboardProjects(ctx, user, &out); err != nil {
@@ -104,17 +129,29 @@ func (s *Store) dashboardQueue(ctx context.Context, user User, today time.Time, 
 		&out.Open, &out.NewToday, &out.Regressed, &out.UnassignedProject, &out.UnassignedAssignee)
 }
 
-func (s *Store) dashboardIngest(ctx context.Context, user User, today, week, month time.Time, out *Dashboard) error {
+func (s *Store) dashboardIngest(ctx context.Context, user User, w ingestWindows, out *Dashboard) error {
 	cond, args := dashboardOrgScope("e", user)
 	n := len(args)
-	args = append(args, today, week, month)
+	args = append(args,
+		w.today, w.week, w.month,
+		w.prevDayStart, w.prevDayEnd,
+		w.prevWeekStart, w.prevWeekEnd,
+		w.prevMonthStart, w.prevMonthEnd,
+	)
 	return s.pool.QueryRow(ctx, `
 		SELECT
 			count(*) FILTER (WHERE e.received_at >= $`+itoa(n+1)+`),
+			count(*) FILTER (WHERE e.received_at >= $`+itoa(n+4)+` AND e.received_at < $`+itoa(n+5)+`),
 			count(*) FILTER (WHERE e.received_at >= $`+itoa(n+2)+`),
-			count(*) FILTER (WHERE e.received_at >= $`+itoa(n+3)+`)
+			count(*) FILTER (WHERE e.received_at >= $`+itoa(n+6)+` AND e.received_at < $`+itoa(n+7)+`),
+			count(*) FILTER (WHERE e.received_at >= $`+itoa(n+3)+`),
+			count(*) FILTER (WHERE e.received_at >= $`+itoa(n+8)+` AND e.received_at < $`+itoa(n+9)+`)
 		FROM events e
-		WHERE `+cond, args...).Scan(&out.Ingested.Today, &out.Ingested.ThisWeek, &out.Ingested.ThisMonth)
+		WHERE `+cond, args...).Scan(
+		&out.Ingested.Today, &out.Ingested.TodayPrev,
+		&out.Ingested.ThisWeek, &out.Ingested.ThisWeekPrev,
+		&out.Ingested.ThisMonth, &out.Ingested.ThisMonthPrev,
+	)
 }
 
 func (s *Store) dashboardProjects(ctx context.Context, user User, out *Dashboard) error {

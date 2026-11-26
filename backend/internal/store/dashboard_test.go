@@ -31,3 +31,22 @@ func TestUTCWindows(t *testing.T) {
 		t.Fatalf("monday today=%s week=%s", today, week)
 	}
 }
+
+func TestIngestWindowsAtPreviousElapsed(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 26, 15, 4, 5, 0, time.UTC)
+	w := ingestWindowsAt(now)
+	elapsedDay := now.Sub(w.today)
+	if !w.prevDayStart.Equal(time.Date(2026, 11, 25, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("prev day start %s", w.prevDayStart)
+	}
+	if !w.prevDayEnd.Equal(w.prevDayStart.Add(elapsedDay)) {
+		t.Fatalf("prev day end %s", w.prevDayEnd)
+	}
+	if !w.prevWeekStart.Equal(time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("prev week start %s", w.prevWeekStart)
+	}
+	if !w.prevMonthStart.Equal(time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("prev month start %s", w.prevMonthStart)
+	}
+}

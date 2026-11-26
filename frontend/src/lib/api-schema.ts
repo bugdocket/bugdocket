@@ -1036,8 +1036,14 @@ export interface components {
         };
         DashboardIngested: {
             today: number;
+            /** @description Events ingested in the previous UTC day, up to the same elapsed time. */
+            today_prev: number;
             this_week: number;
+            /** @description Events ingested in the previous UTC week, up to the same elapsed time. */
+            this_week_prev: number;
             this_month: number;
+            /** @description Events ingested in the previous UTC month, up to the same elapsed time. */
+            this_month_prev: number;
         };
         DashboardProject: {
             /** Format: uuid */
