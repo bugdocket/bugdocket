@@ -39,11 +39,12 @@ type DashboardProject struct {
 
 // DashboardAssignee is API JSON for one person's open issue count.
 type DashboardAssignee struct {
-	ID    *string  `json:"id"`
-	Name  string   `json:"name"`
-	Email *string  `json:"email"`
-	Teams []string `json:"teams"`
-	Count int      `json:"count"`
+	ID        *string  `json:"id"`
+	Name      string   `json:"name"`
+	Email     *string  `json:"email"`
+	HasAvatar bool     `json:"has_avatar"`
+	Teams     []string `json:"teams"`
+	Count     int      `json:"count"`
 }
 
 func utcWindows(now time.Time) (today, week, month time.Time) {
@@ -189,6 +190,7 @@ func (s *Store) dashboardAssignees(ctx context.Context, user User, out *Dashboar
 		SELECT i.assignee_id,
 			CASE WHEN i.assignee_id IS NULL THEN 'Unassigned' ELSE coalesce(nullif(btrim(u.name), ''), u.email) END,
 			u.email,
+			coalesce(bool_or(u.avatar IS NOT NULL), false),
 			coalesce(tn.names, '{}'),
 			count(*)
 		FROM issues i
@@ -210,7 +212,7 @@ func (s *Store) dashboardAssignees(ctx context.Context, user User, out *Dashboar
 	defer rows.Close()
 	for rows.Next() {
 		var a DashboardAssignee
-		if err := rows.Scan(&a.ID, &a.Name, &a.Email, &a.Teams, &a.Count); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.Email, &a.HasAvatar, &a.Teams, &a.Count); err != nil {
 			return err
 		}
 		if a.Teams == nil {

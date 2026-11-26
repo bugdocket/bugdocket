@@ -72,8 +72,8 @@ function sampleDash(): Dashboard {
       { id: null, key: null, name: 'Unassigned', open: 4, muted: 5, resolved: 8 },
     ],
     assignees: [
-      { id: 'u1', name: 'Alice', email: 'alice@example.com', teams: ['Engineering'], count: 24 },
-      { id: null, name: 'Unassigned', email: null, teams: [], count: 47 },
+      { id: 'u1', name: 'Alice', email: 'alice@example.com', has_avatar: true, teams: ['Engineering'], count: 24 },
+      { id: null, name: 'Unassigned', email: null, has_avatar: false, teams: [], count: 47 },
     ],
   }
 }
@@ -108,6 +108,7 @@ describe('DashboardPage', () => {
     expect(screen.getByText('1,100 yesterday')).toBeInTheDocument()
     expect(screen.getByText('PAY')).toBeInTheDocument()
     expect(screen.getByText('Alice')).toBeInTheDocument()
+    expect(screen.getByTitle('Alice')).toHaveAttribute('src', '/api/users/u1/avatar')
     expect(screen.getByText('Engineering')).toBeInTheDocument()
   })
 

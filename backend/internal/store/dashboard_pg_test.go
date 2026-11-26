@@ -112,7 +112,7 @@ func TestDashboardAggregates(t *testing.T) {
 		t.Fatalf("unassigned people %+v", last)
 	}
 	mine := got.Assignees[0]
-	if mine.ID == nil || *mine.ID != in.user.ID || mine.Count != 1 {
+	if mine.ID == nil || *mine.ID != in.user.ID || mine.Count != 1 || mine.HasAvatar {
 		t.Fatalf("owner assignee %+v", mine)
 	}
 	if len(mine.Teams) != 2 || mine.Teams[0] != "Engineering" || mine.Teams[1] != "Payments" {

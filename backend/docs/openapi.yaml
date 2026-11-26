@@ -2140,7 +2140,7 @@ components:
           type: integer
     DashboardAssignee:
       type: object
-      required: [name, count, teams]
+      required: [name, count, teams, has_avatar]
       properties:
         id:
           type: string
@@ -2151,6 +2151,8 @@ components:
         email:
           type: string
           nullable: true
+        has_avatar:
+          type: boolean
         teams:
           type: array
           items:

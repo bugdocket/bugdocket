@@ -271,7 +271,14 @@ function AssigneeList({ rows }: { rows: DashboardAssignee[] }) {
             onClick={() => navigate({ to: '/issues', search: { assignee: a.id ?? 'unassigned' } })}
             className={cn(dashRowClass, 'grid-cols-[1.75rem_minmax(0,1fr)_auto]')}
           >
-            <UserAvatar name={a.name} email={a.email ?? undefined} tone="page" className="size-6 text-[10px]" />
+            <UserAvatar
+              name={a.name}
+              email={a.email ?? undefined}
+              hasAvatar={Boolean(a.has_avatar && a.id)}
+              src={a.id ? `/api/users/${a.id}/avatar` : undefined}
+              tone="page"
+              className="size-6 text-[10px]"
+            />
             <span className="min-w-0">
               <span className="block truncate text-sm font-medium">{a.name.trim() || a.email || 'Unassigned'}</span>
               <span className="mt-0.5 flex min-h-6 flex-wrap items-center gap-1">
