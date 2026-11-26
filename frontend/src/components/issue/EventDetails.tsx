@@ -115,7 +115,9 @@ export function EventDetails({
       {event.extra && Object.keys(event.extra).length > 0 ? (
         <Card className="min-w-0">
           <h2 className="mb-2 text-sm font-medium">Extra</h2>
-          <Dump>{JSON.stringify(event.extra, null, 2)}</Dump>
+          {Object.entries(event.extra).map(([k, v]) => (
+            <Row key={k} k={k} v={extraValue(v)} />
+          ))}
         </Card>
       ) : null}
       {event.breadcrumbs?.length ? (
@@ -158,6 +160,12 @@ function Dump({ children, className }: { children: string; className?: string })
       {children}
     </pre>
   )
+}
+
+function extraValue(v: unknown) {
+  if (v == null) return null
+  if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return String(v)
+  return JSON.stringify(v)
 }
 
 function Row({ k, v }: { k: string; v?: string | null }) {

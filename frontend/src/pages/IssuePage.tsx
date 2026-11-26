@@ -3,6 +3,8 @@ import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { ContextBreakdown } from '@/components/issue/ContextBreakdown'
+import { contextSummary } from '@/components/issue/context'
 import { EventDetails } from '@/components/issue/EventDetails'
 import { EventList } from '@/components/issue/EventList'
 import { GroupingPanel } from '@/components/issue/GroupingPanel'
@@ -43,6 +45,7 @@ export function IssuePage({ id }: { id: string }) {
   const from = useRouterState({ select: (s) => s.location.state.fromProject })
   const [tab, setTab] = useState<Tab>('details')
   const [eventId, setEventId] = useState<string | undefined>()
+  const [focusKey, setFocusKey] = useState<string>()
   const q = useQuery({ queryKey: ['issue-detail', id, eventId ?? ''], queryFn: () => api.issue(id, eventId) })
 
   if (q.isLoading) {
@@ -72,6 +75,13 @@ export function IssuePage({ id }: { id: string }) {
     if (match) selectEvent(match.event_id)
   }
 
+  function jumpContext(key: string) {
+    setTab('tags')
+    setFocusKey(key)
+  }
+
+  const spreads = (q.data.context ?? []).filter((g) => g.kind === 'spread')
+
   return (
     <Shell>
       <IssuesBackLink from={from} />
@@ -99,6 +109,14 @@ export function IssuePage({ id }: { id: string }) {
       </div>
       <p className="mt-3 text-sm text-muted-foreground">
         {issue.count} times
+        {spreads.map((g) => (
+          <span key={g.key}>
+            {' · '}
+            <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => jumpContext(g.key)}>
+              {contextSummary(g.key, g.distinct)}
+            </button>
+          </span>
+        ))}
         {issue.last_release ? ` · ${issue.count_in_current_release} since the ${issue.last_release} release` : ''}
         {issue.culprit ? ` · ${issue.culprit}` : ''}
       </p>
@@ -118,7 +136,10 @@ export function IssuePage({ id }: { id: string }) {
           <EventList data={q.data} onSelect={selectEvent} />
         </TabsContent>
         <TabsContent value="tags" className="mt-6 min-w-0">
-          <TagBreakdown tags={q.data.tags} />
+          <div className="grid gap-8">
+            <TagBreakdown tags={q.data.tags} />
+            <ContextBreakdown issueId={issue.public_id} context={q.data.context ?? []} focusKey={focusKey} />
+          </div>
         </TabsContent>
         <TabsContent value="grouping" className="mt-6 min-w-0">
           <GroupingPanel grouping={q.data.grouping} />
