@@ -1,0 +1,78 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RoutingRule } from '@/lib/api'
+import { RuleDetailPage } from './RuleDetailPage'
+
+const navigate = vi.fn()
+
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => navigate,
+  Link: ({ children }: { children?: ReactNode }) => <a href="#">{children}</a>,
+}))
+
+vi.mock('@/lib/api', () => ({
+  api: {
+    routingRule: vi.fn(),
+    projects: vi.fn(),
+    ingestKeys: vi.fn(),
+    updateRoutingRule: vi.fn(),
+    deleteRoutingRule: vi.fn(),
+  },
+}))
+
+import { api } from '@/lib/api'
+
+const rule: RoutingRule = {
+  id: 'r1',
+  name: 'Production → PAY',
+  project_id: 'p1',
+  project_name: 'Payments',
+  position: 0,
+  enabled: true,
+  conditions: { all: [{ field: 'environment', value: 'production', op: 'eq' }] },
+}
+
+function wrap(ui: ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return <QueryClientProvider client={client}>{ui}</QueryClientProvider>
+}
+
+describe('RuleDetailPage', () => {
+  beforeEach(() => {
+    navigate.mockReset()
+    vi.mocked(api.routingRule).mockResolvedValue(rule)
+    vi.mocked(api.projects).mockResolvedValue([
+      {
+        id: 'p1',
+        name: 'Payments',
+        slug: 'payments',
+        key: 'PAY',
+        team_id: 't1',
+        team_name: 'Ops',
+        is_default: true,
+        archived: false,
+        open_count: 0,
+        slack_quiet_environments: [],
+      },
+    ])
+    vi.mocked(api.ingestKeys).mockResolvedValue([])
+    vi.mocked(api.updateRoutingRule).mockResolvedValue(rule)
+  })
+
+  it('returns to the routing list after a successful save', async () => {
+    render(wrap(<RuleDetailPage id="r1" />))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/settings/rules' }))
+    expect(api.updateRoutingRule).toHaveBeenCalled()
+  })
+
+  it('stays on the page when save fails', async () => {
+    vi.mocked(api.updateRoutingRule).mockRejectedValue(new Error('name is required'))
+    render(wrap(<RuleDetailPage id="r1" />))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('name is required')).toBeInTheDocument()
+    expect(navigate).not.toHaveBeenCalled()
+  })
+})

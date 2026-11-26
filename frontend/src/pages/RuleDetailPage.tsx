@@ -41,6 +41,7 @@ export function RuleDetailPage({ id }: { id: string }) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['routing-rules'] })
       qc.invalidateQueries({ queryKey: ['routing-rule', id] })
+      navigate({ to: '/settings/rules' })
     },
   })
   const del = useMutation({
