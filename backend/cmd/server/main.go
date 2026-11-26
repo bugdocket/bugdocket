@@ -33,7 +33,11 @@ func main() {
 	}
 	defer st.Close()
 
-	srv := &httpapi.Server{Store: st, PublicURL: publicURL, Frontend: frontend, Log: log, Slack: slack.New()}
+	cli := slack.New()
+	if u := os.Getenv("SLACK_API_BASE"); u != "" {
+		cli.BaseURL = u
+	}
+	srv := &httpapi.Server{Store: st, PublicURL: publicURL, Frontend: frontend, Log: log, Slack: cli}
 	log.Info("bugdocket api listening", "addr", listen)
 	s := &http.Server{Addr: listen, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	if err := s.ListenAndServe(); err != nil {

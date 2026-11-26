@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCheckBotToken(t *testing.T) {
@@ -193,6 +194,25 @@ func TestCheckBotToken(t *testing.T) {
 				t.Fatalf("error %q, want substring %q", err.Error(), tc.want)
 			}
 		})
+	}
+}
+
+func TestNewTalksToSlackAPI(t *testing.T) {
+	t.Parallel()
+	cli := New()
+	if cli.BaseURL != defaultAPI {
+		t.Fatalf("BaseURL %q", cli.BaseURL)
+	}
+}
+
+func TestCheckBotTokenUnreachable(t *testing.T) {
+	t.Parallel()
+	cli := New()
+	cli.BaseURL = "http://127.0.0.1:1"
+	cli.HTTP = &http.Client{Timeout: 200 * time.Millisecond}
+	err := cli.CheckBotToken(context.Background(), "xoxb-x")
+	if err == nil || !strings.Contains(err.Error(), "could not reach Slack") {
+		t.Fatalf("got %v", err)
 	}
 }
 

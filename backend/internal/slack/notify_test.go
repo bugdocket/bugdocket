@@ -363,6 +363,37 @@ func TestReactionChange(t *testing.T) {
 	}
 }
 
+func TestPostIssueRejected(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":false,"error":"channel_not_found"}`))
+	}))
+	t.Cleanup(srv.Close)
+	cli := New()
+	cli.HTTP = srv.Client()
+	cli.BaseURL = srv.URL
+	_, err := cli.PostIssue(context.Background(), NotifyJob{
+		Token: "xoxb-ok", Channel: "#alerts", Kind: KindNew, PublicID: "PAY-1",
+	})
+	if err == nil || !strings.Contains(err.Error(), "channel_not_found") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPostIssueUnreachable(t *testing.T) {
+	t.Parallel()
+	cli := New()
+	cli.BaseURL = "http://127.0.0.1:1"
+	cli.HTTP = &http.Client{Timeout: 200 * time.Millisecond}
+	_, err := cli.PostIssue(context.Background(), NotifyJob{
+		Token: "xoxb-ok", Channel: "#alerts", Kind: KindNew, PublicID: "PAY-1",
+	})
+	if err == nil || !strings.Contains(err.Error(), "could not reach Slack") {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestMuteText(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
