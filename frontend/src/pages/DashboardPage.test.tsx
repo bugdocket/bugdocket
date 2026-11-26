@@ -32,6 +32,13 @@ vi.mock('@/lib/api', () => ({
 
 import { api } from '@/lib/api'
 
+function daily(last = 0): Dashboard['ingested']['daily'] {
+  return Array.from({ length: 30 }, (_, i) => ({
+    date: `2026-10-${String(i + 1).padStart(2, '0')}`,
+    count: i === 29 ? last : 0,
+  }))
+}
+
 function emptyDash(): Dashboard {
   return {
     ingested: {
@@ -41,6 +48,7 @@ function emptyDash(): Dashboard {
       this_week_prev: 0,
       this_month: 0,
       this_month_prev: 0,
+      daily: daily(0),
     },
     open: 0,
     new_today: 0,
@@ -61,6 +69,7 @@ function sampleDash(): Dashboard {
       this_week_prev: 9000,
       this_month: 31440,
       this_month_prev: 28000,
+      daily: daily(1284),
     },
     open: 142,
     new_today: 12,
@@ -106,6 +115,8 @@ describe('DashboardPage', () => {
     expect(screen.getByLabelText('down 10% vs last week')).toBeInTheDocument()
     expect(screen.getByLabelText('Today compared with yesterday')).toBeInTheDocument()
     expect(screen.getByText('1,100 yesterday')).toBeInTheDocument()
+    expect(screen.getByText('Last 30 days')).toBeInTheDocument()
+    expect(screen.getByLabelText('Events ingested per day, last 30 days')).toBeInTheDocument()
     expect(screen.getByText('PAY')).toBeInTheDocument()
     expect(screen.getByText('Alice')).toBeInTheDocument()
     expect(screen.getByTitle('Alice')).toHaveAttribute('src', '/api/users/u1/avatar')

@@ -1,14 +1,21 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { ArrowDown, ArrowUp, Minus } from 'lucide-react'
+import { Bar, BarChart, CartesianGrid, XAxis } from 'recharts'
 import { PageToolbar } from '@/components/PageToolbar'
 import { Shell } from '@/components/Shell'
 import { StatusPill } from '@/components/StatusPill'
 import { UserAvatar } from '@/components/UserAvatar'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
-import { api, type Dashboard, type DashboardAssignee, type DashboardProject } from '@/lib/api'
+import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
+import { api, type Dashboard, type DashboardAssignee, type DashboardProject, type TrendBucket } from '@/lib/api'
+import { formatDay } from '@/lib/time'
 import { cn } from '@/lib/utils'
+
+const ingestChartConfig = {
+  count: { label: 'Events', color: 'var(--primary)' },
+} satisfies ChartConfig
 
 const dashRowClass =
   'grid min-h-16 w-full cursor-pointer items-center gap-3 border-b border-border px-3 py-2.5 text-left last:border-b-0 hover:bg-muted/50 focus-visible:bg-navy-wash focus-visible:outline-none'
@@ -57,6 +64,7 @@ function DashboardBody({ data }: { data: Dashboard }) {
             priorLabel="last month"
           />
         </div>
+        <IngestDailyChart days={data.ingested.daily ?? []} />
       </section>
       <section className="grid gap-3">
         <div>
@@ -162,6 +170,33 @@ function IngestDelta({
       <Icon className="size-3" aria-hidden />
       {pct == null ? (dir === 'flat' ? '0%' : null) : `${Math.abs(pct)}%`}
     </span>
+  )
+}
+
+function IngestDailyChart({ days }: { days: TrendBucket[] }) {
+  return (
+    <Card className="grid gap-3 p-4">
+      <p className="text-sm font-medium">Last 30 days</p>
+      <ChartContainer
+        config={ingestChartConfig}
+        className="aspect-auto h-48 w-full"
+        aria-label="Events ingested per day, last 30 days"
+      >
+        <BarChart data={days} margin={{ left: 4, right: 4, top: 8, bottom: 0 }}>
+          <CartesianGrid vertical={false} />
+          <XAxis
+            dataKey="date"
+            tickLine={false}
+            axisLine={false}
+            minTickGap={28}
+            padding={{ left: 8, right: 8 }}
+            tickFormatter={(value) => formatDay(String(value))}
+          />
+          <ChartTooltip content={<ChartTooltipContent labelFormatter={(value) => formatDay(String(value))} />} />
+          <Bar dataKey="count" fill="var(--color-count)" radius={[3, 3, 0, 0]} />
+        </BarChart>
+      </ChartContainer>
+    </Card>
   )
 }
 
