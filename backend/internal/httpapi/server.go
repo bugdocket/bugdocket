@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"bugdocket/docs"
@@ -26,6 +27,9 @@ type Server struct {
 	UIDir     string
 	Log       *slog.Logger
 	Slack     *slack.Client
+
+	slackOnce sync.Once
+	outbound  *slack.Sender
 }
 
 func (s *Server) slackBot() *slack.Client {
@@ -33,6 +37,19 @@ func (s *Server) slackBot() *slack.Client {
 		return s.Slack
 	}
 	return slack.New()
+}
+
+// slackQueue is the process-wide per-channel pacer. A preset outbound (tests)
+// is kept. The worker for each channel lives until the process exits.
+func (s *Server) slackQueue() *slack.Sender {
+	s.slackOnce.Do(func() {
+		if s.outbound != nil {
+			return
+		}
+		s.outbound = slack.NewSender(s.deliverSlack)
+		s.outbound.Log = s.log()
+	})
+	return s.outbound
 }
 
 func (s *Server) log() *slog.Logger {

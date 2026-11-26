@@ -234,9 +234,15 @@ func (c *Client) postIssueCard(ctx context.Context, job NotifyJob) (PostResult, 
 }
 
 func (c *Client) postMessage(ctx context.Context, token string, payload map[string]any) (PostResult, error) {
-	resp, _, err := c.call(ctx, "chat.postMessage", token, payload)
+	resp, err := c.callWithRateLimit(ctx, "chat.postMessage", token, payload)
 	if err != nil {
+		if ctx.Err() != nil {
+			return PostResult{}, err
+		}
 		return PostResult{}, fmt.Errorf("could not reach Slack to post")
+	}
+	if resp.Error == "ratelimited" {
+		return PostResult{}, fmt.Errorf("Slack rate limited the message")
 	}
 	if !resp.OK {
 		return PostResult{}, fmt.Errorf("Slack rejected the message (%s)", slackErr(resp.Error))
@@ -248,12 +254,15 @@ func react(ctx context.Context, c *Client, method, token, channel, timestamp, na
 	if token == "" || channel == "" || timestamp == "" || name == "" {
 		return nil
 	}
-	resp, _, err := c.call(ctx, method, token, map[string]any{
+	resp, err := c.callWithRateLimit(ctx, method, token, map[string]any{
 		"channel":   channel,
 		"timestamp": timestamp,
 		"name":      name,
 	})
 	if err != nil {
+		if ctx.Err() != nil {
+			return err
+		}
 		return fmt.Errorf("could not reach Slack to update a reaction")
 	}
 	if resp.OK || resp.Error == okErr {

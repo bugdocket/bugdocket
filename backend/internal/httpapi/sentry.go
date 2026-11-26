@@ -186,36 +186,49 @@ func (s *Server) notifySlack(job *slack.NotifyJob) {
 	}
 	j := *job
 	j.Link = slack.IssueURL(s.Frontend, s.PublicURL, j.PublicID)
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-		defer cancel()
-		cli := s.slackBot()
-		posted, err := cli.PostIssue(ctx, j)
+	// Enqueue returns immediately. The lane posts at one per second so a
+	// burst of new issues does not hit Slack's per-channel posting limit.
+	s.slackQueue().Enqueue(j)
+}
+
+func (s *Server) deliverSlack(ctx context.Context, j slack.NotifyJob) error {
+	cli := s.slackBot()
+	posted, err := cli.PostIssue(ctx, j)
+	if err != nil {
+		s.log().Warn("slack notify dropped", "err", err, "issue", j.PublicID, "channel", j.Channel, "kind", string(j.Kind))
+		return err
+	}
+	if s.Store != nil && (j.Kind == slack.KindNew || j.Kind == slack.KindRegression) && j.IssueID != "" {
+		if posted.TS == "" {
+			s.log().Warn("slack notify missing message ts", "issue", j.PublicID, "channel", j.Channel)
+		} else if err := s.saveSlackParent(ctx, j, posted); err != nil {
+			s.log().Warn("slack notify parent not saved", "err", err, "issue", j.PublicID)
+		}
+	}
+	if name, add := slack.ReactionChange(j.Kind); name != "" && j.ThreadTS != "" {
+		ch := posted.Channel
+		if ch == "" {
+			ch = j.Channel
+		}
+		var err error
+		if add {
+			err = cli.AddReaction(ctx, j.Token, ch, j.ThreadTS, name)
+		} else {
+			err = cli.RemoveReaction(ctx, j.Token, ch, j.ThreadTS, name)
+		}
 		if err != nil {
-			s.log().Warn("slack notify", "err", err, "issue", j.PublicID, "channel", j.Channel)
-			return
+			s.log().Warn("slack reaction failed", "err", err, "issue", j.PublicID, "name", name)
 		}
-		if s.Store != nil && (j.Kind == slack.KindNew || j.Kind == slack.KindRegression) && j.IssueID != "" && posted.TS != "" {
-			if err := s.Store.SaveIssueSlackMessage(ctx, j.IssueID, posted.Channel, posted.TS); err != nil {
-				s.log().Warn("slack save ts", "err", err, "issue", j.PublicID)
-			}
-		}
-		if name, add := slack.ReactionChange(j.Kind); name != "" && j.ThreadTS != "" {
-			ch := posted.Channel
-			if ch == "" {
-				ch = j.Channel
-			}
-			var err error
-			if add {
-				err = cli.AddReaction(ctx, j.Token, ch, j.ThreadTS, name)
-			} else {
-				err = cli.RemoveReaction(ctx, j.Token, ch, j.ThreadTS, name)
-			}
-			if err != nil {
-				s.log().Warn("slack reaction", "err", err, "issue", j.PublicID, "name", name)
-			}
-		}
-	}()
+	}
+	return nil
+}
+
+// saveSlackParent stores the message ts used for later thread replies.
+// The timeout is so a stuck database does not hold the channel's send lane.
+func (s *Server) saveSlackParent(ctx context.Context, j slack.NotifyJob, posted slack.PostResult) error {
+	saveCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return s.Store.SaveIssueSlackMessage(saveCtx, j.IssueID, posted.Channel, posted.TS)
 }
 
 func cutLine(b []byte) (line, rest []byte, ok bool) {
