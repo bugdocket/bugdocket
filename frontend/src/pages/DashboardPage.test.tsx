@@ -16,20 +16,12 @@ vi.mock('@tanstack/react-router', () => ({
   Link: ({
     children,
     to,
-    search,
-    ...rest
+    params,
   }: {
     children?: ReactNode
     to?: string
-    search?: Record<string, string>
-  } & Record<string, unknown>) => {
-    const q = search ? `?${new URLSearchParams(search).toString()}` : ''
-    return (
-      <a href={`${String(to ?? '#')}${q}`} {...rest}>
-        {children}
-      </a>
-    )
-  },
+    params?: { key?: string }
+  }) => <a href={params?.key ? `/projects/${params.key}` : String(to ?? '#')}>{children}</a>,
 }))
 
 vi.mock('@/lib/api', () => ({
@@ -42,7 +34,14 @@ import { api } from '@/lib/api'
 
 function emptyDash(): Dashboard {
   return {
-    ingested: { today: 0, this_week: 0, this_month: 0 },
+    ingested: {
+      today: 0,
+      today_prev: 0,
+      this_week: 0,
+      this_week_prev: 0,
+      this_month: 0,
+      this_month_prev: 0,
+    },
     open: 0,
     new_today: 0,
     regressed: 0,
@@ -55,7 +54,14 @@ function emptyDash(): Dashboard {
 
 function sampleDash(): Dashboard {
   return {
-    ingested: { today: 1284, this_week: 8102, this_month: 31440 },
+    ingested: {
+      today: 1284,
+      today_prev: 1100,
+      this_week: 8102,
+      this_week_prev: 9000,
+      this_month: 31440,
+      this_month_prev: 28000,
+    },
     open: 142,
     new_today: 12,
     regressed: 3,
@@ -86,23 +92,18 @@ describe('DashboardPage', () => {
     navigate.mockReset()
   })
 
-  it('renders queue and ingest counts and click-through links', async () => {
+  it('renders ingest and issue sections with click-through', async () => {
     vi.mocked(api.dashboard).mockResolvedValue(sampleDash())
     renderPage()
-    expect(await screen.findByRole('link', { name: 'Open: 142 issues' })).toHaveAttribute('href', '/issues')
-    expect(screen.getByRole('link', { name: 'Unassigned: 47 issues' })).toHaveAttribute(
-      'href',
-      '/issues?assignee=unassigned',
-    )
-    expect(screen.getByRole('link', { name: 'No project: 17 issues' })).toHaveAttribute(
-      'href',
-      '/issues?project=unassigned',
-    )
-    expect(screen.getByText('New today').closest('a')).toBeNull()
-    expect(screen.getByText('Regressed').closest('a')).toBeNull()
+    expect(await screen.findByRole('heading', { name: 'Events ingested' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Issues' })).toBeInTheDocument()
+    expect(screen.queryByText('Windows are UTC.')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open: 142 issues' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Unassigned: 47 issues' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'No project: 17 issues' })).toBeInTheDocument()
     expect(screen.getByText('1,284')).toBeInTheDocument()
-    expect(screen.getByText('8,102')).toBeInTheDocument()
-    expect(screen.getByText('31,440')).toBeInTheDocument()
+    expect(screen.getByText('up 17% vs yesterday (1,100)')).toBeInTheDocument()
+    expect(screen.getByText('down 10% vs last week (9,000)')).toBeInTheDocument()
     expect(screen.getByText('PAY')).toBeInTheDocument()
     expect(screen.getByText('Alice')).toBeInTheDocument()
   })
@@ -110,9 +111,9 @@ describe('DashboardPage', () => {
   it('navigates from project and assignee rows', async () => {
     vi.mocked(api.dashboard).mockResolvedValue(sampleDash())
     renderPage()
-    fireEvent.click(await screen.findByText('PAY'))
+    fireEvent.click(await screen.findByRole('button', { name: 'PAY Payments' }))
     expect(navigate).toHaveBeenCalledWith({ to: '/projects/$key', params: { key: 'PAY' } })
-    fireEvent.click(screen.getByText('Alice'))
+    fireEvent.click(screen.getByRole('button', { name: 'Alice' }))
     expect(navigate).toHaveBeenCalledWith({ to: '/issues', search: { assignee: 'u1' } })
   })
 
@@ -120,6 +121,7 @@ describe('DashboardPage', () => {
     vi.mocked(api.dashboard).mockResolvedValue(emptyDash())
     renderPage()
     expect(await screen.findAllByText('No issues yet.')).toHaveLength(2)
-    expect(screen.getByRole('link', { name: 'Open: 0 issues' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open: 0 issues' })).toBeInTheDocument()
+    expect(screen.getByText('0 yesterday')).toBeInTheDocument()
   })
 })

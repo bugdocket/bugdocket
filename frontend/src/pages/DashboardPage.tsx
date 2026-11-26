@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
-import { DataTable } from '@/components/DataTable'
+import { useNavigate } from '@tanstack/react-router'
 import { PageToolbar } from '@/components/PageToolbar'
 import { Shell } from '@/components/Shell'
+import { StatusPill } from '@/components/StatusPill'
+import { UserAvatar } from '@/components/UserAvatar'
 import { Card } from '@/components/ui/card'
-import { api, type Dashboard, type DashboardProject } from '@/lib/api'
+import { api, type Dashboard, type DashboardAssignee, type DashboardProject } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 export function DashboardPage() {
@@ -13,12 +14,7 @@ export function DashboardPage() {
 
   return (
     <Shell>
-      <PageToolbar
-        title="Dashboard"
-        description="Windows are UTC."
-        onRefresh={() => dash.refetch()}
-        refreshing={dash.isFetching}
-      />
+      <PageToolbar title="Dashboard" onRefresh={() => dash.refetch()} refreshing={dash.isFetching} />
       {dash.isLoading || !d ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : (
@@ -29,114 +25,111 @@ export function DashboardPage() {
 }
 
 function DashboardBody({ data }: { data: Dashboard }) {
-  const navigate = useNavigate()
   return (
     <div className="grid gap-8">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <StatCard label="Open" value={data.open} unit="issues" to="/issues" />
-        <StatCard
-          label="Unassigned"
-          value={data.unassigned_assignee}
-          unit="issues"
-          to="/issues"
-          search={{ assignee: 'unassigned' }}
-        />
-        <StatCard
-          label="No project"
-          value={data.unassigned_project}
-          unit="issues"
-          to="/issues"
-          search={{ project: 'unassigned' }}
-        />
-        <StatCard label="New today" value={data.new_today} unit="issues" />
-        <StatCard label="Regressed" value={data.regressed} unit="issues" />
-      </div>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <StatCard label="Today" value={data.ingested.today} unit="events" />
-        <StatCard label="This week" value={data.ingested.this_week} unit="events" />
-        <StatCard label="This month" value={data.ingested.this_month} unit="events" />
-      </div>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <section className="grid min-w-0 gap-3">
-          <h2 className="text-sm font-medium">By project</h2>
-          <DataTable
-            rows={data.projects}
-            empty="No issues yet."
-            rowKey={(p) => p.key ?? 'unassigned'}
-            onRowClick={(p) => {
-              if (p.key) navigate({ to: '/projects/$key', params: { key: p.key } })
-              else navigate({ to: '/issues', search: { project: 'unassigned' } })
-            }}
-            columns={[
-              {
-                header: 'Project',
-                cell: (p) => (
-                  <span className="flex min-w-0 items-baseline gap-2">
-                    {p.key ? <span className="font-mono text-xs text-primary">{p.key}</span> : null}
-                    <span className="truncate">{p.name}</span>
-                  </span>
-                ),
-              },
-              {
-                header: 'Total',
-                className: 'w-16 text-right',
-                cell: (p) => <span className="tabular-nums">{projectTotal(p).toLocaleString()}</span>,
-              },
-              {
-                header: 'Status',
-                cell: (p) => <StatusBreakdown project={p} />,
-              },
-            ]}
+      <section className="grid gap-3">
+        <div>
+          <h2 className="text-sm font-medium">Events ingested</h2>
+          <p className="text-sm text-muted-foreground">Raw error samples received. Not unique issues.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <IngestCard
+            label="Today"
+            value={data.ingested.today}
+            prior={data.ingested.today_prev}
+            priorLabel="yesterday"
           />
-        </section>
-        <section className="grid min-w-0 gap-3">
-          <h2 className="text-sm font-medium">Assigned (open)</h2>
-          <DataTable
-            rows={data.assignees}
-            empty="No issues yet."
-            rowKey={(a) => a.id ?? 'unassigned'}
-            onRowClick={(a) => {
-              navigate({
-                to: '/issues',
-                search: { assignee: a.id ?? 'unassigned' },
-              })
-            }}
-            columns={[
-              {
-                header: 'Person',
-                cell: (a) => <span className="truncate">{a.name.trim() || a.email || 'Unassigned'}</span>,
-              },
-              {
-                header: 'Open',
-                className: 'w-16 text-right',
-                cell: (a) => <span className="tabular-nums">{a.count.toLocaleString()}</span>,
-              },
-            ]}
+          <IngestCard
+            label="This week"
+            value={data.ingested.this_week}
+            prior={data.ingested.this_week_prev}
+            priorLabel="last week"
           />
-        </section>
-      </div>
+          <IngestCard
+            label="This month"
+            value={data.ingested.this_month}
+            prior={data.ingested.this_month_prev}
+            priorLabel="last month"
+          />
+        </div>
+      </section>
+      <section className="grid gap-3">
+        <div>
+          <h2 className="text-sm font-medium">Issues</h2>
+          <p className="text-sm text-muted-foreground">Grouped work items. One issue can have many events.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <StatCard label="Open" value={data.open} to="/issues" />
+          <StatCard
+            label="Unassigned"
+            value={data.unassigned_assignee}
+            to="/issues"
+            search={{ assignee: 'unassigned' }}
+          />
+          <StatCard
+            label="No project"
+            value={data.unassigned_project}
+            to="/issues"
+            search={{ project: 'unassigned' }}
+          />
+          <StatCard label="New today" value={data.new_today} />
+          <StatCard label="Regressed" value={data.regressed} />
+        </div>
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          <ProjectList rows={data.projects} />
+          <AssigneeList rows={data.assignees} />
+        </div>
+      </section>
     </div>
   )
+}
+
+function IngestCard({
+  label,
+  value,
+  prior,
+  priorLabel,
+}: {
+  label: string
+  value: number
+  prior: number
+  priorLabel: string
+}) {
+  return (
+    <Card className="grid gap-1 p-4">
+      <p className="text-sm text-muted-foreground">{label}</p>
+      <p className="text-2xl font-semibold tracking-tight tabular-nums">{value.toLocaleString()}</p>
+      <p className="text-xs tabular-nums text-muted-foreground">{compareLine(value, prior, priorLabel)}</p>
+    </Card>
+  )
+}
+
+function compareLine(value: number, prior: number, priorLabel: string) {
+  if (prior === 0 && value === 0) return `0 ${priorLabel}`
+  if (prior === 0) return `up from 0 ${priorLabel}`
+  if (value === 0) return `down from ${prior.toLocaleString()} ${priorLabel}`
+  const pct = Math.round(((value - prior) / prior) * 100)
+  if (pct === 0) return `same as ${priorLabel} (${prior.toLocaleString()})`
+  const dir = pct > 0 ? 'up' : 'down'
+  return `${dir} ${Math.abs(pct)}% vs ${priorLabel} (${prior.toLocaleString()})`
 }
 
 function StatCard({
   label,
   value,
-  unit,
   to,
   search,
 }: {
   label: string
   value: number
-  unit: string
   to?: '/issues'
   search?: { project?: string; assignee?: string }
 }) {
+  const navigate = useNavigate()
   const inner = (
     <>
       <p className="text-sm text-muted-foreground">{label}</p>
       <p className="text-2xl font-semibold tracking-tight tabular-nums">{value.toLocaleString()}</p>
-      <p className="text-xs text-muted-foreground">{unit}</p>
     </>
   )
   const box = 'grid gap-1 p-4'
@@ -145,39 +138,113 @@ function StatCard({
   }
   return (
     <Card className="p-0">
-      <Link
-        to={to}
-        search={search}
-        className={cn(box, 'rounded-lg hover:bg-muted/50')}
-        aria-label={`${label}: ${value.toLocaleString()} ${unit}`}
+      <button
+        type="button"
+        className={cn(box, 'w-full rounded-lg text-left hover:bg-muted/50')}
+        aria-label={`${label}: ${value.toLocaleString()} issues`}
+        onClick={() => navigate({ to, search })}
       >
         {inner}
-      </Link>
+      </button>
     </Card>
+  )
+}
+
+function ProjectList({ rows }: { rows: DashboardProject[] }) {
+  const navigate = useNavigate()
+  if (!rows.length) return <EmptyList title="By project" />
+  return (
+    <div className="grid min-w-0 gap-3">
+      <h3 className="text-sm font-medium">By project</h3>
+      <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-card">
+        {rows.map((p) => {
+          const total = projectTotal(p)
+          return (
+            <button
+              key={p.key ?? 'unassigned'}
+              type="button"
+              aria-label={p.key ? `${p.key} ${p.name}` : p.name}
+              onClick={() => {
+                if (p.key) navigate({ to: '/projects/$key', params: { key: p.key } })
+                else navigate({ to: '/issues', search: { project: 'unassigned' } })
+              }}
+              className="grid w-full cursor-pointer grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-3 py-2.5 text-left last:border-b-0 hover:bg-muted/50 focus-visible:bg-navy-wash focus-visible:outline-none"
+            >
+              <span className="font-mono text-xs text-primary">{p.key ?? '—'}</span>
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium">{p.name}</span>
+                <span className="mt-0.5 flex flex-wrap gap-1">
+                  <StatusCount status="open" count={p.open} />
+                  <StatusCount status="muted" count={p.muted} />
+                  <StatusCount status="resolved" count={p.resolved} />
+                </span>
+              </span>
+              <span
+                className={cn(
+                  'text-right text-xs tabular-nums',
+                  p.open > 0 ? 'font-medium text-accent' : 'text-muted-foreground',
+                )}
+              >
+                {total.toLocaleString()}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function AssigneeList({ rows }: { rows: DashboardAssignee[] }) {
+  const navigate = useNavigate()
+  if (!rows.length) return <EmptyList title="Assigned (open)" />
+  return (
+    <div className="grid min-w-0 gap-3">
+      <h3 className="text-sm font-medium">Assigned (open issues)</h3>
+      <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-card">
+        {rows.map((a) => (
+          <button
+            key={a.id ?? 'unassigned'}
+            type="button"
+            aria-label={a.name}
+            onClick={() => navigate({ to: '/issues', search: { assignee: a.id ?? 'unassigned' } })}
+            className="grid w-full cursor-pointer grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-3 py-2.5 text-left last:border-b-0 hover:bg-muted/50 focus-visible:bg-navy-wash focus-visible:outline-none"
+          >
+            <UserAvatar name={a.name} email={a.email ?? undefined} tone="page" className="size-6 text-[10px]" />
+            <span className="truncate text-sm font-medium">{a.name.trim() || a.email || 'Unassigned'}</span>
+            <span
+              className={cn(
+                'text-right text-xs tabular-nums',
+                a.count > 0 ? 'font-medium text-accent' : 'text-muted-foreground',
+              )}
+            >
+              {a.count.toLocaleString()}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function StatusCount({ status, count }: { status: 'open' | 'muted' | 'resolved'; count: number }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <StatusPill status={status} />
+      <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
+    </span>
+  )
+}
+
+function EmptyList({ title }: { title: string }) {
+  return (
+    <div className="grid min-w-0 gap-3">
+      <h3 className="text-sm font-medium">{title}</h3>
+      <p className="text-sm text-muted-foreground">No issues yet.</p>
+    </div>
   )
 }
 
 function projectTotal(p: DashboardProject) {
   return p.open + p.muted + p.resolved
-}
-
-function StatusBreakdown({ project }: { project: DashboardProject }) {
-  const total = projectTotal(project)
-  return (
-    <div className="grid min-w-40 gap-1">
-      <div className="flex h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
-        <StatusSeg className="bg-open" value={project.open} total={total} />
-        <StatusSeg className="bg-muted-foreground/40" value={project.muted} total={total} />
-        <StatusSeg className="bg-ok" value={project.resolved} total={total} />
-      </div>
-      <p className="text-xs text-muted-foreground">
-        {project.open} open · {project.muted} muted · {project.resolved} resolved
-      </p>
-    </div>
-  )
-}
-
-function StatusSeg({ className, value, total }: { className: string; value: number; total: number }) {
-  if (!value || !total) return null
-  return <div className={className} style={{ width: `${(value / total) * 100}%` }} />
 }
