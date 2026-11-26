@@ -125,10 +125,6 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 	env := parsed.Environment
 	rel := parsed.Release
 	issueHandled := parsed.Handled != nil && *parsed.Handled
-	title := parsed.ExceptionType
-	if parsed.Message != "" {
-		title = parsed.ExceptionType + ": " + truncate(parsed.Message, 180)
-	}
 	now := time.Now().UTC()
 	out.TS = now
 	if parsed.Timestamp != "" {
@@ -137,9 +133,19 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 		}
 	}
 
-	var handled bool
-	var mutedUntil *time.Time
-	var err error
+	handled, mutedUntil, found, err := lockIssue(ctx, tx, orgID, projectID, fp, &out)
+	if err != nil {
+		return out, err
+	}
+	if !found {
+		return createIssue(ctx, tx, orgID, projectID, fp, parsed, out, env, rel, issueHandled, now)
+	}
+	return touchIssue(ctx, tx, out, handled, mutedUntil, env, rel, issueHandled, parsed.Level, now)
+}
+
+// lockIssue locks the issue for this fingerprint. found is false when no row exists.
+// FOR UPDATE locks nothing in that case, so two creators can both pass this check.
+func lockIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string, fp string, out *upsertState) (handled bool, mutedUntil *time.Time, found bool, err error) {
 	if projectID != nil {
 		err = tx.QueryRow(ctx, `
 			SELECT id, status, handled, environments, muted_until FROM issues WHERE project_id = $1 AND fingerprint = $2 FOR UPDATE`,
@@ -151,40 +157,86 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 			orgID, fp).Scan(&out.ID, &out.Status, &handled, &out.PrevEnvs, &mutedUntil)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
-		shortID, publicID, allocErr := allocIssueID(ctx, tx, orgID, projectID)
-		if allocErr != nil {
-			return out, allocErr
-		}
-		envs := []string{}
-		if env != "" {
-			envs = []string{env}
-		}
-		err = tx.QueryRow(ctx, `
-			INSERT INTO issues (
-				organisation_id, project_id, public_id, fingerprint, short_id, status, title,
-				exception_type, culprit, level, count, count_in_current_release, first_seen, last_seen,
-				first_release, last_release, last_environment, environments, handled
-			) VALUES (
-				$1,$2,$3,$4,$5,'open',$6,$7,$8,$9,1,1,$10,$10,$11,$11,$12,$13,$14
-			) RETURNING id`,
-			orgID, projectID, publicID, fp, shortID, title, nullIfEmpty(parsed.ExceptionType),
-			nullIfEmpty(parsed.Culprit), nullIfEmpty(parsed.Level), out.TS, nullIfEmpty(rel),
-			nullIfEmpty(env), envs, issueHandled,
-		).Scan(&out.ID)
-		if err != nil {
-			return out, err
-		}
-		out.Created = true
-		out.Status = "open"
-		return out, nil
+		return false, nil, false, nil
 	}
 	if err != nil {
-		return out, err
+		return false, nil, false, err
 	}
 	if out.PrevEnvs == nil {
 		out.PrevEnvs = []string{}
 	}
+	return handled, mutedUntil, true, nil
+}
 
+// createIssue inserts a new issue. A fingerprint unique violation means another
+// transaction committed the row first. The savepoint undoes this attempt, including
+// the short id it allocated, and the event is applied to the winner's issue.
+func createIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string, fp string, parsed grouping.ParsedEvent, out upsertState, env, rel string, issueHandled bool, now time.Time) (upsertState, error) {
+	if _, err := tx.Exec(ctx, "SAVEPOINT upsert_issue"); err != nil {
+		return out, err
+	}
+	shortID, publicID, err := allocIssueID(ctx, tx, orgID, projectID)
+	if err != nil {
+		if rbErr := rollbackUpsertSavepoint(ctx, tx); rbErr != nil {
+			return out, rbErr
+		}
+		return out, err
+	}
+	title := parsed.ExceptionType
+	if parsed.Message != "" {
+		title = parsed.ExceptionType + ": " + truncate(parsed.Message, 180)
+	}
+	envs := []string{}
+	if env != "" {
+		envs = []string{env}
+	}
+	err = tx.QueryRow(ctx, `
+		INSERT INTO issues (
+			organisation_id, project_id, public_id, fingerprint, short_id, status, title,
+			exception_type, culprit, level, count, count_in_current_release, first_seen, last_seen,
+			first_release, last_release, last_environment, environments, handled
+		) VALUES (
+			$1,$2,$3,$4,$5,'open',$6,$7,$8,$9,1,1,$10,$10,$11,$11,$12,$13,$14
+		) RETURNING id`,
+		orgID, projectID, publicID, fp, shortID, title, nullIfEmpty(parsed.ExceptionType),
+		nullIfEmpty(parsed.Culprit), nullIfEmpty(parsed.Level), out.TS, nullIfEmpty(rel),
+		nullIfEmpty(env), envs, issueHandled,
+	).Scan(&out.ID)
+	if err != nil {
+		if rbErr := rollbackUpsertSavepoint(ctx, tx); rbErr != nil {
+			return out, rbErr
+		}
+		if !isFingerprintConflict(err) {
+			return out, err
+		}
+		// The winner has committed. One retry is enough: this insert waited on the
+		// counter row, which the winner held until it committed.
+		handled, mutedUntil, found, lockErr := lockIssue(ctx, tx, orgID, projectID, fp, &out)
+		if lockErr != nil {
+			return out, lockErr
+		}
+		if !found {
+			return out, err
+		}
+		return touchIssue(ctx, tx, out, handled, mutedUntil, env, rel, issueHandled, parsed.Level, now)
+	}
+	if _, err := tx.Exec(ctx, "RELEASE SAVEPOINT upsert_issue"); err != nil {
+		return out, err
+	}
+	out.Created = true
+	out.Status = "open"
+	return out, nil
+}
+
+func rollbackUpsertSavepoint(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT upsert_issue"); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, "RELEASE SAVEPOINT upsert_issue")
+	return err
+}
+
+func touchIssue(ctx context.Context, tx pgx.Tx, out upsertState, handled bool, mutedUntil *time.Time, env, rel string, issueHandled bool, level string, now time.Time) (upsertState, error) {
 	newStatus := out.Status
 	var lastRegressed any
 	if out.Status == "resolved" {
@@ -195,7 +247,7 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 		newStatus = "open"
 		out.MuteExpired = true
 	}
-	_, err = tx.Exec(ctx, `
+	_, err := tx.Exec(ctx, `
 		UPDATE issues SET
 			count = count + 1,
 			count_in_current_release = CASE
@@ -218,7 +270,7 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 			muted_until = CASE WHEN $10 THEN NULL ELSE muted_until END,
 			updated_at = now()
 		WHERE id = $1`,
-		out.ID, rel, out.TS, nullIfEmpty(rel), env, issueHandled, newStatus, lastRegressed, nullIfEmpty(parsed.Level), out.MuteExpired)
+		out.ID, rel, out.TS, nullIfEmpty(rel), env, issueHandled, newStatus, lastRegressed, nullIfEmpty(level), out.MuteExpired)
 	if err != nil {
 		return out, err
 	}

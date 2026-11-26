@@ -18,6 +18,7 @@ import (
 	"bugdocket/migrations"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -36,6 +37,17 @@ func badRequest(msg string) error {
 
 func conflict(msg string) error {
 	return fmt.Errorf("%w: %s", ErrConflict, msg)
+}
+
+// isFingerprintConflict reports a unique violation on the issue fingerprint indexes.
+// Those indexes decide the winner when two transactions create the same issue.
+func isFingerprintConflict(err error) bool {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
+		return false
+	}
+	return pgErr.ConstraintName == "issues_project_fingerprint_uidx" ||
+		pgErr.ConstraintName == "issues_unassigned_fingerprint_uidx"
 }
 
 func wrap(op string, err error) error {

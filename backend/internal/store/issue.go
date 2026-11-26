@@ -657,7 +657,7 @@ func (s *Store) MoveIssue(ctx context.Context, user User, publicID string, proje
 		UPDATE issues SET project_id = $2, short_id = $3, public_id = $4, assignee_id = $5, updated_at = $6
 		WHERE id = $1`, issue.ID, projectID, shortID, newPublicID, assigneeID, now)
 	if err != nil {
-		if strings.Contains(err.Error(), "issues_project_fingerprint") || strings.Contains(err.Error(), "issues_unassigned_fingerprint") {
+		if isFingerprintConflict(err) {
 			return issue, conflict("destination already has this issue")
 		}
 		return issue, err

@@ -2,7 +2,9 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
+	"sync"
 	"testing"
 	"time"
 )
@@ -165,6 +167,105 @@ func TestIngestUnassignedWhenNoDefaultProject(t *testing.T) {
 	got := in.issue("U-1")
 	if got.ProjectID != nil {
 		t.Fatalf("project %#v", got.ProjectID)
+	}
+}
+
+func TestIngestConcurrentSameFingerprint(t *testing.T) {
+	in := setupInstall(t)
+	const workers = 8
+	const rounds = 4
+	for round := 0; round < rounds; round++ {
+		fp := fmt.Sprintf("repro-race-%d", round)
+		ingestTogether(t, in, workers, fp)
+		assertRacedIssue(t, in, fmt.Sprintf("APP-%d", round+1), workers)
+	}
+	in.ingest(eventJSON(t, map[string]any{
+		"fingerprint": []any{"repro-race-next"},
+		"message":     "boom",
+	}))
+	if got := in.issue("APP-5"); got.Count != 1 {
+		t.Fatalf("APP-5 count %d, want the next short id with no gap", got.Count)
+	}
+}
+
+func TestIngestConcurrentUnassignedFingerprint(t *testing.T) {
+	in := setupInstall(t)
+	org, err := in.store.GetOrg(in.ctx, in.user.OrganisationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty := ""
+	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, &empty, org.LinearAPIKey, org.SlackBotToken, org.SlackChannelID, org.SlackNotifyResolved, org.SlackNotifyAssigned, org.SlackNotifyMuted); err != nil {
+		t.Fatal(err)
+	}
+	const workers = 8
+	const rounds = 4
+	for round := 0; round < rounds; round++ {
+		fp := fmt.Sprintf("repro-unassigned-%d", round)
+		ingestTogether(t, in, workers, fp)
+		publicID := fmt.Sprintf("U-%d", round+1)
+		assertRacedIssue(t, in, publicID, workers)
+		if in.issue(publicID).ProjectID != nil {
+			t.Fatalf("%s assigned to a project", publicID)
+		}
+	}
+	in.ingest(eventJSON(t, map[string]any{
+		"fingerprint": []any{"repro-unassigned-next"},
+		"message":     "boom",
+	}))
+	next := in.issue("U-5")
+	if next.Count != 1 || next.ProjectID != nil {
+		t.Fatalf("U-5 count %d project %#v", next.Count, next.ProjectID)
+	}
+}
+
+func ingestTogether(t *testing.T, in *install, workers int, fingerprint string) {
+	t.Helper()
+	payloads := make([][]byte, workers)
+	for i := 0; i < workers; i++ {
+		payloads[i] = eventJSON(t, map[string]any{
+			"fingerprint": []any{fingerprint},
+			"message":     "boom",
+		})
+	}
+	start := make(chan struct{})
+	errs := make([]error, workers)
+	var wg sync.WaitGroup
+	for i := range payloads {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			_, errs[i] = in.store.Ingest(in.ctx, in.dsnID, in.pub, in.sec, payloads[i])
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("fingerprint %s worker %d: %v", fingerprint, i, err)
+		}
+	}
+}
+
+func assertRacedIssue(t *testing.T, in *install, publicID string, workers int) {
+	t.Helper()
+	got := in.issue(publicID)
+	if got.Count != int64(workers) {
+		t.Fatalf("%s count %d, want %d", publicID, got.Count, workers)
+	}
+	d := in.detail(publicID)
+	if len(d.Events) != workers {
+		t.Fatalf("%s events %d, want %d", publicID, len(d.Events), workers)
+	}
+	seen := 0
+	for _, h := range d.History {
+		if h.Kind == "first_seen" {
+			seen++
+		}
+	}
+	if seen != 1 {
+		t.Fatalf("%s first_seen %d, history %v", publicID, seen, historyKinds(d))
 	}
 }
 
