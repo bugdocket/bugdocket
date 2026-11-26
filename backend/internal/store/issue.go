@@ -98,7 +98,21 @@ type IssueList struct {
 	PageSize int     `json:"page_size"`
 }
 
-// IssueBulkActionResult is API JSON for POST /api/issues/actions.
+// IssuePatch is a partial update for PATCH /api/issues/{id} and PATCH /api/issues.
+type IssuePatch struct {
+	Status      *string
+	AssigneeID  *string
+	HasAssignee bool
+	ProjectID   *string
+	HasProject  bool
+	MutedUntil  *time.Time
+}
+
+func (p IssuePatch) empty() bool {
+	return p.Status == nil && !p.HasAssignee && !p.HasProject
+}
+
+// IssueBulkActionResult is API JSON for PATCH /api/issues.
 type IssueBulkActionResult struct {
 	Updated int                    `json:"updated"`
 	Skipped []string               `json:"skipped"`
@@ -794,6 +808,138 @@ func (s *Store) applyIssueAction(ctx context.Context, user User, publicID, actio
 	default:
 		return Issue{}, nil, badRequest("unknown action")
 	}
+}
+
+func statusAction(current, want string) (string, error) {
+	switch want {
+	case "resolved":
+		if current == "resolved" {
+			return "", nil
+		}
+		return "resolve", nil
+	case "muted":
+		if current == "muted" {
+			return "", nil
+		}
+		return "mute", nil
+	case "open":
+		switch current {
+		case "open":
+			return "", nil
+		case "muted":
+			return "unmute", nil
+		case "resolved":
+			return "unresolve", nil
+		default:
+			return "unresolve", nil
+		}
+	default:
+		return "", badRequest("status must be open, muted, or resolved")
+	}
+}
+
+// PatchIssue applies a partial update: status, assignee, and/or project.
+func (s *Store) PatchIssue(ctx context.Context, user User, publicID string, patch IssuePatch) (Issue, []*slack.NotifyJob, error) {
+	if patch.empty() {
+		return Issue{}, nil, badRequest("no fields to update")
+	}
+	issue, err := s.lookupIssue(ctx, user, publicID)
+	if err != nil {
+		return issue, nil, err
+	}
+	id := publicID
+	var jobs []*slack.NotifyJob
+	if patch.Status != nil {
+		action, err := statusAction(issue.Status, *patch.Status)
+		if err != nil {
+			return issue, nil, err
+		}
+		if action != "" {
+			var until *time.Time
+			if action == "mute" {
+				until = patch.MutedUntil
+			}
+			next, job, err := s.SetIssueStatus(ctx, user, id, action, until)
+			if err != nil {
+				return issue, nil, err
+			}
+			issue = next
+			if job != nil {
+				jobs = append(jobs, job)
+			}
+		}
+	}
+	if patch.HasAssignee {
+		next, job, err := s.AssignIssue(ctx, user, id, patch.AssigneeID)
+		if err != nil {
+			return issue, nil, err
+		}
+		issue = next
+		if job != nil {
+			jobs = append(jobs, job)
+		}
+	}
+	if patch.HasProject {
+		next, err := s.MoveIssue(ctx, user, id, patch.ProjectID)
+		if err != nil {
+			return issue, nil, err
+		}
+		issue = next
+	}
+	return issue, jobs, nil
+}
+
+// PatchIssues applies the same partial update to many public ids.
+func (s *Store) PatchIssues(ctx context.Context, user User, ids []string, patch IssuePatch) (IssueBulkActionResult, []*slack.NotifyJob, error) {
+	out := IssueBulkActionResult{Skipped: []string{}, Errors: []IssueBulkActionError{}}
+	ids = uniquePublicIDs(ids)
+	if len(ids) == 0 {
+		return out, nil, badRequest("ids required")
+	}
+	if len(ids) > maxIssuePageSize {
+		return out, nil, badRequest("too many ids")
+	}
+	if patch.empty() {
+		return out, nil, badRequest("no fields to update")
+	}
+	if patch.Status != nil {
+		if _, err := statusAction("open", *patch.Status); err != nil {
+			return out, nil, err
+		}
+	}
+	var jobs []*slack.NotifyJob
+	for _, id := range ids {
+		before, err := s.lookupIssue(ctx, user, id)
+		if err != nil {
+			out.Errors = append(out.Errors, IssueBulkActionError{ID: id, Error: bulkErrMsg(err)})
+			continue
+		}
+		after, itemJobs, err := s.PatchIssue(ctx, user, id, patch)
+		if err != nil {
+			out.Errors = append(out.Errors, IssueBulkActionError{ID: id, Error: bulkErrMsg(err)})
+			continue
+		}
+		if patchUnchanged(before, after, patch) {
+			out.Skipped = append(out.Skipped, id)
+			continue
+		}
+		out.Updated++
+		jobs = append(jobs, itemJobs...)
+	}
+	return out, jobs, nil
+}
+
+func patchUnchanged(before, after Issue, patch IssuePatch) bool {
+	if patch.Status != nil && before.Status != after.Status {
+		return false
+	}
+	if patch.HasAssignee && !sameOpt(before.AssigneeID, after.AssigneeID) {
+		return false
+	}
+	if patch.HasProject && (before.PublicID != after.PublicID || !sameOpt(before.ProjectID, after.ProjectID)) {
+		return false
+	}
+	return true
 }
 
 // BulkIssueAction applies one issue action to many public ids and returns per-id outcomes.

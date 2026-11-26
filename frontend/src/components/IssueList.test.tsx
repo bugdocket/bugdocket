@@ -22,7 +22,7 @@ vi.mock('@/hooks/use-mobile', () => ({
 
 vi.mock('@/lib/api', () => ({
   api: {
-    issueBulkAction: vi.fn(),
+    patchIssues: vi.fn(),
     issueAssignees: vi.fn(),
     projects: vi.fn(),
   },
@@ -192,7 +192,7 @@ describe('IssueList bulk selection', () => {
   })
 
   it('applies an action to ids from more than one page', async () => {
-    vi.mocked(api.issueBulkAction).mockResolvedValue({ updated: 2, skipped: [], errors: [] })
+    vi.mocked(api.patchIssues).mockResolvedValue({ updated: 2, skipped: [], errors: [] })
     const { rerender } = renderList({
       issues: [issue(1), issue(2)],
       page: 1,
@@ -204,9 +204,9 @@ describe('IssueList bulk selection', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select APP-3' }))
     await userEvent.click(screen.getByRole('button', { name: 'Actions' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Resolve' }))
-    expect(api.issueBulkAction).toHaveBeenCalledWith({
+    expect(api.patchIssues).toHaveBeenCalledWith({
       ids: ['APP-1', 'APP-3'],
-      action: 'resolve',
+      status: 'resolved',
     })
   })
 })

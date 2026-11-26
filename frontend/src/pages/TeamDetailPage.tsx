@@ -13,8 +13,8 @@ import { api } from '@/lib/api'
 export function TeamDetailPage({ id }: { id: string }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const teams = useQuery({ queryKey: ['teams'], queryFn: api.teams })
-  const team = teams.data?.find((t) => t.id === id)
+  const teamQ = useQuery({ queryKey: ['team', id], queryFn: () => api.team(id) })
+  const team = teamQ.data
   const [name, setName] = useState('')
   const [linear, setLinear] = useState('')
 
@@ -26,7 +26,10 @@ export function TeamDetailPage({ id }: { id: string }) {
 
   const save = useMutation({
     mutationFn: () => api.updateTeam(id, { name, linear_team_id: linear }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['teams'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['teams'] })
+      qc.invalidateQueries({ queryKey: ['team', id] })
+    },
   })
   const archive = useMutation({
     mutationFn: () => api.archiveTeam(id),
@@ -37,7 +40,7 @@ export function TeamDetailPage({ id }: { id: string }) {
     },
   })
 
-  if (teams.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
+  if (teamQ.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
   if (!team) return <p className="text-sm text-destructive">Team not found.</p>
 
   return (

@@ -99,12 +99,12 @@ export interface paths {
         /** Current user */
         get: operations["getMe"];
         put?: never;
-        /** Update current user */
-        post: operations["postMe"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update current user */
+        patch: operations["patchMe"];
         trace?: never;
     };
     "/api/me/avatar": {
@@ -116,9 +116,9 @@ export interface paths {
         };
         /** Current user picture */
         get: operations["getMeAvatar"];
-        put?: never;
-        /** Upload current user picture */
-        post: operations["postMeAvatar"];
+        /** Replace current user picture */
+        put: operations["putMeAvatar"];
+        post?: never;
         /** Remove current user picture */
         delete: operations["deleteMeAvatar"];
         options?: never;
@@ -153,9 +153,9 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        post?: never;
         /** Revoke personal API token */
-        post: operations["postMeToken"];
-        delete?: never;
+        delete: operations["deleteMeToken"];
         options?: never;
         head?: never;
         patch?: never;
@@ -171,12 +171,12 @@ export interface paths {
         /** Organisation */
         get: operations["getOrg"];
         put?: never;
-        /** Update organisation */
-        post: operations["postOrg"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update organisation */
+        patch: operations["patchOrg"];
         trace?: never;
     };
     "/api/users": {
@@ -188,23 +188,6 @@ export interface paths {
         };
         /** List people */
         get: operations["getUsers"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/people": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List live people */
-        get: operations["getPeople"];
         put?: never;
         post?: never;
         delete?: never;
@@ -237,14 +220,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Get a person */
+        get: operations["getUser"];
         put?: never;
-        /** Update a person */
-        post: operations["postUser"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update a person */
+        patch: operations["patchUser"];
         trace?: never;
     };
     "/api/invites": {
@@ -265,7 +249,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/invite/{token}": {
+    "/api/invites/{token}": {
         parameters: {
             query?: never;
             header?: never;
@@ -308,14 +292,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Get team */
+        get: operations["getTeam"];
         put?: never;
-        /** Update or archive team */
-        post: operations["postTeam"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update or archive team */
+        patch: operations["patchTeam"];
         trace?: never;
     };
     "/api/projects": {
@@ -343,14 +328,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Get project */
+        get: operations["getProject"];
         put?: never;
-        /** Update or archive project */
-        post: operations["postProject"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update or archive project */
+        patch: operations["patchProject"];
         trace?: never;
     };
     "/api/ingest-keys": {
@@ -378,14 +364,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Get ingest key */
+        get: operations["getIngestKey"];
         put?: never;
-        /** Revoke ingest key */
-        post: operations["postIngestKey"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Archive ingest key */
+        patch: operations["patchIngestKey"];
         trace?: never;
     };
     "/api/routing-rules": {
@@ -403,24 +390,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/routing-rules/reorder": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
         /** Reorder routing rules */
-        post: operations["postRoutingRulesReorder"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
+        patch: operations["patchRoutingRules"];
         trace?: never;
     };
     "/api/routing-rules/{id}": {
@@ -430,14 +401,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Get routing rule */
+        get: operations["getRoutingRule"];
         put?: never;
-        /** Update or delete a routing rule */
-        post: operations["postRoutingRule"];
-        delete?: never;
+        post?: never;
+        /** Delete a routing rule */
+        delete: operations["deleteRoutingRule"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update a routing rule */
+        patch: operations["patchRoutingRule"];
         trace?: never;
     };
     "/api/dashboard": {
@@ -471,24 +444,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/issues/actions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Bulk issue action */
-        post: operations["postIssuesActions"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
+        /** Bulk update issues */
+        patch: operations["patchIssues"];
         trace?: never;
     };
     "/api/issues/{id}": {
@@ -501,12 +458,12 @@ export interface paths {
         /** Get issue */
         get: operations["getIssue"];
         put?: never;
-        /** Issue action */
-        post: operations["postIssue"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update issue */
+        patch: operations["patchIssue"];
         trace?: never;
     };
     "/api/issues/{id}/assignees": {
@@ -610,10 +567,6 @@ export interface components {
         CreateAPITokenRequest: {
             name: string;
         };
-        RevokeAPITokenRequest: {
-            /** @enum {string} */
-            action: "revoke";
-        };
         Bootstrap: {
             needs_setup: boolean;
             user: components["schemas"]["User"] | null;
@@ -664,6 +617,7 @@ export interface components {
         UserAdmin: {
             /** Format: uuid */
             id: string;
+            name: string;
             email: string;
             /** @enum {string} */
             role: "owner" | "member";
@@ -723,10 +677,9 @@ export interface components {
             name: string;
         };
         UpdateTeamRequest: {
-            /** @enum {string} */
-            action?: "archive";
             name?: string;
             linear_team_id?: string;
+            archived?: boolean;
         };
         Project: {
             /** Format: uuid */
@@ -752,8 +705,6 @@ export interface components {
             team_id: string;
         };
         UpdateProjectRequest: {
-            /** @enum {string} */
-            action?: "archive";
             name?: string;
             team_id?: string;
             slack_channel_id?: string;
@@ -761,6 +712,7 @@ export interface components {
             slack_notify_resolved?: boolean | null;
             slack_notify_assigned?: boolean | null;
             slack_notify_muted?: boolean | null;
+            archived?: boolean;
         };
         IngestKey: {
             /** Format: uuid */
@@ -773,9 +725,9 @@ export interface components {
         CreateIngestKeyRequest: {
             name: string;
         };
-        ActionArchive: {
-            /** @enum {string} */
-            action: "archive";
+        ArchiveRequest: {
+            /** @enum {boolean} */
+            archived: true;
         };
         RuleCondition: {
             /** @enum {string} */
@@ -804,14 +756,6 @@ export interface components {
             project_id: string;
             enabled: boolean;
             conditions: components["schemas"]["RuleConditions"];
-        };
-        UpdateRoutingRuleRequest: {
-            /** @enum {string} */
-            action?: "delete";
-            name?: string;
-            project_id?: string;
-            enabled?: boolean;
-            conditions?: components["schemas"]["RuleConditions"];
         };
         ReorderRequest: {
             ids: string[];
@@ -987,33 +931,22 @@ export interface components {
             history: components["schemas"]["HistoryEntry"][];
             trend: components["schemas"]["TrendBucket"][];
         };
-        IssueActionRequest: {
+        IssuePatch: {
             /** @enum {string} */
-            action: "resolve" | "unresolve" | "mute" | "unmute" | "assign" | "move";
+            status?: "open" | "muted" | "resolved";
             /** Format: uuid */
             assignee_id?: string | null;
             /** Format: uuid */
             project_id?: string | null;
             /**
              * Format: date-time
-             * @description When the mute ends. Omit or null to mute forever.
+             * @description When the mute ends. Omit or null to mute forever. Used with status muted.
              */
             muted_until?: string | null;
         };
-        IssueBulkActionRequest: {
+        IssueBulkPatch: components["schemas"]["IssuePatch"] & {
             /** @description Public ids, e.g. APP-1 */
             ids: string[];
-            /** @enum {string} */
-            action: "resolve" | "unresolve" | "mute" | "unmute" | "assign" | "move";
-            /** Format: uuid */
-            assignee_id?: string | null;
-            /** Format: uuid */
-            project_id?: string | null;
-            /**
-             * Format: date-time
-             * @description When the mute ends. Omit or null to mute forever.
-             */
-            muted_until?: string | null;
         };
         IssueBulkActionResult: {
             updated: number;
@@ -1148,7 +1081,7 @@ export interface operations {
         };
         responses: {
             /** @description Created and signed in */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1226,7 +1159,7 @@ export interface operations {
             401: components["responses"]["Error"];
         };
     };
-    postMe: {
+    patchMe: {
         parameters: {
             query?: never;
             header?: never;
@@ -1278,7 +1211,7 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
-    postMeAvatar: {
+    putMeAvatar: {
         parameters: {
             query?: never;
             header?: never;
@@ -1363,7 +1296,7 @@ export interface operations {
         };
         responses: {
             /** @description Created; token is shown only this once */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1375,7 +1308,7 @@ export interface operations {
             401: components["responses"]["Error"];
         };
     };
-    postMeToken: {
+    deleteMeToken: {
         parameters: {
             query?: never;
             header?: never;
@@ -1384,11 +1317,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RevokeAPITokenRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {
@@ -1399,7 +1328,6 @@ export interface operations {
                     "application/json": components["schemas"]["OK"];
                 };
             };
-            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
         };
@@ -1426,7 +1354,7 @@ export interface operations {
             403: components["responses"]["Error"];
         };
     };
-    postOrg: {
+    patchOrg: {
         parameters: {
             query?: never;
             header?: never;
@@ -1472,28 +1400,6 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
-            403: components["responses"]["Error"];
-        };
-    };
-    getPeople: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Person"][];
-                };
-            };
-            401: components["responses"]["Error"];
         };
     };
     getUserAvatar: {
@@ -1523,7 +1429,31 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
-    postUser: {
+    getUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserAdmin"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    patchUser: {
         parameters: {
             query?: never;
             header?: never;
@@ -1590,7 +1520,7 @@ export interface operations {
         };
         responses: {
             /** @description Token is returned once */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1694,8 +1624,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Created */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1708,7 +1638,32 @@ export interface operations {
             403: components["responses"]["Error"];
         };
     };
-    postTeam: {
+    getTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Team"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    patchTeam: {
         parameters: {
             query?: never;
             header?: never;
@@ -1729,7 +1684,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Team"] | components["schemas"]["OK"];
+                    "application/json": components["schemas"]["Team"];
                 };
             };
             400: components["responses"]["Error"];
@@ -1775,8 +1730,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Created */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1790,7 +1745,31 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
-    postProject: {
+    getProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    patchProject: {
         parameters: {
             query?: never;
             header?: never;
@@ -1811,7 +1790,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Project"] | components["schemas"]["OK"];
+                    "application/json": components["schemas"]["Project"];
                 };
             };
             400: components["responses"]["Error"];
@@ -1856,8 +1835,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Created */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1870,7 +1849,32 @@ export interface operations {
             403: components["responses"]["Error"];
         };
     };
-    postIngestKey: {
+    getIngestKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestKey"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    patchIngestKey: {
         parameters: {
             query?: never;
             header?: never;
@@ -1881,7 +1885,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ActionArchive"];
+                "application/json": components["schemas"]["ArchiveRequest"];
             };
         };
         responses: {
@@ -1936,8 +1940,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Created */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1950,7 +1954,7 @@ export interface operations {
             403: components["responses"]["Error"];
         };
     };
-    postRoutingRulesReorder: {
+    patchRoutingRules: {
         parameters: {
             query?: never;
             header?: never;
@@ -1977,7 +1981,57 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
-    postRoutingRule: {
+    getRoutingRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutingRule"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteRoutingRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OK"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    patchRoutingRule: {
         parameters: {
             query?: never;
             header?: never;
@@ -1988,7 +2042,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UpdateRoutingRuleRequest"];
+                "application/json": components["schemas"]["RoutingRuleInput"];
             };
         };
         responses: {
@@ -1998,7 +2052,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RoutingRule"] | components["schemas"]["OK"];
+                    "application/json": components["schemas"]["RoutingRule"];
                 };
             };
             400: components["responses"]["Error"];
@@ -2062,7 +2116,7 @@ export interface operations {
             401: components["responses"]["Error"];
         };
     };
-    postIssuesActions: {
+    patchIssues: {
         parameters: {
             query?: never;
             header?: never;
@@ -2071,7 +2125,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IssueBulkActionRequest"];
+                "application/json": components["schemas"]["IssueBulkPatch"];
             };
         };
         responses: {
@@ -2116,7 +2170,7 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
-    postIssue: {
+    patchIssue: {
         parameters: {
             query?: never;
             header?: never;
@@ -2127,7 +2181,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IssueActionRequest"];
+                "application/json": components["schemas"]["IssuePatch"];
             };
         };
         responses: {

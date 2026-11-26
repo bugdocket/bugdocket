@@ -14,9 +14,9 @@ import { api, type RuleCondition } from '@/lib/api'
 export function RuleDetailPage({ id }: { id: string }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const rules = useQuery({ queryKey: ['routing-rules'], queryFn: api.routingRules })
+  const ruleQ = useQuery({ queryKey: ['routing-rule', id], queryFn: () => api.routingRule(id) })
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
-  const rule = rules.data?.find((r) => r.id === id)
+  const rule = ruleQ.data
   const [name, setName] = useState('')
   const [projectID, setProjectID] = useState('')
   const [enabled, setEnabled] = useState(true)
@@ -38,17 +38,21 @@ export function RuleDetailPage({ id }: { id: string }) {
         enabled,
         conditions: { all: conditions },
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['routing-rules'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['routing-rules'] })
+      qc.invalidateQueries({ queryKey: ['routing-rule', id] })
+    },
   })
   const del = useMutation({
     mutationFn: () => api.deleteRoutingRule(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['routing-rules'] })
+      qc.invalidateQueries({ queryKey: ['routing-rule', id] })
       navigate({ to: '/settings/rules' })
     },
   })
 
-  if (rules.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
+  if (ruleQ.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
   if (!rule) return <p className="text-sm text-destructive">Rule not found.</p>
 
   const destOptions = (projects.data ?? []).map((p) => ({ value: p.id, label: `${p.key} · ${p.name}` }))

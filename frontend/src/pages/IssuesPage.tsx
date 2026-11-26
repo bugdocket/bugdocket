@@ -34,7 +34,7 @@ export function IssuesPage({
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
-  const people = useQuery({ queryKey: ['people'], queryFn: api.people })
+  const people = useQuery({ queryKey: ['users'], queryFn: api.users })
   const issues = useQuery({
     queryKey: ['issues', status, env, projectsFilter, assigneeFilter, page, pageSize],
     queryFn: () => api.issues(orAll(status), orAll(env), projectsFilter, assigneeFilter, page, pageSize),
@@ -91,10 +91,12 @@ export function IssuesPage({
               onChange={setAssigneeFilter}
               options={[
                 { value: 'unassigned', label: 'Unassigned' },
-                ...(people.data ?? []).map((p) => ({
-                  value: p.id,
-                  label: p.name.trim() || p.email,
-                })),
+                ...(people.data ?? [])
+                  .filter((p) => !p.disabled)
+                  .map((p) => ({
+                    value: p.id,
+                    label: p.name.trim() || p.email,
+                  })),
               ]}
             />
             {hasFilters ? (

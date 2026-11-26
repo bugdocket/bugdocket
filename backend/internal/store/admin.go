@@ -89,6 +89,7 @@ func (s *Store) UpdateOrg(ctx context.Context, orgID, name string, defaultProjec
 
 type UserAdmin struct {
 	ID        string    `json:"id"`
+	Name      string    `json:"name"`
 	Email     string    `json:"email"`
 	Role      string    `json:"role"`
 	Disabled  bool      `json:"disabled"`
@@ -99,7 +100,7 @@ type UserAdmin struct {
 
 func (s *Store) ListUsers(ctx context.Context, orgID string) ([]UserAdmin, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT u.id, u.email, u.role, u.disabled_at IS NOT NULL, u.created_at,
+		SELECT u.id, u.name, u.email, u.role, u.disabled_at IS NOT NULL, u.created_at,
 			coalesce(array_agg(t.id::text) FILTER (WHERE t.id IS NOT NULL), '{}'),
 			coalesce(array_agg(t.name) FILTER (WHERE t.id IS NOT NULL), '{}')
 		FROM users u
@@ -115,12 +116,25 @@ func (s *Store) ListUsers(ctx context.Context, orgID string) ([]UserAdmin, error
 	out := []UserAdmin{}
 	for rows.Next() {
 		var u UserAdmin
-		if err := rows.Scan(&u.ID, &u.Email, &u.Role, &u.Disabled, &u.CreatedAt, &u.TeamIDs, &u.TeamNames); err != nil {
+		if err := rows.Scan(&u.ID, &u.Name, &u.Email, &u.Role, &u.Disabled, &u.CreatedAt, &u.TeamIDs, &u.TeamNames); err != nil {
 			return nil, err
 		}
 		out = append(out, u)
 	}
 	return out, rows.Err()
+}
+
+func (s *Store) GetUser(ctx context.Context, orgID, userID string) (UserAdmin, error) {
+	list, err := s.ListUsers(ctx, orgID)
+	if err != nil {
+		return UserAdmin{}, err
+	}
+	for _, u := range list {
+		if u.ID == userID {
+			return u, nil
+		}
+	}
+	return UserAdmin{}, ErrNotFound
 }
 
 func (s *Store) UpdateUser(ctx context.Context, orgID, userID string, role *string, disabled *bool, teamIDs *[]string) (UserAdmin, error) {
@@ -546,6 +560,10 @@ func listLiveProjectIDs(ctx context.Context, tx pgx.Tx, orgID, teamID string) ([
 	return ids, rows.Err()
 }
 
+func (s *Store) GetTeam(ctx context.Context, orgID, teamID string) (Team, error) {
+	return s.getTeam(ctx, orgID, teamID)
+}
+
 func (s *Store) getTeam(ctx context.Context, orgID, teamID string) (Team, error) {
 	var t Team
 	err := s.pool.QueryRow(ctx, `
@@ -798,17 +816,40 @@ func unassignProjectIssues(ctx context.Context, tx pgx.Tx, projectID string) err
 	return err
 }
 
+func (s *Store) GetProject(ctx context.Context, user User, projectID string) (Project, error) {
+	p, err := s.getProject(ctx, user.OrganisationID, projectID)
+	if err != nil {
+		return p, err
+	}
+	if user.Role == "owner" {
+		return p, nil
+	}
+	var n int
+	err = s.pool.QueryRow(ctx, `
+		SELECT count(*) FROM team_members WHERE user_id = $1 AND team_id = $2`, user.ID, p.TeamID).Scan(&n)
+	if err != nil {
+		return p, err
+	}
+	if n == 0 {
+		return Project{}, ErrNotFound
+	}
+	return p, nil
+}
+
 func (s *Store) getProject(ctx context.Context, orgID, projectID string) (Project, error) {
 	var p Project
 	err := s.pool.QueryRow(ctx, `
 		SELECT p.id, p.name, p.slug, p.key, p.team_id, t.name, p.id = o.default_project_id, p.archived_at IS NOT NULL,
+			(SELECT count(*) FROM issues i WHERE i.project_id = p.id AND (
+				i.status = 'open' OR (i.status = 'muted' AND i.muted_until IS NOT NULL AND i.muted_until <= now())
+			)),
 			p.slack_channel_id, coalesce(p.slack_quiet_environments, '{}'),
 			p.slack_notify_resolved, p.slack_notify_assigned, p.slack_notify_muted
 		FROM projects p
 		JOIN teams t ON t.id = p.team_id
 		JOIN organisations o ON o.id = p.organisation_id
 		WHERE p.id = $1 AND p.organisation_id = $2`, projectID, orgID).
-		Scan(&p.ID, &p.Name, &p.Slug, &p.Key, &p.TeamID, &p.TeamName, &p.IsDefault, &p.Archived, &p.SlackChannelID, &p.SlackQuietEnvironments, &p.SlackNotifyResolved, &p.SlackNotifyAssigned, &p.SlackNotifyMuted)
+		Scan(&p.ID, &p.Name, &p.Slug, &p.Key, &p.TeamID, &p.TeamName, &p.IsDefault, &p.Archived, &p.OpenCount, &p.SlackChannelID, &p.SlackQuietEnvironments, &p.SlackNotifyResolved, &p.SlackNotifyAssigned, &p.SlackNotifyMuted)
 	if p.SlackQuietEnvironments == nil {
 		p.SlackQuietEnvironments = []string{}
 	}
@@ -977,6 +1018,10 @@ func (s *Store) ReorderRoutingRules(ctx context.Context, orgID string, ids []str
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+func (s *Store) GetRoutingRule(ctx context.Context, orgID, id string) (RoutingRule, error) {
+	return s.getRoutingRule(ctx, orgID, id)
 }
 
 func (s *Store) getRoutingRule(ctx context.Context, orgID, id string) (RoutingRule, error) {

@@ -342,6 +342,42 @@ func TestBulkIssueAction(t *testing.T) {
 	}
 }
 
+func TestPatchIssue(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, nil))
+	resolved := "resolved"
+	got, _, err := in.store.PatchIssue(in.ctx, in.user, "APP-1", IssuePatch{Status: &resolved})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "resolved" {
+		t.Fatalf("status %s", got.Status)
+	}
+	open := "open"
+	got, _, err = in.store.PatchIssue(in.ctx, in.user, "APP-1", IssuePatch{Status: &open})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "open" {
+		t.Fatalf("unresolve %s", got.Status)
+	}
+	muted := "muted"
+	got, _, err = in.store.PatchIssue(in.ctx, in.user, "APP-1", IssuePatch{Status: &muted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "muted" {
+		t.Fatalf("mute %s", got.Status)
+	}
+	bulk, _, err := in.store.PatchIssues(in.ctx, in.user, []string{"APP-1"}, IssuePatch{Status: &open})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bulk.Updated != 1 {
+		t.Fatalf("unmute bulk: %+v", bulk)
+	}
+}
+
 func TestSlackActionJobsRespectFlags(t *testing.T) {
 	in := setupInstall(t)
 	org, err := in.store.GetOrg(in.ctx, in.user.OrganisationID)

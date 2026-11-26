@@ -9,7 +9,7 @@ vi.mock('@/lib/api', () => ({
   api: {
     issueAssignees: vi.fn(),
     projects: vi.fn(),
-    issueAction: vi.fn(),
+    patchIssue: vi.fn(),
   },
 }))
 
@@ -51,7 +51,7 @@ describe('IssueActions', () => {
   beforeEach(() => {
     vi.mocked(api.issueAssignees).mockResolvedValue([{ id: 'p1', name: 'Nick', email: 'n@x' }])
     vi.mocked(api.projects).mockResolvedValue([])
-    vi.mocked(api.issueAction).mockResolvedValue(issue())
+    vi.mocked(api.patchIssue).mockResolvedValue(issue())
   })
 
   it('keeps resolve, mute, and assign behind Actions', async () => {
@@ -97,6 +97,6 @@ describe('IssueActions', () => {
     renderActions(issue())
     await openActions()
     await userEvent.click(screen.getByRole('menuitem', { name: 'Resolve' }))
-    expect(api.issueAction).toHaveBeenCalledWith('APP-1', { action: 'resolve' })
+    expect(api.patchIssue).toHaveBeenCalledWith('APP-1', { status: 'resolved' })
   })
 })

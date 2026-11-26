@@ -58,7 +58,7 @@ paths:
             schema:
               $ref: "#/components/schemas/SetupRequest"
       responses:
-        "200":
+        "201":
           description: Created and signed in
           content:
             application/json:
@@ -116,10 +116,10 @@ paths:
                 $ref: "#/components/schemas/User"
         "401":
           $ref: "#/components/responses/Error"
-    post:
+    patch:
       tags: [auth]
       summary: Update current user
-      operationId: postMe
+      operationId: patchMe
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       requestBody:
         required: true
@@ -170,10 +170,10 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
-    post:
+    put:
       tags: [auth]
-      summary: Upload current user picture
-      operationId: postMeAvatar
+      summary: Replace current user picture
+      operationId: putMeAvatar
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       requestBody:
         required: true
@@ -240,7 +240,7 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateAPITokenRequest"
       responses:
-        "200":
+        "201":
           description: Created; token is shown only this once
           content:
             application/json:
@@ -251,19 +251,13 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
   /api/me/tokens/{id}:
-    post:
+    delete:
       tags: [auth]
       summary: Revoke personal API token
-      operationId: postMeToken
+      operationId: deleteMeToken
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/ID"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RevokeAPITokenRequest"
       responses:
         "200":
           description: OK
@@ -271,8 +265,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OK"
-        "400":
-          $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Error"
         "404":
@@ -294,10 +286,10 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
-    post:
+    patch:
       tags: [org]
       summary: Update organisation
-      operationId: postOrg
+      operationId: patchOrg
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       requestBody:
         required: true
@@ -335,25 +327,6 @@ paths:
                   $ref: "#/components/schemas/UserAdmin"
         "401":
           $ref: "#/components/responses/Error"
-        "403":
-          $ref: "#/components/responses/Error"
-  /api/people:
-    get:
-      tags: [people]
-      summary: List live people
-      operationId: getPeople
-      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/Person"
-        "401":
-          $ref: "#/components/responses/Error"
   /api/users/{id}/avatar:
     get:
       tags: [people]
@@ -387,10 +360,28 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
   /api/users/{id}:
-    post:
+    get:
+      tags: [people]
+      summary: Get a person
+      operationId: getUser
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserAdmin"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
       tags: [people]
       summary: Update a person
-      operationId: postUser
+      operationId: patchUser
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/ID"
@@ -448,7 +439,7 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateInviteRequest"
       responses:
-        "200":
+        "201":
           description: Token is returned once
           content:
             application/json:
@@ -462,7 +453,7 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
-  /api/invite/{token}:
+  /api/invites/{token}:
     get:
       tags: [people]
       summary: Preview invite
@@ -550,8 +541,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateTeamRequest"
       responses:
-        "200":
-          description: OK
+        "201":
+          description: Created
           content:
             application/json:
               schema:
@@ -563,10 +554,30 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
   /api/teams/{id}:
-    post:
+    get:
+      tags: [teams]
+      summary: Get team
+      operationId: getTeam
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
       tags: [teams]
       summary: Update or archive team
-      operationId: postTeam
+      operationId: patchTeam
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/ID"
@@ -582,9 +593,7 @@ paths:
           content:
             application/json:
               schema:
-                oneOf:
-                  - $ref: "#/components/schemas/Team"
-                  - $ref: "#/components/schemas/OK"
+                $ref: "#/components/schemas/Team"
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -630,8 +639,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateProjectRequest"
       responses:
-        "200":
-          description: OK
+        "201":
+          description: Created
           content:
             application/json:
               schema:
@@ -645,10 +654,28 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
   /api/projects/{id}:
-    post:
+    get:
+      tags: [projects]
+      summary: Get project
+      operationId: getProject
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
       tags: [projects]
       summary: Update or archive project
-      operationId: postProject
+      operationId: patchProject
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/ID"
@@ -664,9 +691,7 @@ paths:
           content:
             application/json:
               schema:
-                oneOf:
-                  - $ref: "#/components/schemas/Project"
-                  - $ref: "#/components/schemas/OK"
+                $ref: "#/components/schemas/Project"
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -708,8 +733,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateIngestKeyRequest"
       responses:
-        "200":
-          description: OK
+        "201":
+          description: Created
           content:
             application/json:
               schema:
@@ -721,10 +746,30 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
   /api/ingest-keys/{id}:
-    post:
+    get:
       tags: [ingest]
-      summary: Revoke ingest key
-      operationId: postIngestKey
+      summary: Get ingest key
+      operationId: getIngestKey
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IngestKey"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      tags: [ingest]
+      summary: Archive ingest key
+      operationId: patchIngestKey
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/ID"
@@ -733,7 +778,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ActionArchive"
+              $ref: "#/components/schemas/ArchiveRequest"
       responses:
         "200":
           description: OK
@@ -782,8 +827,8 @@ paths:
             schema:
               $ref: "#/components/schemas/RoutingRuleInput"
       responses:
-        "200":
-          description: OK
+        "201":
+          description: Created
           content:
             application/json:
               schema:
@@ -794,11 +839,10 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
-  /api/routing-rules/reorder:
-    post:
+    patch:
       tags: [routing]
       summary: Reorder routing rules
-      operationId: postRoutingRulesReorder
+      operationId: patchRoutingRules
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       requestBody:
         required: true
@@ -820,10 +864,30 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
   /api/routing-rules/{id}:
-    post:
+    get:
       tags: [routing]
-      summary: Update or delete a routing rule
-      operationId: postRoutingRule
+      summary: Get routing rule
+      operationId: getRoutingRule
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoutingRule"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      tags: [routing]
+      summary: Update a routing rule
+      operationId: patchRoutingRule
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/ID"
@@ -832,18 +896,36 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/UpdateRoutingRuleRequest"
+              $ref: "#/components/schemas/RoutingRuleInput"
       responses:
         "200":
           description: OK
           content:
             application/json:
               schema:
-                oneOf:
-                  - $ref: "#/components/schemas/RoutingRule"
-                  - $ref: "#/components/schemas/OK"
+                $ref: "#/components/schemas/RoutingRule"
         "400":
           $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [routing]
+      summary: Delete a routing rule
+      operationId: deleteRoutingRule
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OK"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -933,18 +1015,17 @@ paths:
                 $ref: "#/components/schemas/IssueList"
         "401":
           $ref: "#/components/responses/Error"
-  /api/issues/actions:
-    post:
+    patch:
       tags: [issues]
-      summary: Bulk issue action
-      operationId: postIssuesActions
+      summary: Bulk update issues
+      operationId: patchIssues
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/IssueBulkActionRequest"
+              $ref: "#/components/schemas/IssueBulkPatch"
       responses:
         "200":
           description: OK
@@ -985,10 +1066,10 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
-    post:
+    patch:
       tags: [issues]
-      summary: Issue action
-      operationId: postIssue
+      summary: Update issue
+      operationId: patchIssue
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - name: id
@@ -1001,7 +1082,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/IssueActionRequest"
+              $ref: "#/components/schemas/IssuePatch"
       responses:
         "200":
           description: OK
@@ -1222,13 +1303,6 @@ components:
       properties:
         name:
           type: string
-    RevokeAPITokenRequest:
-      type: object
-      required: [action]
-      properties:
-        action:
-          type: string
-          enum: [revoke]
     Bootstrap:
       type: object
       required: [needs_setup, user]
@@ -1333,11 +1407,13 @@ components:
           type: boolean
     UserAdmin:
       type: object
-      required: [id, email, role, disabled, team_ids, team_names, created_at]
+      required: [id, name, email, role, disabled, team_ids, team_names, created_at]
       properties:
         id:
           type: string
           format: uuid
+        name:
+          type: string
         email:
           type: string
         role:
@@ -1455,13 +1531,12 @@ components:
     UpdateTeamRequest:
       type: object
       properties:
-        action:
-          type: string
-          enum: [archive]
         name:
           type: string
         linear_team_id:
           type: string
+        archived:
+          type: boolean
     Project:
       type: object
       required: [id, name, slug, key, team_id, team_name, is_default, archived, open_count, slack_quiet_environments]
@@ -1515,9 +1590,6 @@ components:
     UpdateProjectRequest:
       type: object
       properties:
-        action:
-          type: string
-          enum: [archive]
         name:
           type: string
         team_id:
@@ -1537,6 +1609,8 @@ components:
         slack_notify_muted:
           type: boolean
           nullable: true
+        archived:
+          type: boolean
     IngestKey:
       type: object
       required: [id, name, dsn_id, public_key, dsn]
@@ -1558,13 +1632,13 @@ components:
       properties:
         name:
           type: string
-    ActionArchive:
+    ArchiveRequest:
       type: object
-      required: [action]
+      required: [archived]
       properties:
-        action:
-          type: string
-          enum: [archive]
+        archived:
+          type: boolean
+          enum: [true]
     RuleCondition:
       type: object
       required: [field, value]
@@ -1611,20 +1685,6 @@ components:
       type: object
       required: [name, project_id, enabled, conditions]
       properties:
-        name:
-          type: string
-        project_id:
-          type: string
-        enabled:
-          type: boolean
-        conditions:
-          $ref: "#/components/schemas/RuleConditions"
-    UpdateRoutingRuleRequest:
-      type: object
-      properties:
-        action:
-          type: string
-          enum: [delete]
         name:
           type: string
         project_id:
@@ -2000,13 +2060,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TrendBucket"
-    IssueActionRequest:
+    IssuePatch:
       type: object
-      required: [action]
       properties:
-        action:
+        status:
           type: string
-          enum: [resolve, unresolve, mute, unmute, assign, move]
+          enum: [open, muted, resolved]
         assignee_id:
           type: string
           format: uuid
@@ -2019,33 +2078,19 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: When the mute ends. Omit or null to mute forever.
-    IssueBulkActionRequest:
-      type: object
-      required: [ids, action]
-      properties:
-        ids:
-          type: array
-          maxItems: 100
-          items:
-            type: string
-          description: Public ids, e.g. APP-1
-        action:
-          type: string
-          enum: [resolve, unresolve, mute, unmute, assign, move]
-        assignee_id:
-          type: string
-          format: uuid
-          nullable: true
-        project_id:
-          type: string
-          format: uuid
-          nullable: true
-        muted_until:
-          type: string
-          format: date-time
-          nullable: true
-          description: When the mute ends. Omit or null to mute forever.
+          description: When the mute ends. Omit or null to mute forever. Used with status muted.
+    IssueBulkPatch:
+      allOf:
+        - $ref: "#/components/schemas/IssuePatch"
+        - type: object
+          required: [ids]
+          properties:
+            ids:
+              type: array
+              maxItems: 100
+              items:
+                type: string
+              description: Public ids, e.g. APP-1
     IssueBulkActionResult:
       type: object
       required: [updated, skipped, errors]

@@ -35,9 +35,8 @@ export type CreateProjectRequest = components['schemas']['CreateProjectRequest']
 export type UpdateProjectRequest = components['schemas']['UpdateProjectRequest']
 export type UpdateTeamRequest = components['schemas']['UpdateTeamRequest']
 export type RoutingRuleInput = components['schemas']['RoutingRuleInput']
-export type IssueAction = components['schemas']['IssueActionRequest']['action']
-export type IssueActionRequest = components['schemas']['IssueActionRequest']
-export type IssueBulkActionRequest = components['schemas']['IssueBulkActionRequest']
+export type IssuePatch = components['schemas']['IssuePatch']
+export type IssueBulkPatch = components['schemas']['IssueBulkPatch']
 export type IssueBulkActionResult = components['schemas']['IssueBulkActionResult']
 export type Person = components['schemas']['Person']
 export type Dashboard = components['schemas']['Dashboard']
@@ -74,11 +73,11 @@ export const api = {
     req<LoginResponse>('/api/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   logout: () => req<components['schemas']['OK']>('/api/logout', { method: 'POST' }),
   me: () => req<User>('/api/me'),
-  updateMe: (body: UpdateMeRequest) => req<User>('/api/me', { method: 'POST', body: JSON.stringify(body) }),
+  updateMe: (body: UpdateMeRequest) => req<User>('/api/me', { method: 'PATCH', body: JSON.stringify(body) }),
   uploadAvatar: (file: File) => {
     const body = new FormData()
     body.append('file', file)
-    return fetch('/api/me/avatar', { method: 'POST', credentials: 'include', body }).then(async (res) => {
+    return fetch('/api/me/avatar', { method: 'PUT', credentials: 'include', body }).then(async (res) => {
       if (!res.ok) {
         let msg = res.statusText
         try {
@@ -96,11 +95,7 @@ export const api = {
   tokens: () => req<APIToken[]>('/api/me/tokens'),
   createToken: (name: string) =>
     req<CreatedAPIToken>('/api/me/tokens', { method: 'POST', body: JSON.stringify({ name }) }),
-  revokeToken: (id: string) =>
-    req<components['schemas']['OK']>(`/api/me/tokens/${id}`, {
-      method: 'POST',
-      body: JSON.stringify({ action: 'revoke' }),
-    }),
+  revokeToken: (id: string) => req<components['schemas']['OK']>(`/api/me/tokens/${id}`, { method: 'DELETE' }),
   issues: (
     status: string | string[],
     env: string | string[],
@@ -123,61 +118,58 @@ export const api = {
     const q = event ? `?event=${encodeURIComponent(event)}` : ''
     return req<IssueDetail>(`/api/issues/${id}${q}`)
   },
-  issueAction: (id: string, body: IssueActionRequest) =>
-    req<Issue>(`/api/issues/${id}`, { method: 'POST', body: JSON.stringify(body) }),
-  issueBulkAction: (body: IssueBulkActionRequest) =>
-    req<IssueBulkActionResult>('/api/issues/actions', { method: 'POST', body: JSON.stringify(body) }),
-  people: () => req<Person[]>('/api/people'),
+  patchIssue: (id: string, body: IssuePatch) =>
+    req<Issue>(`/api/issues/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  patchIssues: (body: IssueBulkPatch) =>
+    req<IssueBulkActionResult>('/api/issues', { method: 'PATCH', body: JSON.stringify(body) }),
   dashboard: () => req<Dashboard>('/api/dashboard'),
   issueAssignees: (id: string) => req<Person[]>(`/api/issues/${id}/assignees`),
   org: () => req<Organisation>('/api/org'),
-  updateOrg: (body: UpdateOrgRequest) => req<Organisation>('/api/org', { method: 'POST', body: JSON.stringify(body) }),
+  updateOrg: (body: UpdateOrgRequest) => req<Organisation>('/api/org', { method: 'PATCH', body: JSON.stringify(body) }),
   users: () => req<UserAdmin[]>('/api/users'),
+  user: (id: string) => req<UserAdmin>(`/api/users/${id}`),
   updateUser: (id: string, body: UpdateUserRequest) =>
-    req<UserAdmin>(`/api/users/${id}`, { method: 'POST', body: JSON.stringify(body) }),
+    req<UserAdmin>(`/api/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   invites: () => req<Invite[]>('/api/invites'),
   createInvite: (body: CreateInviteRequest) =>
     req<Invite>('/api/invites', { method: 'POST', body: JSON.stringify(body) }),
-  invitePreview: (token: string) => req<InvitePreview>(`/api/invite/${token}`),
+  invitePreview: (token: string) => req<InvitePreview>(`/api/invites/${token}`),
   acceptInvite: (token: string, password: string) =>
-    req<LoginResponse>(`/api/invite/${token}`, { method: 'POST', body: JSON.stringify({ password }) }),
+    req<LoginResponse>(`/api/invites/${token}`, { method: 'POST', body: JSON.stringify({ password }) }),
   teams: () => req<Team[]>('/api/teams'),
+  team: (id: string) => req<Team>(`/api/teams/${id}`),
   createTeam: (name: string) => req<Team>('/api/teams', { method: 'POST', body: JSON.stringify({ name }) }),
   updateTeam: (id: string, body: UpdateTeamRequest) =>
-    req<Team>(`/api/teams/${id}`, { method: 'POST', body: JSON.stringify(body) }),
-  archiveTeam: (id: string) =>
-    req<components['schemas']['OK']>(`/api/teams/${id}`, { method: 'POST', body: JSON.stringify({ action: 'archive' }) }),
+    req<Team>(`/api/teams/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  archiveTeam: (id: string) => req<Team>(`/api/teams/${id}`, { method: 'PATCH', body: JSON.stringify({ archived: true }) }),
   projects: () => req<Project[]>('/api/projects'),
+  project: (id: string) => req<Project>(`/api/projects/${id}`),
   createProject: (body: CreateProjectRequest) =>
     req<Project>('/api/projects', { method: 'POST', body: JSON.stringify(body) }),
   updateProject: (id: string, body: UpdateProjectRequest) =>
-    req<Project>(`/api/projects/${id}`, { method: 'POST', body: JSON.stringify(body) }),
+    req<Project>(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   archiveProject: (id: string) =>
-    req<components['schemas']['OK']>(`/api/projects/${id}`, {
-      method: 'POST',
-      body: JSON.stringify({ action: 'archive' }),
-    }),
+    req<Project>(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify({ archived: true }) }),
   ingestKeys: () => req<IngestKey[]>('/api/ingest-keys'),
+  ingestKey: (id: string) => req<IngestKey>(`/api/ingest-keys/${id}`),
   createIngestKey: (name: string) =>
     req<IngestKey>('/api/ingest-keys', { method: 'POST', body: JSON.stringify({ name }) }),
   archiveIngestKey: (id: string) =>
     req<components['schemas']['OK']>(`/api/ingest-keys/${id}`, {
-      method: 'POST',
-      body: JSON.stringify({ action: 'archive' }),
+      method: 'PATCH',
+      body: JSON.stringify({ archived: true }),
     }),
   routingRules: () => req<RoutingRule[]>('/api/routing-rules'),
+  routingRule: (id: string) => req<RoutingRule>(`/api/routing-rules/${id}`),
   createRoutingRule: (body: RoutingRuleInput) =>
     req<RoutingRule>('/api/routing-rules', { method: 'POST', body: JSON.stringify(body) }),
   updateRoutingRule: (id: string, body: RoutingRuleInput) =>
-    req<RoutingRule>(`/api/routing-rules/${id}`, { method: 'POST', body: JSON.stringify(body) }),
+    req<RoutingRule>(`/api/routing-rules/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteRoutingRule: (id: string) =>
-    req<components['schemas']['OK']>(`/api/routing-rules/${id}`, {
-      method: 'POST',
-      body: JSON.stringify({ action: 'delete' }),
-    }),
+    req<components['schemas']['OK']>(`/api/routing-rules/${id}`, { method: 'DELETE' }),
   reorderRoutingRules: (ids: string[]) =>
-    req<components['schemas']['OK']>('/api/routing-rules/reorder', {
-      method: 'POST',
+    req<components['schemas']['OK']>('/api/routing-rules', {
+      method: 'PATCH',
       body: JSON.stringify({ ids }),
     }),
 }

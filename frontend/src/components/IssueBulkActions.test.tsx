@@ -9,7 +9,7 @@ vi.mock('@/lib/api', () => ({
   api: {
     issueAssignees: vi.fn(),
     projects: vi.fn(),
-    issueBulkAction: vi.fn(),
+    patchIssues: vi.fn(),
   },
 }))
 
@@ -54,7 +54,7 @@ describe('IssueBulkActions', () => {
   beforeEach(() => {
     vi.mocked(api.issueAssignees).mockResolvedValue([{ id: 'p1', name: 'Nick', email: 'n@x' }])
     vi.mocked(api.projects).mockResolvedValue([])
-    vi.mocked(api.issueBulkAction).mockResolvedValue({ updated: 2, skipped: [], errors: [] })
+    vi.mocked(api.patchIssues).mockResolvedValue({ updated: 2, skipped: [], errors: [] })
   })
 
   it('lists resolve and unmute when the selection is mixed', async () => {
@@ -70,9 +70,9 @@ describe('IssueBulkActions', () => {
     renderBulk([issue(), issue({ id: 'i2', public_id: 'APP-2' })])
     await openActions()
     await userEvent.click(screen.getByRole('menuitem', { name: 'Resolve' }))
-    expect(api.issueBulkAction).toHaveBeenCalledWith({
+    expect(api.patchIssues).toHaveBeenCalledWith({
       ids: ['APP-1', 'APP-2'],
-      action: 'resolve',
+      status: 'resolved',
     })
   })
 })

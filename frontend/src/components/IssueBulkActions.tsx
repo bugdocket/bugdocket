@@ -9,7 +9,7 @@ import {
 import { ActionsMenu } from '@/components/PageToolbar'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
-import { api, type Issue, type IssueActionRequest, type IssueBulkActionResult } from '@/lib/api'
+import { api, type Issue, type IssuePatch, type IssueBulkActionResult } from '@/lib/api'
 
 const MAX_BULK_IDS = 100
 
@@ -34,8 +34,8 @@ export function IssueBulkActions({
   const qc = useQueryClient()
   const [dialog, setDialog] = useState<DialogKind>(null)
   const act = useMutation({
-    mutationFn: (body: IssueActionRequest) =>
-      api.issueBulkAction({ ids: issues.map((i) => i.public_id), ...body }),
+    mutationFn: (body: IssuePatch) =>
+      api.patchIssues({ ids: issues.map((i) => i.public_id), ...body }),
     onSuccess: (result) => {
       setDialog(null)
       qc.invalidateQueries({ queryKey: ['issues'] })
@@ -66,13 +66,13 @@ export function IssueBulkActions({
       </p>
       <ActionsMenu>
         {showResolve ? (
-          <DropdownMenuItem disabled={blocked} onSelect={() => act.mutate({ action: 'resolve' })}>
+          <DropdownMenuItem disabled={blocked} onSelect={() => act.mutate({ status: 'resolved' })}>
             <CircleCheck />
             Resolve
           </DropdownMenuItem>
         ) : null}
         {showUnresolve ? (
-          <DropdownMenuItem disabled={blocked} onSelect={() => act.mutate({ action: 'unresolve' })}>
+          <DropdownMenuItem disabled={blocked} onSelect={() => act.mutate({ status: 'open' })}>
             <RotateCcw />
             Unresolve
           </DropdownMenuItem>
@@ -84,7 +84,7 @@ export function IssueBulkActions({
           </DropdownMenuItem>
         ) : null}
         {showUnmute ? (
-          <DropdownMenuItem disabled={blocked} onSelect={() => act.mutate({ action: 'unmute' })}>
+          <DropdownMenuItem disabled={blocked} onSelect={() => act.mutate({ status: 'open' })}>
             <Bell />
             Unmute
           </DropdownMenuItem>
@@ -111,7 +111,7 @@ export function IssueBulkActions({
         pending={pending}
         error={act.error?.message}
         onOpenChange={(open) => (open ? openDialog('assign') : setDialog(null))}
-        onConfirm={(assigneeId) => act.mutate({ action: 'assign', assignee_id: assigneeId })}
+        onConfirm={(assigneeId) => act.mutate({ assignee_id: assigneeId })}
       />
       <AssignProjectDialog
         issues={issues}
@@ -119,14 +119,14 @@ export function IssueBulkActions({
         pending={pending}
         error={act.error?.message}
         onOpenChange={(open) => (open ? openDialog('move') : setDialog(null))}
-        onConfirm={(projectId) => act.mutate({ action: 'move', project_id: projectId })}
+        onConfirm={(projectId) => act.mutate({ project_id: projectId })}
       />
       <MuteDialog
         open={dialog === 'mute'}
         pending={pending}
         error={act.error?.message}
         onOpenChange={(open) => (open ? openDialog('mute') : setDialog(null))}
-        onConfirm={(mutedUntil) => act.mutate({ action: 'mute', muted_until: mutedUntil })}
+        onConfirm={(mutedUntil) => act.mutate({ status: 'muted', muted_until: mutedUntil })}
       />
     </div>
   )

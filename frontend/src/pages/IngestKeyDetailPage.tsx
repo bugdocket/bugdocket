@@ -12,7 +12,8 @@ export function IngestKeyDetailPage({ id }: { id: string }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const keys = useQuery({ queryKey: ['ingest-keys'], queryFn: api.ingestKeys })
-  const key = keys.data?.find((k) => k.id === id)
+  const keyQ = useQuery({ queryKey: ['ingest-key', id], queryFn: () => api.ingestKey(id) })
+  const key = keyQ.data
   const [copied, setCopied] = useState(false)
 
   const archive = useMutation({
@@ -23,7 +24,7 @@ export function IngestKeyDetailPage({ id }: { id: string }) {
     },
   })
 
-  if (keys.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
+  if (keyQ.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
   if (!key) return <p className="text-sm text-destructive">Ingest key not found.</p>
 
   return (

@@ -1,10 +1,13 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"bugdocket/internal/store"
 
@@ -13,6 +16,57 @@ import (
 
 func writeJSON(c *gin.Context, status int, v any) {
 	c.JSON(status, v)
+}
+
+func writeCreated(c *gin.Context, v any) {
+	writeJSON(c, http.StatusCreated, v)
+}
+
+func optionalJSONString(raw json.RawMessage) (val *string, set bool, err error) {
+	if len(raw) == 0 {
+		return nil, false, nil
+	}
+	if string(raw) == "null" {
+		return nil, true, nil
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return nil, false, err
+	}
+	return &s, true, nil
+}
+
+type issuePatchBody struct {
+	IDs        []string        `json:"ids"`
+	Status     *string         `json:"status"`
+	AssigneeID json.RawMessage `json:"assignee_id"`
+	ProjectID  json.RawMessage `json:"project_id"`
+	MutedUntil *string         `json:"muted_until"`
+}
+
+func (b issuePatchBody) patch() (store.IssuePatch, error) {
+	var p store.IssuePatch
+	p.Status = b.Status
+	assignee, hasAssignee, err := optionalJSONString(b.AssigneeID)
+	if err != nil {
+		return p, fmt.Errorf("%w: invalid assignee_id", store.ErrBadRequest)
+	}
+	p.AssigneeID = assignee
+	p.HasAssignee = hasAssignee
+	project, hasProject, err := optionalJSONString(b.ProjectID)
+	if err != nil {
+		return p, fmt.Errorf("%w: invalid project_id", store.ErrBadRequest)
+	}
+	p.ProjectID = project
+	p.HasProject = hasProject
+	if b.Status != nil && *b.Status == "muted" {
+		until, err := store.ParseMutedUntil(b.MutedUntil, time.Now().UTC())
+		if err != nil {
+			return p, err
+		}
+		p.MutedUntil = until
+	}
+	return p, nil
 }
 
 func writeErr(c *gin.Context, err error) {

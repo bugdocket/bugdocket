@@ -13,9 +13,9 @@ import { api, type User } from '@/lib/api'
 
 export function PersonDetailPage({ id }: { id: string }) {
   const qc = useQueryClient()
-  const users = useQuery({ queryKey: ['users'], queryFn: api.users })
+  const userQ = useQuery({ queryKey: ['user', id], queryFn: () => api.user(id) })
   const teams = useQuery({ queryKey: ['teams'], queryFn: api.teams })
-  const user = users.data?.find((u) => u.id === id)
+  const user = userQ.data
   const [role, setRole] = useState<User['role']>('member')
   const [teamIDs, setTeamIDs] = useState<string[]>([])
 
@@ -27,14 +27,20 @@ export function PersonDetailPage({ id }: { id: string }) {
 
   const save = useMutation({
     mutationFn: () => api.updateUser(id, { role, team_ids: teamIDs }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['users'] })
+      qc.invalidateQueries({ queryKey: ['user', id] })
+    },
   })
   const disable = useMutation({
     mutationFn: () => api.updateUser(id, { disabled: !user!.disabled }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['users'] })
+      qc.invalidateQueries({ queryKey: ['user', id] })
+    },
   })
 
-  if (users.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
+  if (userQ.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
   if (!user) return <p className="text-sm text-destructive">Person not found.</p>
 
   return (

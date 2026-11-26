@@ -61,7 +61,7 @@ func (s *Server) updateOrg(c *gin.Context) {
 }
 
 func (s *Server) users(c *gin.Context) {
-	u, ok := s.requireOwner(c)
+	u, ok := s.requireUser(c)
 	if !ok {
 		return
 	}
@@ -71,6 +71,19 @@ func (s *Server) users(c *gin.Context) {
 		return
 	}
 	writeJSON(c, http.StatusOK, list)
+}
+
+func (s *Server) getUser(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	out, err := s.Store.GetUser(c.Request.Context(), u.OrganisationID, c.Param("id"))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, out)
 }
 
 func (s *Server) updateUser(c *gin.Context) {
@@ -125,7 +138,7 @@ func (s *Server) createInvite(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
-	writeJSON(c, http.StatusOK, inv)
+	writeCreated(c, inv)
 }
 
 func (s *Server) invitePreview(c *gin.Context) {
@@ -182,6 +195,19 @@ func (s *Server) createTeam(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
+	writeCreated(c, t)
+}
+
+func (s *Server) team(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	t, err := s.Store.GetTeam(c.Request.Context(), u.OrganisationID, c.Param("id"))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
 	writeJSON(c, http.StatusOK, t)
 }
 
@@ -191,19 +217,28 @@ func (s *Server) updateTeam(c *gin.Context) {
 		return
 	}
 	var body struct {
-		Action       string `json:"action"`
 		Name         string `json:"name"`
 		LinearTeamID string `json:"linear_team_id"`
+		Archived     *bool  `json:"archived"`
 	}
 	if !bindJSON(c, &body) {
 		return
 	}
-	if body.Action == "archive" {
+	if body.Archived != nil {
+		if !*body.Archived {
+			writeJSON(c, http.StatusBadRequest, gin.H{"error": "cannot unarchive"})
+			return
+		}
 		if err := s.Store.ArchiveTeam(c.Request.Context(), u.OrganisationID, c.Param("id")); err != nil {
 			writeErr(c, err)
 			return
 		}
-		writeJSON(c, http.StatusOK, gin.H{"ok": true})
+		t, err := s.Store.GetTeam(c.Request.Context(), u.OrganisationID, c.Param("id"))
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
+		writeJSON(c, http.StatusOK, t)
 		return
 	}
 	t, err := s.Store.UpdateTeam(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Name, body.LinearTeamID)
@@ -245,6 +280,19 @@ func (s *Server) createProject(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
+	writeCreated(c, p)
+}
+
+func (s *Server) project(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	p, err := s.Store.GetProject(c.Request.Context(), u, c.Param("id"))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
 	writeJSON(c, http.StatusOK, p)
 }
 
@@ -254,7 +302,6 @@ func (s *Server) updateProject(c *gin.Context) {
 		return
 	}
 	var body struct {
-		Action                 string   `json:"action"`
 		Name                   string   `json:"name"`
 		TeamID                 string   `json:"team_id"`
 		SlackChannelID         string   `json:"slack_channel_id"`
@@ -262,16 +309,26 @@ func (s *Server) updateProject(c *gin.Context) {
 		SlackNotifyResolved    *bool    `json:"slack_notify_resolved"`
 		SlackNotifyAssigned    *bool    `json:"slack_notify_assigned"`
 		SlackNotifyMuted       *bool    `json:"slack_notify_muted"`
+		Archived               *bool    `json:"archived"`
 	}
 	if !bindJSON(c, &body) {
 		return
 	}
-	if body.Action == "archive" {
+	if body.Archived != nil {
+		if !*body.Archived {
+			writeJSON(c, http.StatusBadRequest, gin.H{"error": "cannot unarchive"})
+			return
+		}
 		if err := s.Store.ArchiveProject(c.Request.Context(), u.OrganisationID, c.Param("id")); err != nil {
 			writeErr(c, err)
 			return
 		}
-		writeJSON(c, http.StatusOK, gin.H{"ok": true})
+		p, err := s.Store.GetProject(c.Request.Context(), u, c.Param("id"))
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
+		writeJSON(c, http.StatusOK, p)
 		return
 	}
 	p, err := s.Store.UpdateProject(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Name, body.TeamID, body.SlackChannelID, body.SlackQuietEnvironments, body.SlackNotifyResolved, body.SlackNotifyAssigned, body.SlackNotifyMuted)
@@ -298,7 +355,7 @@ func (s *Server) createIngestKey(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
-	writeJSON(c, http.StatusOK, k)
+	writeCreated(c, k)
 }
 
 func (s *Server) updateIngestKey(c *gin.Context) {
@@ -307,10 +364,10 @@ func (s *Server) updateIngestKey(c *gin.Context) {
 		return
 	}
 	var body struct {
-		Action string `json:"action"`
+		Archived *bool `json:"archived"`
 	}
-	if !bindJSON(c, &body) || body.Action != "archive" {
-		writeJSON(c, http.StatusBadRequest, gin.H{"error": "action required"})
+	if !bindJSON(c, &body) || body.Archived == nil || !*body.Archived {
+		writeJSON(c, http.StatusBadRequest, gin.H{"error": "archived must be true"})
 		return
 	}
 	if err := s.Store.ArchiveIngestKey(c.Request.Context(), u.OrganisationID, c.Param("id")); err != nil {
@@ -347,6 +404,19 @@ func (s *Server) createRoutingRule(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
+	writeCreated(c, out)
+}
+
+func (s *Server) routingRule(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	out, err := s.Store.GetRoutingRule(c.Request.Context(), u.OrganisationID, c.Param("id"))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
 	writeJSON(c, http.StatusOK, out)
 }
 
@@ -356,7 +426,6 @@ func (s *Server) updateRoutingRule(c *gin.Context) {
 		return
 	}
 	var body struct {
-		Action     string          `json:"action"`
 		Name       string          `json:"name"`
 		ProjectID  string          `json:"project_id"`
 		Enabled    bool            `json:"enabled"`
@@ -365,20 +434,24 @@ func (s *Server) updateRoutingRule(c *gin.Context) {
 	if !bindJSON(c, &body) {
 		return
 	}
-	if body.Action == "delete" {
-		if err := s.Store.DeleteRoutingRule(c.Request.Context(), u.OrganisationID, c.Param("id")); err != nil {
-			writeErr(c, err)
-			return
-		}
-		writeJSON(c, http.StatusOK, gin.H{"ok": true})
-		return
-	}
 	out, err := s.Store.UpdateRoutingRule(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Name, body.ProjectID, body.Enabled, body.Conditions)
 	if err != nil {
 		writeErr(c, err)
 		return
 	}
 	writeJSON(c, http.StatusOK, out)
+}
+
+func (s *Server) deleteRoutingRule(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	if err := s.Store.DeleteRoutingRule(c.Request.Context(), u.OrganisationID, c.Param("id")); err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, gin.H{"ok": true})
 }
 
 func (s *Server) reorderRoutingRules(c *gin.Context) {

@@ -473,6 +473,23 @@ func (s *Store) ListIngestKeys(ctx context.Context, orgID, publicURL string) ([]
 	return out, rows.Err()
 }
 
+func (s *Store) GetIngestKey(ctx context.Context, orgID, keyID, publicURL string) (IngestKey, error) {
+	var k IngestKey
+	var secret string
+	err := s.pool.QueryRow(ctx, `
+		SELECT id, name, dsn_id, public_key, secret_key
+		FROM ingest_keys WHERE organisation_id = $1 AND id = $2 AND archived_at IS NULL`,
+		orgID, keyID).Scan(&k.ID, &k.Name, &k.DSNID, &k.PublicKey, &secret)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return k, ErrNotFound
+	}
+	if err != nil {
+		return k, err
+	}
+	k.DSN = formatDSN(publicURL, k.PublicKey, secret, k.DSNID)
+	return k, nil
+}
+
 type Issue struct {
 	ID                    string     `json:"id"`
 	PublicID              string     `json:"public_id"`

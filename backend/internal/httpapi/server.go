@@ -53,42 +53,47 @@ func (s *Server) Handler() http.Handler {
 	r.POST("/api/login", s.login)
 	r.POST("/api/logout", s.logout)
 	r.GET("/api/me", s.me)
-	r.POST("/api/me", s.updateMe)
+	r.PATCH("/api/me", s.updateMe)
 	r.GET("/api/me/avatar", s.avatar)
-	r.POST("/api/me/avatar", s.updateAvatar)
+	r.PUT("/api/me/avatar", s.updateAvatar)
 	r.DELETE("/api/me/avatar", s.deleteAvatar)
 	r.GET("/api/me/tokens", s.tokens)
 	r.POST("/api/me/tokens", s.createToken)
-	r.POST("/api/me/tokens/:id", s.revokeToken)
+	r.DELETE("/api/me/tokens/:id", s.revokeToken)
 	r.GET("/api/org", s.org)
-	r.POST("/api/org", s.updateOrg)
+	r.PATCH("/api/org", s.updateOrg)
 	r.GET("/api/users", s.users)
 	r.GET("/api/users/:id/avatar", s.userAvatar)
-	r.POST("/api/users/:id", s.updateUser)
+	r.GET("/api/users/:id", s.getUser)
+	r.PATCH("/api/users/:id", s.updateUser)
 	r.GET("/api/invites", s.invites)
 	r.POST("/api/invites", s.createInvite)
-	r.GET("/api/invite/:token", s.invitePreview)
-	r.POST("/api/invite/:token", s.acceptInvite)
+	r.GET("/api/invites/:token", s.invitePreview)
+	r.POST("/api/invites/:token", s.acceptInvite)
 	r.GET("/api/teams", s.teams)
 	r.POST("/api/teams", s.createTeam)
-	r.POST("/api/teams/:id", s.updateTeam)
+	r.GET("/api/teams/:id", s.team)
+	r.PATCH("/api/teams/:id", s.updateTeam)
 	r.GET("/api/projects", s.projects)
 	r.POST("/api/projects", s.createProject)
-	r.POST("/api/projects/:id", s.updateProject)
+	r.GET("/api/projects/:id", s.project)
+	r.PATCH("/api/projects/:id", s.updateProject)
 	r.GET("/api/ingest-keys", s.ingestKeys)
 	r.POST("/api/ingest-keys", s.createIngestKey)
-	r.POST("/api/ingest-keys/:id", s.updateIngestKey)
+	r.GET("/api/ingest-keys/:id", s.ingestKey)
+	r.PATCH("/api/ingest-keys/:id", s.updateIngestKey)
 	r.GET("/api/routing-rules", s.routingRules)
 	r.POST("/api/routing-rules", s.createRoutingRule)
-	r.POST("/api/routing-rules/reorder", s.reorderRoutingRules)
-	r.POST("/api/routing-rules/:id", s.updateRoutingRule)
-	r.GET("/api/people", s.people)
+	r.PATCH("/api/routing-rules", s.reorderRoutingRules)
+	r.GET("/api/routing-rules/:id", s.routingRule)
+	r.PATCH("/api/routing-rules/:id", s.updateRoutingRule)
+	r.DELETE("/api/routing-rules/:id", s.deleteRoutingRule)
 	r.GET("/api/dashboard", s.dashboard)
 	r.GET("/api/issues", s.issues)
-	r.POST("/api/issues/actions", s.issueBulkAction)
+	r.PATCH("/api/issues", s.patchIssues)
 	r.GET("/api/issues/:id", s.issue)
+	r.PATCH("/api/issues/:id", s.patchIssue)
 	r.GET("/api/issues/:id/assignees", s.issueAssignees)
-	r.POST("/api/issues/:id", s.issueAction)
 	r.POST("/api/:dsn_id/envelope/", s.envelope)
 	r.POST("/api/:dsn_id/store/", s.storeJSON)
 	r.GET("/openapi.yaml", s.openAPI)
@@ -187,7 +192,7 @@ func (s *Server) setup(c *gin.Context) {
 		return
 	}
 	setSession(c, token)
-	writeJSON(c, http.StatusOK, gin.H{"dsn": res.DSN, "project_key": res.ProjectKey, "user": u})
+	writeCreated(c, gin.H{"dsn": res.DSN, "project_key": res.ProjectKey, "user": u})
 }
 
 func (s *Server) login(c *gin.Context) {
@@ -364,7 +369,7 @@ func (s *Server) createToken(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
-	writeJSON(c, http.StatusOK, t)
+	writeCreated(c, t)
 }
 
 func (s *Server) revokeToken(c *gin.Context) {
@@ -372,18 +377,24 @@ func (s *Server) revokeToken(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var body struct {
-		Action string `json:"action"`
-	}
-	if !bindJSON(c, &body) || body.Action != "revoke" {
-		writeJSON(c, http.StatusBadRequest, gin.H{"error": "action required"})
-		return
-	}
 	if err := s.Store.RevokeAPIToken(c.Request.Context(), u.ID, c.Param("id")); err != nil {
 		writeErr(c, err)
 		return
 	}
 	writeJSON(c, http.StatusOK, gin.H{"ok": true})
+}
+
+func (s *Server) ingestKey(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	k, err := s.Store.GetIngestKey(c.Request.Context(), u.OrganisationID, c.Param("id"), s.PublicURL)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, k)
 }
 
 func (s *Server) ingestKeys(c *gin.Context) {
@@ -440,19 +451,6 @@ func (s *Server) dashboard(c *gin.Context) {
 	writeJSON(c, http.StatusOK, d)
 }
 
-func (s *Server) people(c *gin.Context) {
-	u, ok := s.requireUser(c)
-	if !ok {
-		return
-	}
-	list, err := s.Store.ListPeople(c.Request.Context(), u.OrganisationID)
-	if err != nil {
-		writeErr(c, err)
-		return
-	}
-	writeJSON(c, http.StatusOK, list)
-}
-
 func (s *Server) issueAssignees(c *gin.Context) {
 	u, ok := s.requireUser(c)
 	if !ok {
@@ -466,32 +464,21 @@ func (s *Server) issueAssignees(c *gin.Context) {
 	writeJSON(c, http.StatusOK, list)
 }
 
-func (s *Server) issueBulkAction(c *gin.Context) {
+func (s *Server) patchIssues(c *gin.Context) {
 	u, ok := s.requireUser(c)
 	if !ok {
 		return
 	}
-	var body struct {
-		IDs        []string `json:"ids"`
-		Action     string   `json:"action"`
-		AssigneeID *string  `json:"assignee_id"`
-		ProjectID  *string  `json:"project_id"`
-		MutedUntil *string  `json:"muted_until"`
-	}
-	if !bindJSON(c, &body) || body.Action == "" {
-		writeJSON(c, http.StatusBadRequest, gin.H{"error": "action required"})
+	var body issuePatchBody
+	if !bindJSON(c, &body) {
 		return
 	}
-	var until *time.Time
-	var err error
-	if body.Action == "mute" {
-		until, err = store.ParseMutedUntil(body.MutedUntil, time.Now().UTC())
-		if err != nil {
-			writeErr(c, err)
-			return
-		}
+	patch, err := body.patch()
+	if err != nil {
+		writeErr(c, err)
+		return
 	}
-	result, jobs, err := s.Store.BulkIssueAction(c.Request.Context(), u, body.IDs, body.Action, body.AssigneeID, body.ProjectID, until)
+	result, jobs, err := s.Store.PatchIssues(c.Request.Context(), u, body.IDs, patch)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -502,45 +489,28 @@ func (s *Server) issueBulkAction(c *gin.Context) {
 	writeJSON(c, http.StatusOK, result)
 }
 
-func (s *Server) issueAction(c *gin.Context) {
+func (s *Server) patchIssue(c *gin.Context) {
 	u, ok := s.requireUser(c)
 	if !ok {
 		return
 	}
-	var body struct {
-		Action     string  `json:"action"`
-		AssigneeID *string `json:"assignee_id"`
-		ProjectID  *string `json:"project_id"`
-		MutedUntil *string `json:"muted_until"`
-	}
-	if !bindJSON(c, &body) || body.Action == "" {
-		writeJSON(c, http.StatusBadRequest, gin.H{"error": "action required"})
+	var body issuePatchBody
+	if !bindJSON(c, &body) {
 		return
 	}
-	var issue store.Issue
-	var job *slack.NotifyJob
-	var err error
-	switch body.Action {
-	case "assign":
-		issue, job, err = s.Store.AssignIssue(c.Request.Context(), u, c.Param("id"), body.AssigneeID)
-	case "move":
-		issue, err = s.Store.MoveIssue(c.Request.Context(), u, c.Param("id"), body.ProjectID)
-	case "mute":
-		var until *time.Time
-		until, err = store.ParseMutedUntil(body.MutedUntil, time.Now().UTC())
-		if err != nil {
-			writeErr(c, err)
-			return
-		}
-		issue, job, err = s.Store.SetIssueStatus(c.Request.Context(), u, c.Param("id"), body.Action, until)
-	default:
-		issue, job, err = s.Store.SetIssueStatus(c.Request.Context(), u, c.Param("id"), body.Action, nil)
-	}
+	patch, err := body.patch()
 	if err != nil {
 		writeErr(c, err)
 		return
 	}
-	s.notifySlack(job)
+	issue, jobs, err := s.Store.PatchIssue(c.Request.Context(), u, c.Param("id"), patch)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	for _, job := range jobs {
+		s.notifySlack(job)
+	}
 	writeJSON(c, http.StatusOK, issue)
 }
 

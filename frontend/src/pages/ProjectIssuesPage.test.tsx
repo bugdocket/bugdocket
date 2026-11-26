@@ -22,7 +22,7 @@ vi.mock('@/lib/api', () => ({
   api: {
     projects: vi.fn(),
     issues: vi.fn(),
-    people: vi.fn(),
+    users: vi.fn(),
   },
 }))
 
@@ -36,6 +36,7 @@ function project(partial: Partial<Project> & Pick<Project, 'key' | 'name' | 'tea
     is_default: false,
     archived: false,
     open_count: 0,
+    slack_quiet_environments: [],
     ...partial,
   }
 }
@@ -52,7 +53,7 @@ function renderPage(key: string) {
 describe('ProjectIssuesPage badges', () => {
   beforeEach(() => {
     vi.mocked(api.issues).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 25 })
-    vi.mocked(api.people).mockResolvedValue([])
+    vi.mocked(api.users).mockResolvedValue([])
   })
 
   it('labels the team and default-project badges', async () => {

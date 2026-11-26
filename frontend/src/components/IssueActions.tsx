@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { api, type Issue, type IssueActionRequest, type Person } from '@/lib/api'
+import { api, type Issue, type IssuePatch, type Person } from '@/lib/api'
 import { muteChoices, mutedUntilISO, type MuteChoice, type MuteUnit } from '@/lib/mute'
 
 type DialogKind = 'assign' | 'move' | 'mute' | null
@@ -80,7 +80,7 @@ export function IssueActions({
   const qc = useQueryClient()
   const [dialog, setDialog] = useState<DialogKind>(null)
   const act = useMutation({
-    mutationFn: (body: IssueActionRequest) => api.issueAction(issue.public_id, body),
+    mutationFn: (body: IssuePatch) => api.patchIssue(issue.public_id, body),
     onSuccess: (next) => {
       setDialog(null)
       qc.invalidateQueries({ queryKey: ['issues'] })
@@ -102,12 +102,12 @@ export function IssueActions({
     <>
       <ActionsMenu>
         {issue.status !== 'resolved' ? (
-          <DropdownMenuItem disabled={pending} onSelect={() => act.mutate({ action: 'resolve' })}>
+          <DropdownMenuItem disabled={pending} onSelect={() => act.mutate({ status: 'resolved' })}>
             <CircleCheck />
             Resolve
           </DropdownMenuItem>
         ) : (
-          <DropdownMenuItem disabled={pending} onSelect={() => act.mutate({ action: 'unresolve' })}>
+          <DropdownMenuItem disabled={pending} onSelect={() => act.mutate({ status: 'open' })}>
             <RotateCcw />
             Unresolve
           </DropdownMenuItem>
@@ -118,7 +118,7 @@ export function IssueActions({
             Mute
           </DropdownMenuItem>
         ) : (
-          <DropdownMenuItem disabled={pending} onSelect={() => act.mutate({ action: 'unmute' })}>
+          <DropdownMenuItem disabled={pending} onSelect={() => act.mutate({ status: 'open' })}>
             <Bell />
             Unmute
           </DropdownMenuItem>
@@ -139,7 +139,7 @@ export function IssueActions({
         pending={pending}
         error={act.error?.message}
         onOpenChange={(open) => (open ? openDialog('assign') : setDialog(null))}
-        onConfirm={(assigneeId) => act.mutate({ action: 'assign', assignee_id: assigneeId })}
+        onConfirm={(assigneeId) => act.mutate({ assignee_id: assigneeId })}
       />
       <AssignProjectDialog
         issues={[issue]}
@@ -147,14 +147,14 @@ export function IssueActions({
         pending={pending}
         error={act.error?.message}
         onOpenChange={(open) => (open ? openDialog('move') : setDialog(null))}
-        onConfirm={(projectId) => act.mutate({ action: 'move', project_id: projectId })}
+        onConfirm={(projectId) => act.mutate({ project_id: projectId })}
       />
       <MuteDialog
         open={dialog === 'mute'}
         pending={pending}
         error={act.error?.message}
         onOpenChange={(open) => (open ? openDialog('mute') : setDialog(null))}
-        onConfirm={(mutedUntil) => act.mutate({ action: 'mute', muted_until: mutedUntil })}
+        onConfirm={(mutedUntil) => act.mutate({ status: 'muted', muted_until: mutedUntil })}
       />
     </>
   )

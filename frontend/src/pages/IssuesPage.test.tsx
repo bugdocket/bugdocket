@@ -17,7 +17,7 @@ vi.mock('@/lib/api', () => ({
   api: {
     projects: vi.fn(),
     issues: vi.fn(),
-    people: vi.fn(),
+    users: vi.fn(),
   },
 }))
 
@@ -37,7 +37,7 @@ describe('IssuesPage filters', () => {
   beforeEach(() => {
     vi.mocked(api.projects).mockResolvedValue([])
     vi.mocked(api.issues).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 25 })
-    vi.mocked(api.people).mockResolvedValue([])
+    vi.mocked(api.users).mockResolvedValue([])
   })
 
   it('shows Clear all while default filters are on, then hides it after a click', async () => {
