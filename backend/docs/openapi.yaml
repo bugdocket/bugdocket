@@ -1987,6 +1987,24 @@ components:
             $ref: "#/components/schemas/TagValue"
         total:
           type: integer
+    ContextGroup:
+      type: object
+      description: Scalar extra key counted across the issue's stored events.
+      required: [key, kind, values, total, distinct]
+      properties:
+        key:
+          type: string
+        kind:
+          type: string
+          enum: [constant, spread, unique]
+        values:
+          type: array
+          items:
+            $ref: "#/components/schemas/TagValue"
+        total:
+          type: integer
+        distinct:
+          type: integer
     HistoryEntry:
       type: object
       required: [id, kind, created_at]
@@ -2034,7 +2052,7 @@ components:
           type: integer
     IssueDetail:
       type: object
-      required: [issue, grouping, events, tags, history, trend]
+      required: [issue, grouping, events, tags, context, history, trend]
       properties:
         issue:
           $ref: "#/components/schemas/Issue"
@@ -2052,6 +2070,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TagGroup"
+        context:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContextGroup"
         history:
           type: array
           items:

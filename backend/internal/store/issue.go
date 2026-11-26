@@ -58,6 +58,15 @@ type TagGroup struct {
 	Total  int        `json:"total"`
 }
 
+// ContextGroup is API JSON for one scalar extra key across an issue's stored events.
+type ContextGroup struct {
+	Key      string     `json:"key"`
+	Kind     string     `json:"kind"`
+	Values   []TagValue `json:"values"`
+	Total    int        `json:"total"`
+	Distinct int        `json:"distinct"`
+}
+
 // HistoryEntry is API JSON for one issue activity row (muted, resolved, …).
 type HistoryEntry struct {
 	ID         string          `json:"id"`
@@ -132,6 +141,7 @@ type IssueDetail struct {
 	Event    *IssueEventDetail   `json:"event"`
 	Events   []IssueEventSummary `json:"events"`
 	Tags     []TagGroup          `json:"tags"`
+	Context  []ContextGroup      `json:"context"`
 	History  []HistoryEntry      `json:"history"`
 	Trend    []TrendBucket       `json:"trend"`
 }
@@ -175,6 +185,10 @@ func (s *Store) GetIssueDetail(ctx context.Context, user User, publicID, eventID
 		return zero, err
 	}
 	tags, err := s.issueTags(ctx, issue.ID)
+	if err != nil {
+		return zero, err
+	}
+	contextGroups, err := s.issueContext(ctx, issue.ID)
 	if err != nil {
 		return zero, err
 	}
@@ -223,6 +237,7 @@ func (s *Store) GetIssueDetail(ctx context.Context, user User, publicID, eventID
 		Event:    ev,
 		Events:   events,
 		Tags:     tags,
+		Context:  contextGroups,
 		History:  history,
 		Trend:    trend,
 	}, nil

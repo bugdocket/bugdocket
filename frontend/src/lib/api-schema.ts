@@ -897,6 +897,15 @@ export interface components {
             values: components["schemas"]["TagValue"][];
             total: number;
         };
+        /** @description Scalar extra key counted across the issue's stored events. */
+        ContextGroup: {
+            key: string;
+            /** @enum {string} */
+            kind: "constant" | "spread" | "unique";
+            values: components["schemas"]["TagValue"][];
+            total: number;
+            distinct: number;
+        };
         HistoryEntry: {
             /** Format: uuid */
             id: string;
@@ -928,6 +937,7 @@ export interface components {
             event?: components["schemas"]["IssueEventDetail"] | null;
             events: components["schemas"]["IssueEventSummary"][];
             tags: components["schemas"]["TagGroup"][];
+            context: components["schemas"]["ContextGroup"][];
             history: components["schemas"]["HistoryEntry"][];
             trend: components["schemas"]["TrendBucket"][];
         };
