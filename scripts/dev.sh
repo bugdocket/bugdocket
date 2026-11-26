@@ -12,7 +12,9 @@ UI_PORT=5173
 STATE_DIR="$ROOT/.local"
 
 port_in_use() {
-  nc -z "$1" "$2" >/dev/null 2>&1
+  nc -z "$1" "$2" >/dev/null 2>&1 && return 0
+  # Vite binds localhost, which can be ::1 while this check uses 127.0.0.1.
+  [ "$1" = 127.0.0.1 ] && nc -z localhost "$2" >/dev/null 2>&1
 }
 
 die_if_port() {
