@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, BellOff, CircleCheck, FolderKanban, RotateCcw, User } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Field, SelectBox } from '@/components/Field'
 import { ActionsMenu } from '@/components/PageToolbar'
 import { Button } from '@/components/ui/button'
@@ -23,18 +23,51 @@ function personLabel(name: string, email: string) {
   return n || email
 }
 
-function assigneeOptions(issue: Issue, people: Person[] | undefined) {
+function assigneeOptions(issues: Issue[], people: Person[] | undefined) {
   const opts = [
     { value: '', label: 'Unassigned' },
     ...(people ?? []).map((p) => ({ value: p.id, label: personLabel(p.name, p.email) })),
   ]
-  if (issue.assignee_id && !opts.some((o) => o.value === issue.assignee_id)) {
-    opts.push({
-      value: issue.assignee_id,
-      label: personLabel(issue.assignee_name ?? '', issue.assignee_email ?? '') || 'Assigned',
-    })
+  for (const issue of issues) {
+    if (issue.assignee_id && !opts.some((o) => o.value === issue.assignee_id)) {
+      opts.push({
+        value: issue.assignee_id,
+        label: personLabel(issue.assignee_name ?? '', issue.assignee_email ?? '') || 'Assigned',
+      })
+    }
   }
   return opts
+}
+
+export async function intersectAssignees(issues: Issue[]): Promise<Person[]> {
+  const reps: Issue[] = []
+  const seen = new Set<string>()
+  for (const issue of issues) {
+    const key = issue.project_id ?? 'unassigned'
+    if (seen.has(key)) continue
+    seen.add(key)
+    reps.push(issue)
+  }
+  const lists = await Promise.all(reps.map((i) => api.issueAssignees(i.public_id)))
+  if (!lists.length) return []
+  let out = lists[0]
+  for (const next of lists.slice(1)) {
+    const ids = new Set(next.map((p) => p.id))
+    out = out.filter((p) => ids.has(p.id))
+  }
+  return out
+}
+
+function sharedAssigneeId(issues: Issue[]) {
+  if (!issues.length) return ''
+  const first = issues[0].assignee_id ?? ''
+  return issues.every((i) => (i.assignee_id ?? '') === first) ? first : ''
+}
+
+function sharedProjectId(issues: Issue[]) {
+  if (!issues.length) return ''
+  const first = issues[0].project_id ?? ''
+  return issues.every((i) => (i.project_id ?? '') === first) ? first : ''
 }
 
 export function IssueActions({
@@ -101,7 +134,7 @@ export function IssueActions({
         </DropdownMenuItem>
       </ActionsMenu>
       <AssignPersonDialog
-        issue={issue}
+        issues={[issue]}
         open={dialog === 'assign'}
         pending={pending}
         error={act.error?.message}
@@ -109,7 +142,7 @@ export function IssueActions({
         onConfirm={(assigneeId) => act.mutate({ action: 'assign', assignee_id: assigneeId })}
       />
       <AssignProjectDialog
-        issue={issue}
+        issues={[issue]}
         open={dialog === 'move'}
         pending={pending}
         error={act.error?.message}
@@ -127,30 +160,36 @@ export function IssueActions({
   )
 }
 
-function AssignPersonDialog({
-  issue,
+export function AssignPersonDialog({
+  issues,
   open,
   pending,
   error,
   onOpenChange,
   onConfirm,
 }: {
-  issue: Issue
+  issues: Issue[]
   open: boolean
   pending: boolean
   error?: string
   onOpenChange: (open: boolean) => void
   onConfirm: (assigneeId: string | null) => void
 }) {
+  const idKey = issues
+    .map((i) => i.public_id)
+    .slice()
+    .sort()
+    .join(',')
   const people = useQuery({
-    queryKey: ['issue-assignees', issue.public_id],
-    queryFn: () => api.issueAssignees(issue.public_id),
-    enabled: open,
+    queryKey: ['issue-assignees', idKey],
+    queryFn: () => intersectAssignees(issues),
+    enabled: open && issues.length > 0,
   })
-  const [assigneeId, setAssigneeId] = useState(issue.assignee_id ?? '')
+  const initialAssignee = sharedAssigneeId(issues)
+  const [assigneeId, setAssigneeId] = useState(initialAssignee)
   useEffect(() => {
-    if (open) setAssigneeId(issue.assignee_id ?? '')
-  }, [open, issue.assignee_id])
+    if (open) setAssigneeId(initialAssignee)
+  }, [open, initialAssignee])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -170,7 +209,7 @@ function AssignPersonDialog({
               aria-label="Person"
               value={assigneeId}
               onValueChange={setAssigneeId}
-              options={assigneeOptions(issue, people.data)}
+              options={assigneeOptions(issues, people.data)}
             />
           </Field>
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
@@ -188,15 +227,15 @@ function AssignPersonDialog({
   )
 }
 
-function AssignProjectDialog({
-  issue,
+export function AssignProjectDialog({
+  issues,
   open,
   pending,
   error,
   onOpenChange,
   onConfirm,
 }: {
-  issue: Issue
+  issues: Issue[]
   open: boolean
   pending: boolean
   error?: string
@@ -204,10 +243,11 @@ function AssignProjectDialog({
   onConfirm: (projectId: string | null) => void
 }) {
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects, enabled: open })
-  const [projectId, setProjectId] = useState(issue.project_id ?? '')
+  const initialProject = sharedProjectId(issues)
+  const [projectId, setProjectId] = useState(initialProject)
   useEffect(() => {
-    if (open) setProjectId(issue.project_id ?? '')
-  }, [open, issue.project_id])
+    if (open) setProjectId(initialProject)
+  }, [open, initialProject])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -248,7 +288,7 @@ function AssignProjectDialog({
   )
 }
 
-function MuteDialog({
+export function MuteDialog({
   open,
   pending,
   error,
@@ -261,6 +301,7 @@ function MuteDialog({
   onOpenChange: (open: boolean) => void
   onConfirm: (mutedUntil: string | null) => void
 }) {
+  const durationName = useId()
   const [choice, setChoice] = useState<MuteChoice>('1d')
   const [amount, setAmount] = useState(2)
   const [unit, setUnit] = useState<MuteUnit>('days')
@@ -295,7 +336,7 @@ function MuteDialog({
               <label key={p.id} className="flex items-center gap-2 text-sm">
                 <input
                   type="radio"
-                  name="mute-duration"
+                  name={durationName}
                   value={p.id}
                   checked={choice === p.id}
                   onChange={() => setChoice(p.id)}

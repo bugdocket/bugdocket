@@ -1,0 +1,129 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Bell, BellOff, CircleCheck, FolderKanban, RotateCcw, User } from 'lucide-react'
+import { useState } from 'react'
+import {
+  AssignPersonDialog,
+  AssignProjectDialog,
+  MuteDialog,
+} from '@/components/IssueActions'
+import { ActionsMenu } from '@/components/PageToolbar'
+import { Button } from '@/components/ui/button'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { api, type Issue, type IssueActionRequest, type IssueBulkActionResult } from '@/lib/api'
+
+type DialogKind = 'assign' | 'move' | 'mute' | null
+
+function bulkError(result: IssueBulkActionResult) {
+  if (!result.errors.length) return null
+  const first = result.errors[0]
+  if (result.errors.length === 1) return `${first.id}: ${first.error}`
+  return `${result.errors.length} failed. ${first.id}: ${first.error}`
+}
+
+export function IssueBulkActions({
+  issues,
+  onApplied,
+  onClear,
+}: {
+  issues: Issue[]
+  onApplied: (result: IssueBulkActionResult) => void
+  onClear: () => void
+}) {
+  const qc = useQueryClient()
+  const [dialog, setDialog] = useState<DialogKind>(null)
+  const act = useMutation({
+    mutationFn: (body: IssueActionRequest) =>
+      api.issueBulkAction({ ids: issues.map((i) => i.public_id), ...body }),
+    onSuccess: (result) => {
+      setDialog(null)
+      qc.invalidateQueries({ queryKey: ['issues'] })
+      qc.invalidateQueries({ queryKey: ['projects'] })
+      qc.invalidateQueries({ queryKey: ['issue-detail'] })
+      qc.invalidateQueries({ queryKey: ['issue-assignees'] })
+      onApplied(result)
+    },
+  })
+
+  const pending = act.isPending
+  const showResolve = issues.some((i) => i.status !== 'resolved')
+  const showUnresolve = issues.some((i) => i.status === 'resolved')
+  const showMute = issues.some((i) => i.status !== 'muted')
+  const showUnmute = issues.some((i) => i.status === 'muted')
+
+  function openDialog(next: DialogKind) {
+    act.reset()
+    setDialog(next)
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <p className="text-sm font-medium">
+        {issues.length} selected
+      </p>
+      <ActionsMenu>
+        {showResolve ? (
+          <DropdownMenuItem disabled={pending} onSelect={() => act.mutate({ action: 'resolve' })}>
+            <CircleCheck />
+            Resolve
+          </DropdownMenuItem>
+        ) : null}
+        {showUnresolve ? (
+          <DropdownMenuItem disabled={pending} onSelect={() => act.mutate({ action: 'unresolve' })}>
+            <RotateCcw />
+            Unresolve
+          </DropdownMenuItem>
+        ) : null}
+        {showMute ? (
+          <DropdownMenuItem disabled={pending} onSelect={() => openDialog('mute')}>
+            <BellOff />
+            Mute
+          </DropdownMenuItem>
+        ) : null}
+        {showUnmute ? (
+          <DropdownMenuItem disabled={pending} onSelect={() => act.mutate({ action: 'unmute' })}>
+            <Bell />
+            Unmute
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={pending} onSelect={() => openDialog('assign')}>
+          <User />
+          Assign to person
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={pending} onSelect={() => openDialog('move')}>
+          <FolderKanban />
+          Move to project
+        </DropdownMenuItem>
+      </ActionsMenu>
+      <Button type="button" variant="ghost" size="sm" onClick={onClear}>
+        Clear
+      </Button>
+      {act.error ? <p className="text-sm text-destructive">{act.error.message}</p> : null}
+      <AssignPersonDialog
+        issues={issues}
+        open={dialog === 'assign'}
+        pending={pending}
+        error={act.error?.message}
+        onOpenChange={(open) => (open ? openDialog('assign') : setDialog(null))}
+        onConfirm={(assigneeId) => act.mutate({ action: 'assign', assignee_id: assigneeId })}
+      />
+      <AssignProjectDialog
+        issues={issues}
+        open={dialog === 'move'}
+        pending={pending}
+        error={act.error?.message}
+        onOpenChange={(open) => (open ? openDialog('move') : setDialog(null))}
+        onConfirm={(projectId) => act.mutate({ action: 'move', project_id: projectId })}
+      />
+      <MuteDialog
+        open={dialog === 'mute'}
+        pending={pending}
+        error={act.error?.message}
+        onOpenChange={(open) => (open ? openDialog('mute') : setDialog(null))}
+        onConfirm={(mutedUntil) => act.mutate({ action: 'mute', muted_until: mutedUntil })}
+      />
+    </div>
+  )
+}
+
+export { bulkError }

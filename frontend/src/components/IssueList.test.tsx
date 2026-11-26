@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Issue } from '@/lib/api'
@@ -18,6 +19,14 @@ vi.mock('@/hooks/use-mobile', () => ({
   useIsMobile: () => false,
 }))
 
+vi.mock('@/lib/api', () => ({
+  api: {
+    issueBulkAction: vi.fn(),
+    issueAssignees: vi.fn(),
+    projects: vi.fn(),
+  },
+}))
+
 function issue(n: number): Issue {
   return {
     id: `i${n}`,
@@ -34,6 +43,27 @@ function issue(n: number): Issue {
   }
 }
 
+function List(over: {
+  issues?: Issue[]
+  total?: number
+  page?: number
+  pageSize?: number
+  onPageChange?: (page: number) => void
+  onPageSizeChange?: (pageSize: number) => void
+}) {
+  return (
+    <IssueList
+      issues={over.issues ?? [issue(1)]}
+      total={over.total ?? over.issues?.length ?? 1}
+      page={over.page ?? 1}
+      pageSize={over.pageSize ?? 25}
+      onPageChange={over.onPageChange}
+      onPageSizeChange={over.onPageSizeChange}
+      empty="none"
+    />
+  )
+}
+
 function renderList(
   over: {
     issues?: Issue[]
@@ -46,20 +76,27 @@ function renderList(
 ) {
   const onPageChange = over.onPageChange ?? vi.fn()
   const onPageSizeChange = over.onPageSizeChange ?? vi.fn()
-  render(
-    <TooltipProvider>
-      <IssueList
-        issues={over.issues ?? [issue(1)]}
-        total={over.total ?? over.issues?.length ?? 1}
-        page={over.page ?? 1}
-        pageSize={over.pageSize ?? 25}
-        onPageChange={onPageChange}
-        onPageSizeChange={onPageSizeChange}
-        empty="none"
-      />
-    </TooltipProvider>,
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const props = { ...over, onPageChange, onPageSizeChange }
+  const view = render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <List {...props} />
+      </TooltipProvider>
+    </QueryClientProvider>,
   )
-  return { onPageChange, onPageSizeChange }
+  return {
+    onPageChange,
+    onPageSizeChange,
+    rerender: (next: typeof over) =>
+      view.rerender(
+        <QueryClientProvider client={client}>
+          <TooltipProvider>
+            <List {...props} {...next} onPageChange={onPageChange} onPageSizeChange={onPageSizeChange} />
+          </TooltipProvider>
+        </QueryClientProvider>,
+      ),
+  }
 }
 
 afterEach(cleanup)
@@ -95,6 +132,38 @@ describe('IssueList selection', () => {
     expect(screen.getByText('inspector')).toBeInTheDocument()
     fireEvent.click(screen.getByText('boom 1'))
     expect(screen.queryByText('inspector')).not.toBeInTheDocument()
+  })
+})
+
+describe('IssueList bulk selection', () => {
+  it('does not open the preview when a row checkbox is clicked', () => {
+    renderList({ issues: [issue(1), issue(2)] })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select APP-2' }))
+    expect(screen.queryByText('inspector')).not.toBeInTheDocument()
+    expect(screen.getByText('1 selected')).toBeInTheDocument()
+  })
+
+  it('selects every row on this page from the header checkbox', () => {
+    renderList({ issues: [issue(1), issue(2)] })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all on this page' }))
+    expect(screen.getByText('2 selected')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Select APP-1' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Select APP-2' })).toBeChecked()
+  })
+
+  it('clears the selection', () => {
+    renderList({ issues: [issue(1), issue(2)] })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select APP-1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    expect(screen.queryByText('1 selected')).not.toBeInTheDocument()
+  })
+
+  it('drops ids that are not on the new page', () => {
+    const { rerender } = renderList({ issues: [issue(1), issue(2)] })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select APP-1' }))
+    expect(screen.getByText('1 selected')).toBeInTheDocument()
+    rerender({ issues: [issue(3), issue(4)], page: 2, total: 4 })
+    expect(screen.queryByText('1 selected')).not.toBeInTheDocument()
   })
 })
 
