@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RoutingRule } from '@/lib/api'
 import { RuleDetailPage } from './RuleDetailPage'
 
@@ -40,6 +40,8 @@ function wrap(ui: ReactNode) {
 }
 
 describe('RuleDetailPage', () => {
+  afterEach(cleanup)
+
   beforeEach(() => {
     navigate.mockReset()
     vi.mocked(api.routingRule).mockResolvedValue(rule)
@@ -74,5 +76,13 @@ describe('RuleDetailPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
     expect(await screen.findByText('name is required')).toBeInTheDocument()
     expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('returns to the routing list on cancel without saving', async () => {
+    render(wrap(<RuleDetailPage id="r1" />))
+    await screen.findByRole('button', { name: 'Save' })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(navigate).toHaveBeenCalledWith({ to: '/settings/rules' })
+    expect(api.updateRoutingRule).not.toHaveBeenCalled()
   })
 })
