@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { FolderKanban } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -23,6 +23,7 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
     queryKey: ['issues', status, env, projectKey, assigneeFilter, page, pageSize],
     queryFn: () =>
       api.issues(status.length ? status : ['all'], env.length ? env : ['all'], projectKey, assigneeFilter, page, pageSize),
+    placeholderData: keepPreviousData,
   })
   useEffect(() => {
     setPage(1)

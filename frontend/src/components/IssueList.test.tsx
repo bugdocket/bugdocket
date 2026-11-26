@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Issue } from '@/lib/api'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -26,6 +27,8 @@ vi.mock('@/lib/api', () => ({
     projects: vi.fn(),
   },
 }))
+
+import { api } from '@/lib/api'
 
 function issue(n: number): Issue {
   return {
@@ -158,12 +161,53 @@ describe('IssueList bulk selection', () => {
     expect(screen.queryByText('1 selected')).not.toBeInTheDocument()
   })
 
-  it('drops ids that are not on the new page', () => {
-    const { rerender } = renderList({ issues: [issue(1), issue(2)] })
+  it('keeps selection when the page changes and can add more', () => {
+    const { rerender } = renderList({
+      issues: [issue(1), issue(2)],
+      page: 1,
+      pageSize: 2,
+      total: 4,
+    })
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select APP-1' }))
+    rerender({ issues: [issue(3), issue(4)], page: 2, pageSize: 2, total: 4 })
     expect(screen.getByText('1 selected')).toBeInTheDocument()
-    rerender({ issues: [issue(3), issue(4)], page: 2, total: 4 })
-    expect(screen.queryByText('1 selected')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select APP-3' }))
+    expect(screen.getByText('2 selected')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Select APP-3' })).toBeChecked()
+  })
+
+  it('unchecks only this page from select-all', () => {
+    const { rerender } = renderList({
+      issues: [issue(1), issue(2)],
+      page: 1,
+      pageSize: 2,
+      total: 4,
+    })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all on this page' }))
+    rerender({ issues: [issue(3), issue(4)], page: 2, pageSize: 2, total: 4 })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all on this page' }))
+    expect(screen.getByText('4 selected')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all on this page' }))
+    expect(screen.getByText('2 selected')).toBeInTheDocument()
+  })
+
+  it('applies an action to ids from more than one page', async () => {
+    vi.mocked(api.issueBulkAction).mockResolvedValue({ updated: 2, skipped: [], errors: [] })
+    const { rerender } = renderList({
+      issues: [issue(1), issue(2)],
+      page: 1,
+      pageSize: 2,
+      total: 4,
+    })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select APP-1' }))
+    rerender({ issues: [issue(3), issue(4)], page: 2, pageSize: 2, total: 4 })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select APP-3' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Actions' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Resolve' }))
+    expect(api.issueBulkAction).toHaveBeenCalledWith({
+      ids: ['APP-1', 'APP-3'],
+      action: 'resolve',
+    })
   })
 })
 

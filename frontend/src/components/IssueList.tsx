@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -55,24 +55,20 @@ export function IssueList({
   const fromProject = useRouterState({ select: (s) => projectKeyFromPath(s.location.pathname) })
   const mobile = useIsMobile()
   const [previewId, setPreviewId] = useState<string | null>(null)
-  const [checked, setChecked] = useState<Set<string>>(() => new Set())
+  const [selected, setSelected] = useState<Map<string, Issue>>(() => new Map())
   const [bulkMessage, setBulkMessage] = useState<string | null>(null)
 
   const rows = issues ?? EMPTY_ISSUES
   const pageIds = useMemo(() => rows.map((i) => i.public_id), [rows])
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
   const preview = rows.find((i) => i.id === previewId) ?? null
-  const checkedIssues = rows.filter((i) => checked.has(i.public_id))
-  const allChecked = rows.length > 0 && checkedIssues.length === rows.length
-  const someChecked = checkedIssues.length > 0 && !allChecked
-
-  useEffect(() => {
-    setChecked((prev) => {
-      const keep = new Set(pageIds.filter((id) => prev.has(id)))
-      if (keep.size === prev.size && [...keep].every((id) => prev.has(id))) return prev
-      return keep
-    })
-  }, [pageIds])
+  const selectedIssues = useMemo(() => {
+    const fresh = new Map(rows.map((i) => [i.public_id, i]))
+    return [...selected.values()].map((i) => fresh.get(i.public_id) ?? i)
+  }, [selected, rows])
+  const pageSelected = rows.filter((i) => selected.has(i.public_id)).length
+  const allChecked = rows.length > 0 && pageSelected === rows.length
+  const someChecked = pageSelected > 0 && !allChecked
 
   function open(issue: Issue) {
     navigate({
@@ -95,26 +91,41 @@ export function IssueList({
     onPageChange?.(next)
   }
 
-  function toggleOne(id: string, on: boolean) {
-    setChecked((prev) => {
-      const next = new Set(prev)
-      if (on) next.add(id)
-      else next.delete(id)
+  function toggleOne(issue: Issue, on: boolean) {
+    setSelected((prev) => {
+      const next = new Map(prev)
+      if (on) next.set(issue.public_id, issue)
+      else next.delete(issue.public_id)
       return next
     })
   }
 
   function toggleAll(on: boolean) {
-    setChecked(on ? new Set(pageIds) : new Set())
+    setSelected((prev) => {
+      const next = new Map(prev)
+      if (on) {
+        for (const issue of rows) next.set(issue.public_id, issue)
+      } else {
+        for (const id of pageIds) next.delete(id)
+      }
+      return next
+    })
   }
 
   function onApplied(result: IssueBulkActionResult) {
     setBulkMessage(bulkError(result))
     if (result.errors.length) {
-      setChecked(new Set(result.errors.map((e) => e.id)))
+      const failed = new Set(result.errors.map((e) => e.id))
+      setSelected((prev) => {
+        const next = new Map<string, Issue>()
+        for (const [id, issue] of prev) {
+          if (failed.has(id)) next.set(id, issue)
+        }
+        return next
+      })
       return
     }
-    setChecked(new Set())
+    setSelected(new Map())
   }
 
   if (loading) return <p className="text-sm text-muted-foreground">Loading…</p>
@@ -127,13 +138,13 @@ export function IssueList({
 
   return (
     <div className="grid gap-3">
-      {checkedIssues.length ? (
+      {selectedIssues.length ? (
         <div className="grid gap-1">
           <IssueBulkActions
-            issues={checkedIssues}
+            issues={selectedIssues}
             onApplied={onApplied}
             onClear={() => {
-              setChecked(new Set())
+              setSelected(new Map())
               setBulkMessage(null)
             }}
           />
@@ -172,8 +183,8 @@ export function IssueList({
               >
                 <span className="flex justify-center" onClick={stopRow} onPointerDown={stopRow}>
                   <Checkbox
-                    checked={checked.has(issue.public_id)}
-                    onCheckedChange={(value) => toggleOne(issue.public_id, value === true)}
+                    checked={selected.has(issue.public_id)}
+                    onCheckedChange={(value) => toggleOne(issue, value === true)}
                     aria-label={`Select ${issue.public_id}`}
                   />
                 </span>

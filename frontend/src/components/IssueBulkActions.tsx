@@ -11,6 +11,8 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { api, type Issue, type IssueActionRequest, type IssueBulkActionResult } from '@/lib/api'
 
+const MAX_BULK_IDS = 100
+
 type DialogKind = 'assign' | 'move' | 'mute' | null
 
 function bulkError(result: IssueBulkActionResult) {
@@ -45,6 +47,8 @@ export function IssueBulkActions({
   })
 
   const pending = act.isPending
+  const overCap = issues.length > MAX_BULK_IDS
+  const blocked = pending || overCap
   const showResolve = issues.some((i) => i.status !== 'resolved')
   const showUnresolve = issues.some((i) => i.status === 'resolved')
   const showMute = issues.some((i) => i.status !== 'muted')
@@ -62,35 +66,35 @@ export function IssueBulkActions({
       </p>
       <ActionsMenu>
         {showResolve ? (
-          <DropdownMenuItem disabled={pending} onSelect={() => act.mutate({ action: 'resolve' })}>
+          <DropdownMenuItem disabled={blocked} onSelect={() => act.mutate({ action: 'resolve' })}>
             <CircleCheck />
             Resolve
           </DropdownMenuItem>
         ) : null}
         {showUnresolve ? (
-          <DropdownMenuItem disabled={pending} onSelect={() => act.mutate({ action: 'unresolve' })}>
+          <DropdownMenuItem disabled={blocked} onSelect={() => act.mutate({ action: 'unresolve' })}>
             <RotateCcw />
             Unresolve
           </DropdownMenuItem>
         ) : null}
         {showMute ? (
-          <DropdownMenuItem disabled={pending} onSelect={() => openDialog('mute')}>
+          <DropdownMenuItem disabled={blocked} onSelect={() => openDialog('mute')}>
             <BellOff />
             Mute
           </DropdownMenuItem>
         ) : null}
         {showUnmute ? (
-          <DropdownMenuItem disabled={pending} onSelect={() => act.mutate({ action: 'unmute' })}>
+          <DropdownMenuItem disabled={blocked} onSelect={() => act.mutate({ action: 'unmute' })}>
             <Bell />
             Unmute
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled={pending} onSelect={() => openDialog('assign')}>
+        <DropdownMenuItem disabled={blocked} onSelect={() => openDialog('assign')}>
           <User />
           Assign to person
         </DropdownMenuItem>
-        <DropdownMenuItem disabled={pending} onSelect={() => openDialog('move')}>
+        <DropdownMenuItem disabled={blocked} onSelect={() => openDialog('move')}>
           <FolderKanban />
           Move to project
         </DropdownMenuItem>
@@ -99,6 +103,7 @@ export function IssueBulkActions({
         <ListX className="size-3.5" />
         Clear
       </Button>
+      {overCap ? <p className="text-sm text-destructive">Select at most {MAX_BULK_IDS} issues</p> : null}
       {act.error ? <p className="text-sm text-destructive">{act.error.message}</p> : null}
       <AssignPersonDialog
         issues={issues}
