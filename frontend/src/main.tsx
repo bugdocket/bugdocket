@@ -16,6 +16,7 @@ import { api } from '@/lib/api'
 import { IngestKeyDetailPage } from '@/pages/IngestKeyDetailPage'
 import { IngestKeysPage } from '@/pages/IngestKeysPage'
 import { InvitePage } from '@/pages/InvitePage'
+import { DashboardPage } from '@/pages/DashboardPage'
 import { IssuePage } from '@/pages/IssuePage'
 import { IssuesPage } from '@/pages/IssuesPage'
 import { LoginPage } from '@/pages/LoginPage'
@@ -99,10 +100,23 @@ const indexRoute = createRoute({
   component: () => null,
 })
 
+const dashboardRoute = createRoute({
+  getParentRoute: () => authedRoute,
+  path: 'dashboard',
+  component: DashboardPage,
+})
+
 const issuesRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: 'issues',
-  component: IssuesPage,
+  validateSearch: (search: Record<string, unknown>): { project?: string; assignee?: string } => ({
+    project: typeof search.project === 'string' ? search.project : undefined,
+    assignee: typeof search.assignee === 'string' ? search.assignee : undefined,
+  }),
+  component: function IssuesRoute() {
+    const { project, assignee } = issuesRoute.useSearch()
+    return <IssuesPage key={`${project ?? ''}:${assignee ?? ''}`} project={project} assignee={assignee} />
+  },
 })
 
 const issueRoute = createRoute({
@@ -289,6 +303,7 @@ const routeTree = rootRoute.addChildren([
   inviteRoute,
   authedRoute.addChildren([
     indexRoute,
+    dashboardRoute,
     issuesRoute,
     issueRoute,
     projectListRoute,

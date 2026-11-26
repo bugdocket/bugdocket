@@ -40,6 +40,9 @@ export type IssueActionRequest = components['schemas']['IssueActionRequest']
 export type IssueBulkActionRequest = components['schemas']['IssueBulkActionRequest']
 export type IssueBulkActionResult = components['schemas']['IssueBulkActionResult']
 export type Person = components['schemas']['Person']
+export type Dashboard = components['schemas']['Dashboard']
+export type DashboardProject = components['schemas']['DashboardProject']
+export type DashboardAssignee = components['schemas']['DashboardAssignee']
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
@@ -125,6 +128,7 @@ export const api = {
   issueBulkAction: (body: IssueBulkActionRequest) =>
     req<IssueBulkActionResult>('/api/issues/actions', { method: 'POST', body: JSON.stringify(body) }),
   people: () => req<Person[]>('/api/people'),
+  dashboard: () => req<Dashboard>('/api/dashboard'),
   issueAssignees: (id: string) => req<Person[]>(`/api/issues/${id}/assignees`),
   org: () => req<Organisation>('/api/org'),
   updateOrg: (body: UpdateOrgRequest) => req<Organisation>('/api/org', { method: 'POST', body: JSON.stringify(body) }),

@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IssuesPage } from './IssuesPage'
 
 vi.mock('@/components/Shell', () => ({
@@ -23,16 +23,17 @@ vi.mock('@/lib/api', () => ({
 
 import { api } from '@/lib/api'
 
-function renderPage() {
+function renderPage(props?: { project?: string; assignee?: string }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <IssuesPage />
+      <IssuesPage {...props} />
     </QueryClientProvider>,
   )
 }
 
 describe('IssuesPage filters', () => {
+  afterEach(() => cleanup())
   beforeEach(() => {
     vi.mocked(api.projects).mockResolvedValue([])
     vi.mocked(api.issues).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 25 })
@@ -47,4 +48,13 @@ describe('IssuesPage filters', () => {
     expect(screen.getByRole('button', { name: 'Status' })).toHaveTextContent('All statuses')
     expect(screen.getByRole('button', { name: 'Environment' })).toHaveTextContent('All environments')
   })
+
+  it('applies project and assignee from the dashboard', async () => {
+    renderPage({ project: 'unassigned', assignee: 'unassigned' })
+    const project = await screen.findByRole('button', { name: 'Project' })
+    expect(project).toHaveTextContent('Unassigned')
+    expect(screen.getByRole('button', { name: 'Assignee' })).toHaveTextContent('Unassigned')
+    expect(api.issues).toHaveBeenCalledWith(['open'], ['production'], ['unassigned'], ['unassigned'], 1, 25)
+  })
 })
+

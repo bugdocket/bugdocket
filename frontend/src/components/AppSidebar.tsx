@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { Bug, FolderKanban, Settings } from 'lucide-react'
+import { Bug, FolderKanban, LayoutDashboard, Settings } from 'lucide-react'
 import { BrandMark } from '@/components/BrandMark'
 import { UserMenu } from '@/components/UserMenu'
 import {
@@ -35,6 +35,7 @@ export function AppSidebar({
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
   const listed = projects.data?.slice(0, PROJECT_LIMIT) ?? []
   const currentKey = pathname.startsWith('/projects/') ? pathname.slice('/projects/'.length).split('/')[0] : ''
+  const dashboardActive = pathname === '/dashboard'
   const issuesActive = pathname === '/issues' || pathname.startsWith('/issues/')
   const projectsSectionActive = pathname === '/projects' || pathname.startsWith('/projects/')
   const settingsActive = pathname.startsWith('/settings')
@@ -56,6 +57,14 @@ export function AppSidebar({
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={dashboardActive} tooltip="Dashboard">
+                  <Link to="/dashboard">
+                    <LayoutDashboard />
+                    <span>Dashboard</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={projectsSectionActive && !currentKey} tooltip="Projects">
                   <Link to="/projects" activeOptions={{ exact: true }}>

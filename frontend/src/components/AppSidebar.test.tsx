@@ -81,4 +81,11 @@ describe('AppSidebar', () => {
     expect(screen.getByText('PAY')).toBeInTheDocument()
     expect(screen.getByText('INV')).toBeInTheDocument()
   })
+
+  it('links to the dashboard', async () => {
+    renderSidebar()
+    const links = await screen.findAllByRole('link', { name: 'Dashboard' })
+    expect(links.length).toBeGreaterThan(0)
+    expect(links[0]).toHaveAttribute('href', '/dashboard')
+  })
 })

@@ -20,11 +20,17 @@ function orAll(values: string[]) {
   return values.length ? values : ['all']
 }
 
-export function IssuesPage() {
+export function IssuesPage({
+  project,
+  assignee,
+}: {
+  project?: string
+  assignee?: string
+} = {}) {
   const [status, setStatus] = useState<string[]>(['open'])
   const [env, setEnv] = useState<string[]>(['production'])
-  const [projectsFilter, setProjectsFilter] = useState<string[]>([])
-  const [assigneeFilter, setAssigneeFilter] = useState<string[]>([])
+  const [projectsFilter, setProjectsFilter] = useState<string[]>(project ? [project] : [])
+  const [assigneeFilter, setAssigneeFilter] = useState<string[]>(assignee ? [assignee] : [])
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
