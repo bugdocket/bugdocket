@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { contextCsv, contextSummary } from './context'
+import { contextCount, contextCsv, contextSummary } from './context'
+
+describe('contextCount', () => {
+  it('shows distinct values against the total', () => {
+    expect(contextCount(6, 284)).toBe('6 distinct / 284 total')
+  })
+})
 
 describe('contextSummary', () => {
   it('pluralises the key for the issue header', () => {

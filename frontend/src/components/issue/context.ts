@@ -2,6 +2,10 @@ import type { ContextGroup } from '@/lib/api'
 
 export const contextPreview = 8
 
+export function contextCount(distinct: number, total: number) {
+  return `${distinct} distinct / ${total} total`
+}
+
 export function contextSummary(key: string, n: number) {
   const stem = key.endsWith('_id') ? key.slice(0, -3) : key
   const word = n === 1 ? stem : `${stem}s`

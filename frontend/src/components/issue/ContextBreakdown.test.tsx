@@ -16,6 +16,7 @@ describe('ContextBreakdown', () => {
   it('opens the full list from the remainder', async () => {
     const user = userEvent.setup()
     render(<ContextBreakdown issueId="OPS-9" context={[sku]} />)
+    expect(screen.getByText('9 distinct / 10 total')).toBeInTheDocument()
     expect(screen.queryByText('SKU-8')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '1 more' }))
     expect(screen.getByRole('dialog')).toHaveTextContent('SKU-8')

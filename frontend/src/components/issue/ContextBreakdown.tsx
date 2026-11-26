@@ -9,7 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { ValueBars } from '@/components/issue/TagBreakdown'
-import { contextPreview, downloadContextCsv } from '@/components/issue/context'
+import { contextCount, contextPreview, downloadContextCsv } from '@/components/issue/context'
 import type { ContextGroup } from '@/lib/api'
 
 export function ContextBreakdown({
@@ -51,14 +51,14 @@ export function ContextBreakdown({
             <div className="flex items-baseline justify-between gap-3 text-sm">
               <span>{g.key}</span>
               <Button variant="ghost" size="sm" onClick={() => setOpenKey(g.key)}>
-                {g.distinct} distinct values
+                {contextCount(g.distinct, g.total)}
               </Button>
             </div>
           ) : (
             <div>
               <div className="mb-2 flex items-baseline justify-between gap-3">
                 <h3 className="text-sm font-medium">{g.key}</h3>
-                <span className="text-xs text-muted-foreground">{g.distinct} distinct</span>
+                <span className="text-xs text-muted-foreground">{contextCount(g.distinct, g.total)}</span>
               </div>
               <ValueBars values={g.values.slice(0, contextPreview)} total={g.total} />
               {g.values.length > contextPreview ? (
@@ -76,7 +76,7 @@ export function ContextBreakdown({
             <>
               <DialogHeader>
                 <DialogTitle>{open.key}</DialogTitle>
-                <DialogDescription>{open.distinct} values</DialogDescription>
+                <DialogDescription>{contextCount(open.distinct, open.total)}</DialogDescription>
               </DialogHeader>
               <div className="max-h-80 overflow-auto">
                 <table className="w-full text-sm">
