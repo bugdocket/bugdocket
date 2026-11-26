@@ -98,6 +98,19 @@ type IssueList struct {
 	PageSize int     `json:"page_size"`
 }
 
+// IssueBulkActionResult is API JSON for POST /api/issues/actions.
+type IssueBulkActionResult struct {
+	Updated int                    `json:"updated"`
+	Skipped []string               `json:"skipped"`
+	Errors  []IssueBulkActionError `json:"errors"`
+}
+
+// IssueBulkActionError is API JSON for one failed id in a bulk action.
+type IssueBulkActionError struct {
+	ID    string `json:"id"`
+	Error string `json:"error"`
+}
+
 // IssueDetail is the API JSON body of GET /api/issues/:id.
 type IssueDetail struct {
 	Issue    Issue               `json:"issue"`
@@ -731,4 +744,93 @@ func strVal(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+func uniquePublicIDs(ids []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	return out
+}
+
+func bulkErrMsg(err error) string {
+	if errors.Is(err, ErrNotFound) {
+		return "not found"
+	}
+	msg := err.Error()
+	if i := strings.Index(msg, ": "); i >= 0 {
+		msg = msg[i+2:]
+	}
+	return msg
+}
+
+func bulkUnchanged(before, after Issue, action string) bool {
+	switch action {
+	case "assign":
+		return sameOpt(before.AssigneeID, after.AssigneeID)
+	case "move":
+		return before.PublicID == after.PublicID && sameOpt(before.ProjectID, after.ProjectID)
+	default:
+		return before.Status == after.Status
+	}
+}
+
+func (s *Store) applyIssueAction(ctx context.Context, user User, publicID, action string, assigneeID, projectID *string, mutedUntil *time.Time) (Issue, *slack.NotifyJob, error) {
+	switch action {
+	case "assign":
+		return s.AssignIssue(ctx, user, publicID, assigneeID)
+	case "move":
+		issue, err := s.MoveIssue(ctx, user, publicID, projectID)
+		return issue, nil, err
+	case "resolve", "unresolve", "mute", "unmute":
+		return s.SetIssueStatus(ctx, user, publicID, action, mutedUntil)
+	default:
+		return Issue{}, nil, badRequest("unknown action")
+	}
+}
+
+// BulkIssueAction applies one issue action to many public ids and returns per-id outcomes.
+func (s *Store) BulkIssueAction(ctx context.Context, user User, ids []string, action string, assigneeID, projectID *string, mutedUntil *time.Time) (IssueBulkActionResult, []*slack.NotifyJob, error) {
+	out := IssueBulkActionResult{Skipped: []string{}, Errors: []IssueBulkActionError{}}
+	ids = uniquePublicIDs(ids)
+	if len(ids) == 0 {
+		return out, nil, badRequest("ids required")
+	}
+	if len(ids) > maxIssuePageSize {
+		return out, nil, badRequest("too many ids")
+	}
+	switch action {
+	case "assign", "move", "resolve", "unresolve", "mute", "unmute":
+	default:
+		return out, nil, badRequest("unknown action")
+	}
+	var jobs []*slack.NotifyJob
+	for _, id := range ids {
+		before, err := s.lookupIssue(ctx, user, id)
+		if err != nil {
+			out.Errors = append(out.Errors, IssueBulkActionError{ID: id, Error: bulkErrMsg(err)})
+			continue
+		}
+		after, job, err := s.applyIssueAction(ctx, user, id, action, assigneeID, projectID, mutedUntil)
+		if err != nil {
+			out.Errors = append(out.Errors, IssueBulkActionError{ID: id, Error: bulkErrMsg(err)})
+			continue
+		}
+		if bulkUnchanged(before, after, action) {
+			out.Skipped = append(out.Skipped, id)
+			continue
+		}
+		out.Updated++
+		if job != nil {
+			jobs = append(jobs, job)
+		}
+	}
+	return out, jobs, nil
 }

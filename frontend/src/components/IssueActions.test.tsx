@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IssueActions } from './IssueActions'
 import type { Issue } from '@/lib/api'
 
@@ -40,9 +41,11 @@ function renderActions(current: Issue) {
   )
 }
 
-function openActions() {
-  fireEvent.click(screen.getByRole('button', { name: 'Actions' }))
+async function openActions() {
+  await userEvent.click(screen.getByRole('button', { name: 'Actions' }))
 }
+
+afterEach(cleanup)
 
 describe('IssueActions', () => {
   beforeEach(() => {
@@ -51,11 +54,11 @@ describe('IssueActions', () => {
     vi.mocked(api.issueAction).mockResolvedValue(issue())
   })
 
-  it('keeps resolve, mute, and assign behind Actions', () => {
+  it('keeps resolve, mute, and assign behind Actions', async () => {
     renderActions(issue())
     expect(screen.queryByRole('button', { name: 'Resolve' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Mute' })).not.toBeInTheDocument()
-    openActions()
+    await openActions()
     expect(screen.getByRole('menuitem', { name: 'Resolve' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Mute' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Assign to person' })).toBeInTheDocument()
@@ -64,24 +67,24 @@ describe('IssueActions', () => {
 
   it('opens a person picker from Assign to person', async () => {
     renderActions(issue())
-    openActions()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Assign to person' }))
+    await openActions()
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Assign to person' }))
     expect(await screen.findByRole('dialog', { name: 'Assign to person' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Person' })).toBeInTheDocument()
   })
 
   it('opens a project picker from Move to project', async () => {
     renderActions(issue())
-    openActions()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Move to project' }))
+    await openActions()
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Move to project' }))
     expect(await screen.findByRole('dialog', { name: 'Move to project' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Project' })).toBeInTheDocument()
   })
 
   it('asks for mute duration, including custom units', async () => {
     renderActions(issue())
-    openActions()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Mute' }))
+    await openActions()
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Mute' }))
     expect(await screen.findByRole('dialog', { name: 'Mute issue' })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: '1 hour' })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Forever' })).toBeInTheDocument()
@@ -90,10 +93,10 @@ describe('IssueActions', () => {
     expect(screen.getByRole('combobox', { name: 'Unit' })).toBeInTheDocument()
   })
 
-  it('resolves immediately from the menu', () => {
+  it('resolves immediately from the menu', async () => {
     renderActions(issue())
-    openActions()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Resolve' }))
+    await openActions()
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Resolve' }))
     expect(api.issueAction).toHaveBeenCalledWith('APP-1', { action: 'resolve' })
   })
 })

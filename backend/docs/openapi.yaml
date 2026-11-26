@@ -917,6 +917,29 @@ paths:
                 $ref: "#/components/schemas/IssueList"
         "401":
           $ref: "#/components/responses/Error"
+  /api/issues/actions:
+    post:
+      tags: [issues]
+      summary: Bulk issue action
+      operationId: postIssuesActions
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IssueBulkActionRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueBulkActionResult"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
   /api/issues/{id}:
     get:
       tags: [issues]
@@ -1981,6 +2004,54 @@ components:
           format: date-time
           nullable: true
           description: When the mute ends. Omit or null to mute forever.
+    IssueBulkActionRequest:
+      type: object
+      required: [ids, action]
+      properties:
+        ids:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+          description: Public ids, e.g. APP-1
+        action:
+          type: string
+          enum: [resolve, unresolve, mute, unmute, assign, move]
+        assignee_id:
+          type: string
+          format: uuid
+          nullable: true
+        project_id:
+          type: string
+          format: uuid
+          nullable: true
+        muted_until:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the mute ends. Omit or null to mute forever.
+    IssueBulkActionResult:
+      type: object
+      required: [updated, skipped, errors]
+      properties:
+        updated:
+          type: integer
+        skipped:
+          type: array
+          items:
+            type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/IssueBulkActionError"
+    IssueBulkActionError:
+      type: object
+      required: [id, error]
+      properties:
+        id:
+          type: string
+        error:
+          type: string
     Person:
       type: object
       required: [id, name, email]

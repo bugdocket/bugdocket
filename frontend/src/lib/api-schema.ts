@@ -457,6 +457,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/issues/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bulk issue action */
+        post: operations["postIssuesActions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/issues/{id}": {
         parameters: {
             query?: never;
@@ -965,6 +982,30 @@ export interface components {
              * @description When the mute ends. Omit or null to mute forever.
              */
             muted_until?: string | null;
+        };
+        IssueBulkActionRequest: {
+            /** @description Public ids, e.g. APP-1 */
+            ids: string[];
+            /** @enum {string} */
+            action: "resolve" | "unresolve" | "mute" | "unmute" | "assign" | "move";
+            /** Format: uuid */
+            assignee_id?: string | null;
+            /** Format: uuid */
+            project_id?: string | null;
+            /**
+             * Format: date-time
+             * @description When the mute ends. Omit or null to mute forever.
+             */
+            muted_until?: string | null;
+        };
+        IssueBulkActionResult: {
+            updated: number;
+            skipped: string[];
+            errors: components["schemas"]["IssueBulkActionError"][];
+        };
+        IssueBulkActionError: {
+            id: string;
+            error: string;
         };
         Person: {
             /** Format: uuid */
@@ -1939,6 +1980,32 @@ export interface operations {
                     "application/json": components["schemas"]["IssueList"];
                 };
             };
+            401: components["responses"]["Error"];
+        };
+    };
+    postIssuesActions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueBulkActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueBulkActionResult"];
+                };
+            };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
         };
     };

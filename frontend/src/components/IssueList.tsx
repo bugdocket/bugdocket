@@ -1,24 +1,33 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { SelectBox } from '@/components/Field'
+import { IssueBulkActions, bulkError } from '@/components/IssueBulkActions'
 import { IssueInspector } from '@/components/IssueInspector'
 import { StatusPill } from '@/components/StatusPill'
 import { UserAvatar } from '@/components/UserAvatar'
 import { useIsMobile } from '@/hooks/use-mobile'
-import type { Issue } from '@/lib/api'
+import type { Issue, IssueBulkActionResult } from '@/lib/api'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatCompactWhen, formatWhen } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 export const DEFAULT_PAGE_SIZE = 25
 const PAGE_SIZE_OPTIONS = [10, 25, 50]
+const EMPTY_ISSUES: Issue[] = []
+const rowCols =
+  'grid-cols-[1.75rem_4.5rem_minmax(0,1fr)_auto] md:grid-cols-[1.75rem_4.5rem_minmax(0,1fr)_auto_1.75rem_2.75rem_3.25rem]'
 
 export function projectKeyFromPath(pathname: string): string | undefined {
   const match = /^\/projects\/([^/]+)$/.exec(pathname)
   return match?.[1]
+}
+
+function stopRow(e: { stopPropagation: () => void }) {
+  e.stopPropagation()
 }
 
 export function IssueList({
@@ -45,11 +54,21 @@ export function IssueList({
   const navigate = useNavigate()
   const fromProject = useRouterState({ select: (s) => projectKeyFromPath(s.location.pathname) })
   const mobile = useIsMobile()
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [previewId, setPreviewId] = useState<string | null>(null)
+  const [selected, setSelected] = useState<Map<string, Issue>>(() => new Map())
+  const [bulkMessage, setBulkMessage] = useState<string | null>(null)
 
-  const rows = issues ?? []
+  const rows = issues ?? EMPTY_ISSUES
+  const pageIds = useMemo(() => rows.map((i) => i.public_id), [rows])
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
-  const selected = rows.find((i) => i.id === selectedId) ?? null
+  const preview = rows.find((i) => i.id === previewId) ?? null
+  const selectedIssues = useMemo(() => {
+    const fresh = new Map(rows.map((i) => [i.public_id, i]))
+    return [...selected.values()].map((i) => fresh.get(i.public_id) ?? i)
+  }, [selected, rows])
+  const pageSelected = rows.filter((i) => selected.has(i.public_id)).length
+  const allChecked = rows.length > 0 && pageSelected === rows.length
+  const someChecked = pageSelected > 0 && !allChecked
 
   function open(issue: Issue) {
     navigate({
@@ -64,12 +83,49 @@ export function IssueList({
       open(issue)
       return
     }
-    setSelectedId((id) => (id === issue.id ? null : issue.id))
+    setPreviewId((id) => (id === issue.id ? null : issue.id))
   }
 
   function goTo(next: number) {
     if (next < 1 || next > pageCount || next === page) return
     onPageChange?.(next)
+  }
+
+  function toggleOne(issue: Issue, on: boolean) {
+    setSelected((prev) => {
+      const next = new Map(prev)
+      if (on) next.set(issue.public_id, issue)
+      else next.delete(issue.public_id)
+      return next
+    })
+  }
+
+  function toggleAll(on: boolean) {
+    setSelected((prev) => {
+      const next = new Map(prev)
+      if (on) {
+        for (const issue of rows) next.set(issue.public_id, issue)
+      } else {
+        for (const id of pageIds) next.delete(id)
+      }
+      return next
+    })
+  }
+
+  function onApplied(result: IssueBulkActionResult) {
+    setBulkMessage(bulkError(result))
+    if (result.errors.length) {
+      const failed = new Set(result.errors.map((e) => e.id))
+      setSelected((prev) => {
+        const next = new Map<string, Issue>()
+        for (const [id, issue] of prev) {
+          if (failed.has(id)) next.set(id, issue)
+        }
+        return next
+      })
+      return
+    }
+    setSelected(new Map())
   }
 
   if (loading) return <p className="text-sm text-muted-foreground">Loading…</p>
@@ -82,10 +138,33 @@ export function IssueList({
 
   return (
     <div className="grid gap-3">
+      {selectedIssues.length ? (
+        <div className="grid gap-1">
+          <IssueBulkActions
+            issues={selectedIssues}
+            onApplied={onApplied}
+            onClear={() => {
+              setSelected(new Map())
+              setBulkMessage(null)
+            }}
+          />
+          {bulkMessage ? <p className="text-sm text-destructive">{bulkMessage}</p> : null}
+        </div>
+      ) : null}
       <div className="flex min-w-0 items-start gap-3">
         <div className="min-w-0 flex-1 overflow-hidden rounded-lg border border-border bg-card">
+          <div className={cn('grid items-center gap-3 border-b border-border bg-background px-3 py-1.5', rowCols)}>
+            <span className="flex justify-center" onClick={stopRow} onPointerDown={stopRow}>
+              <Checkbox
+                checked={allChecked ? true : someChecked ? 'indeterminate' : false}
+                onCheckedChange={(value) => toggleAll(value === true)}
+                aria-label="Select all on this page"
+              />
+            </span>
+            <span className="col-span-3 text-xs text-muted-foreground md:col-span-6">Select all on this page</span>
+          </div>
           {rows.map((issue) => {
-            const active = !mobile && selected?.id === issue.id
+            const active = !mobile && preview?.id === issue.id
             return (
               <div
                 key={issue.id}
@@ -97,10 +176,18 @@ export function IssueList({
                   if (e.key === 'Enter') open(issue)
                 }}
                 className={cn(
-                  'grid cursor-pointer grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-3 py-2.5 last:border-b-0 md:grid-cols-[4.5rem_minmax(0,1fr)_auto_1.75rem_2.75rem_3.25rem]',
+                  'grid cursor-pointer items-center gap-3 border-b border-border px-3 py-2.5 last:border-b-0',
+                  rowCols,
                   active && 'bg-navy-wash',
                 )}
               >
+                <span className="flex justify-center" onClick={stopRow} onPointerDown={stopRow}>
+                  <Checkbox
+                    checked={selected.has(issue.public_id)}
+                    onCheckedChange={(value) => toggleOne(issue, value === true)}
+                    aria-label={`Select ${issue.public_id}`}
+                  />
+                </span>
                 <span className="font-mono text-xs text-primary">{issue.public_id}</span>
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium">{issue.title}</span>
@@ -145,7 +232,7 @@ export function IssueList({
             )
           })}
         </div>
-        {selected && !mobile ? <IssueInspector issue={selected} fromProject={fromProject} /> : null}
+        {preview && !mobile ? <IssueInspector issue={preview} fromProject={fromProject} /> : null}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">

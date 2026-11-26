@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { FunnelX } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { DEFAULT_PAGE_SIZE, IssueList } from '@/components/IssueList'
@@ -32,6 +32,7 @@ export function IssuesPage() {
   const issues = useQuery({
     queryKey: ['issues', status, env, projectsFilter, assigneeFilter, page, pageSize],
     queryFn: () => api.issues(orAll(status), orAll(env), projectsFilter, assigneeFilter, page, pageSize),
+    placeholderData: keepPreviousData,
   })
   useEffect(() => {
     setPage(1)
