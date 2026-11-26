@@ -1,0 +1,201 @@
+package store
+
+import (
+	"testing"
+	"time"
+)
+
+func TestDashboardEmpty(t *testing.T) {
+	in := setupInstall(t)
+	got, err := in.store.Dashboard(in.ctx, in.user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Open != 0 || got.NewToday != 0 || got.Regressed != 0 || got.UnassignedProject != 0 || got.UnassignedAssignee != 0 {
+		t.Fatalf("queue %+v", got)
+	}
+	if got.Ingested.Today != 0 || got.Ingested.ThisWeek != 0 || got.Ingested.ThisMonth != 0 {
+		t.Fatalf("ingested %+v", got.Ingested)
+	}
+	if got.Projects == nil || len(got.Projects) != 0 {
+		t.Fatalf("projects %#v", got.Projects)
+	}
+	if got.Assignees == nil || len(got.Assignees) != 0 {
+		t.Fatalf("assignees %#v", got.Assignees)
+	}
+}
+
+func TestDashboardAggregates(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, nil))
+	in.ingest(eventJSON(t, map[string]any{"exception": exceptionValues("TimeoutError", "slow")}))
+	in.ingest(eventJSON(t, map[string]any{"exception": exceptionValues("AuthError", "denied")}))
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil); err != nil {
+		t.Fatal(err)
+	}
+	in.ingest(eventJSON(t, nil))
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-2", "mute", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.store.MoveIssue(in.ctx, in.user, "APP-2", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", &in.user.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	payTeam, err := in.store.CreateTeam(in.ctx, in.user.OrganisationID, in.user.ID, "Payments")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pay, err := in.store.CreateProject(in.ctx, in.user.OrganisationID, payTeam.ID, "Billing", "PAY")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.ingest(eventJSON(t, map[string]any{"exception": exceptionValues("CardError", "declined")}))
+	if _, err := in.store.MoveIssue(in.ctx, in.user, "APP-4", &pay.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := in.store.Dashboard(in.ctx, in.user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Open != 3 {
+		t.Fatalf("open %d", got.Open)
+	}
+	if got.NewToday != 4 {
+		t.Fatalf("new today %d", got.NewToday)
+	}
+	if got.Regressed != 1 {
+		t.Fatalf("regressed %d", got.Regressed)
+	}
+	if got.UnassignedProject != 1 {
+		t.Fatalf("unassigned project %d", got.UnassignedProject)
+	}
+	if got.UnassignedAssignee != 2 {
+		t.Fatalf("unassigned assignee %d", got.UnassignedAssignee)
+	}
+	if got.Ingested.Today != 5 || got.Ingested.ThisWeek < got.Ingested.Today || got.Ingested.ThisMonth < got.Ingested.ThisWeek {
+		t.Fatalf("ingested %+v", got.Ingested)
+	}
+
+	byKey := map[string]DashboardProject{}
+	var unassignedProj *DashboardProject
+	for i, p := range got.Projects {
+		if p.Key == nil {
+			unassignedProj = &got.Projects[i]
+			continue
+		}
+		byKey[*p.Key] = p
+	}
+	if unassignedProj == nil || unassignedProj.Muted != 1 || unassignedProj.Open != 0 {
+		t.Fatalf("unassigned project row %+v", unassignedProj)
+	}
+	if got.Projects[len(got.Projects)-1].Key != nil {
+		t.Fatalf("unassigned should be last %+v", got.Projects)
+	}
+	app := byKey["APP"]
+	if app.Open != 2 || app.Resolved != 0 || app.Muted != 0 {
+		t.Fatalf("APP %+v", app)
+	}
+	billing := byKey["PAY"]
+	if billing.Open != 1 || billing.Name != "Billing" {
+		t.Fatalf("PAY %+v", billing)
+	}
+
+	if len(got.Assignees) != 2 {
+		t.Fatalf("assignees %d", len(got.Assignees))
+	}
+	last := got.Assignees[len(got.Assignees)-1]
+	if last.ID != nil || last.Name != "Unassigned" || last.Count != 2 {
+		t.Fatalf("unassigned people %+v", last)
+	}
+	mine := got.Assignees[0]
+	if mine.ID == nil || *mine.ID != in.user.ID || mine.Count != 1 {
+		t.Fatalf("owner assignee %+v", mine)
+	}
+
+	member := in.invite(testEmail(t)+".m", "member", []string{payTeam.ID})
+	memberDash, err := in.store.Dashboard(in.ctx, member)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if memberDash.Open != 1 {
+		t.Fatalf("member open %d", memberDash.Open)
+	}
+	if memberDash.UnassignedProject != 1 {
+		t.Fatalf("member unassigned project %d", memberDash.UnassignedProject)
+	}
+	if memberDash.UnassignedAssignee != 1 {
+		t.Fatalf("member unassigned assignee %d", memberDash.UnassignedAssignee)
+	}
+	for _, p := range memberDash.Projects {
+		if p.Key != nil && *p.Key == "APP" {
+			t.Fatalf("member should not see APP %+v", memberDash.Projects)
+		}
+	}
+	if memberDash.Ingested.Today >= got.Ingested.Today {
+		t.Fatalf("member ingest %d should be less than owner %d", memberDash.Ingested.Today, got.Ingested.Today)
+	}
+}
+
+func TestDashboardIngestWindows(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, nil))
+	in.ingest(eventJSON(t, map[string]any{"exception": exceptionValues("TimeoutError", "slow")}))
+	in.ingest(eventJSON(t, map[string]any{"exception": exceptionValues("AuthError", "denied")}))
+
+	today, week, month := utcWindows(time.Now())
+	if _, err := in.store.pool.Exec(in.ctx, `
+		UPDATE events SET received_at = $1
+		WHERE organisation_id = $2 AND issue_id = (
+			SELECT id FROM issues WHERE organisation_id = $2 AND public_id = 'APP-2'
+		)`, month.Add(-time.Hour), in.user.OrganisationID); err != nil {
+		t.Fatal(err)
+	}
+	if week.After(today) {
+		t.Fatal("week after today")
+	}
+	if month.Before(week) {
+		if _, err := in.store.pool.Exec(in.ctx, `
+			UPDATE events SET received_at = $1
+			WHERE organisation_id = $2 AND issue_id = (
+				SELECT id FROM issues WHERE organisation_id = $2 AND public_id = 'APP-3'
+			)`, month, in.user.OrganisationID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := in.store.Dashboard(in.ctx, in.user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Ingested.Today != 1 {
+		t.Fatalf("today %d", got.Ingested.Today)
+	}
+	if month.Before(week) {
+		if got.Ingested.ThisWeek != 1 || got.Ingested.ThisMonth != 2 {
+			t.Fatalf("windows %+v", got.Ingested)
+		}
+	} else if got.Ingested.ThisWeek != 1 || got.Ingested.ThisMonth != 1 {
+		t.Fatalf("windows %+v", got.Ingested)
+	}
+}
+
+func TestDashboardNewTodayUsesFirstSeen(t *testing.T) {
+	in := setupInstall(t)
+	old := time.Now().UTC().Add(-48 * time.Hour).Format(time.RFC3339Nano)
+	in.ingest(eventJSON(t, map[string]any{"timestamp": old}))
+	in.ingest(eventJSON(t, map[string]any{"exception": exceptionValues("TimeoutError", "slow")}))
+	got, err := in.store.Dashboard(in.ctx, in.user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.NewToday != 1 {
+		t.Fatalf("new today %d", got.NewToday)
+	}
+	if got.Open != 2 {
+		t.Fatalf("open %d", got.Open)
+	}
+}

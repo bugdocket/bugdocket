@@ -440,6 +440,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Org dashboard aggregates */
+        get: operations["getDashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/issues": {
         parameters: {
             query?: never;
@@ -1006,6 +1023,37 @@ export interface components {
         IssueBulkActionError: {
             id: string;
             error: string;
+        };
+        Dashboard: {
+            ingested: components["schemas"]["DashboardIngested"];
+            open: number;
+            new_today: number;
+            regressed: number;
+            unassigned_project: number;
+            unassigned_assignee: number;
+            projects: components["schemas"]["DashboardProject"][];
+            assignees: components["schemas"]["DashboardAssignee"][];
+        };
+        DashboardIngested: {
+            today: number;
+            this_week: number;
+            this_month: number;
+        };
+        DashboardProject: {
+            /** Format: uuid */
+            id?: string | null;
+            key?: string | null;
+            name: string;
+            open: number;
+            muted: number;
+            resolved: number;
+        };
+        DashboardAssignee: {
+            /** Format: uuid */
+            id?: string | null;
+            name: string;
+            email?: string | null;
+            count: number;
         };
         Person: {
             /** Format: uuid */
@@ -1947,6 +1995,27 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    getDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            401: components["responses"]["Error"];
         };
     };
     getIssues: {

@@ -15,6 +15,7 @@ tags:
   - name: ingest
   - name: routing
   - name: issues
+  - name: dashboard
   - name: sentry
 paths:
   /api/health:
@@ -848,6 +849,21 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+  /api/dashboard:
+    get:
+      tags: [dashboard]
+      summary: Org dashboard aggregates
+      operationId: getDashboard
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dashboard"
+        "401":
           $ref: "#/components/responses/Error"
   /api/issues:
     get:
@@ -2052,6 +2068,82 @@ components:
           type: string
         error:
           type: string
+    Dashboard:
+      type: object
+      required:
+        - ingested
+        - open
+        - new_today
+        - regressed
+        - unassigned_project
+        - unassigned_assignee
+        - projects
+        - assignees
+      properties:
+        ingested:
+          $ref: "#/components/schemas/DashboardIngested"
+        open:
+          type: integer
+        new_today:
+          type: integer
+        regressed:
+          type: integer
+        unassigned_project:
+          type: integer
+        unassigned_assignee:
+          type: integer
+        projects:
+          type: array
+          items:
+            $ref: "#/components/schemas/DashboardProject"
+        assignees:
+          type: array
+          items:
+            $ref: "#/components/schemas/DashboardAssignee"
+    DashboardIngested:
+      type: object
+      required: [today, this_week, this_month]
+      properties:
+        today:
+          type: integer
+        this_week:
+          type: integer
+        this_month:
+          type: integer
+    DashboardProject:
+      type: object
+      required: [name, open, muted, resolved]
+      properties:
+        id:
+          type: string
+          format: uuid
+          nullable: true
+        key:
+          type: string
+          nullable: true
+        name:
+          type: string
+        open:
+          type: integer
+        muted:
+          type: integer
+        resolved:
+          type: integer
+    DashboardAssignee:
+      type: object
+      required: [name, count]
+      properties:
+        id:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+        email:
+          type: string
+          nullable: true
+        count:
+          type: integer
     Person:
       type: object
       required: [id, name, email]

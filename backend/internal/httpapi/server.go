@@ -83,6 +83,7 @@ func (s *Server) Handler() http.Handler {
 	r.POST("/api/routing-rules/reorder", s.reorderRoutingRules)
 	r.POST("/api/routing-rules/:id", s.updateRoutingRule)
 	r.GET("/api/people", s.people)
+	r.GET("/api/dashboard", s.dashboard)
 	r.GET("/api/issues", s.issues)
 	r.POST("/api/issues/actions", s.issueBulkAction)
 	r.GET("/api/issues/:id", s.issue)
@@ -424,6 +425,19 @@ func (s *Server) issue(c *gin.Context) {
 		return
 	}
 	writeJSON(c, http.StatusOK, detail)
+}
+
+func (s *Server) dashboard(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	d, err := s.Store.Dashboard(c.Request.Context(), u)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, d)
 }
 
 func (s *Server) people(c *gin.Context) {
