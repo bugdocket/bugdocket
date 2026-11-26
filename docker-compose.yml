@@ -15,5 +15,19 @@ services:
       timeout: 5s
       retries: 20
 
+  app:
+    profiles: ["app"]
+    build: .
+    image: bugdocket:local
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_URL: postgres://bugdocket:bugdocket@postgres:5432/bugdocket?sslmode=disable
+      PUBLIC_URL: http://127.0.0.1:8080
+      FRONTEND_ORIGIN: http://127.0.0.1:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   bugdocket_pg:

@@ -20,6 +20,7 @@ func main() {
 	publicURL := getenv("PUBLIC_URL", "http://127.0.0.1:8080")
 	listen := getenv("LISTEN", "127.0.0.1:8080")
 	frontend := getenv("FRONTEND_ORIGIN", "http://localhost:5173")
+	uiDir := os.Getenv("UI_DIR")
 
 	ctx := context.Background()
 	if err := store.Migrate(ctx, dbURL); err != nil {
@@ -37,7 +38,7 @@ func main() {
 	if u := os.Getenv("SLACK_API_BASE"); u != "" {
 		cli.BaseURL = u
 	}
-	srv := &httpapi.Server{Store: st, PublicURL: publicURL, Frontend: frontend, Log: log, Slack: cli}
+	srv := &httpapi.Server{Store: st, PublicURL: publicURL, Frontend: frontend, UIDir: uiDir, Log: log, Slack: cli}
 	log.Info("bugdocket api listening", "addr", listen)
 	s := &http.Server{Addr: listen, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	if err := s.ListenAndServe(); err != nil {

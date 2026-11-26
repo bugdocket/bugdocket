@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +23,7 @@ type Server struct {
 	Store     *store.Store
 	PublicURL string
 	Frontend  string
+	UIDir     string
 	Log       *slog.Logger
 	Slack     *slack.Client
 }
@@ -98,7 +100,27 @@ func (s *Server) Handler() http.Handler {
 	r.POST("/api/:dsn_id/store/", s.storeJSON)
 	r.GET("/openapi.yaml", s.openAPI)
 	r.Any("/swagger/*any", gin.WrapH(swaggerUI()))
+	if s.UIDir != "" {
+		r.NoRoute(s.serveUI)
+	}
 	return r
+}
+
+func (s *Server) serveUI(c *gin.Context) {
+	p := c.Request.URL.Path
+	if strings.HasPrefix(p, "/api/") || p == "/openapi.yaml" || strings.HasPrefix(p, "/swagger") {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
+	f, err := http.Dir(s.UIDir).Open(p)
+	if err == nil {
+		defer f.Close()
+		if st, err := f.Stat(); err == nil && !st.IsDir() {
+			http.ServeContent(c.Writer, c.Request, st.Name(), st.ModTime(), f)
+			return
+		}
+	}
+	c.File(filepath.Join(s.UIDir, "index.html"))
 }
 
 func (s *Server) cors() gin.HandlerFunc {
