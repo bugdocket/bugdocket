@@ -136,7 +136,14 @@ export function IssuePage({ id }: { id: string }) {
         {issue.culprit ? ` · ${issue.culprit}` : ''}
       </p>
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="mt-6 min-w-0 gap-0">
+      <Tabs
+        value={tab}
+        onValueChange={(v) => {
+          setFocusKey(undefined)
+          setTab(v as Tab)
+        }}
+        className="mt-6 min-w-0 gap-0"
+      >
         <TabsList variant="line" className="h-auto! w-full flex-wrap items-end justify-start gap-x-6 gap-y-3 rounded-none border-b border-border bg-transparent p-0">
           <TabGroup label="This event" tabs={eventTabs} />
           <TabGroup label="This issue" tabs={issueTabs} />

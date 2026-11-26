@@ -106,4 +106,36 @@ describe('IssuePage tabs', () => {
     expect(screen.getByRole('tab', { name: 'Event details' })).toHaveAttribute('data-state', 'inactive')
     expect(screen.getByText('No tags on retained events yet.')).toBeInTheDocument()
   })
+
+  it('does not scroll to a context key when Tags is opened from the tab', async () => {
+    const intoView = vi.fn()
+    HTMLElement.prototype.scrollIntoView = intoView
+    vi.mocked(api.issue).mockResolvedValue({
+      ...detail,
+      context: [
+        {
+          key: 'warehouse_id',
+          kind: 'spread',
+          total: 284,
+          distinct: 6,
+          values: [{ value: '1', count: 247 }],
+        },
+      ],
+    })
+    vi.mocked(api.projects).mockResolvedValue([])
+    vi.mocked(api.bootstrap).mockResolvedValue({ needs_setup: false, user: null })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <IssuePage id="OPS-9" />
+      </QueryClientProvider>,
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: '6 warehouses' }))
+    expect(intoView).toHaveBeenCalledTimes(1)
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Event details' }))
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Tags' }))
+    expect(intoView).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('6 distinct / 284 total')).toBeInTheDocument()
+  })
 })
