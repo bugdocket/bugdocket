@@ -39,10 +39,11 @@ type DashboardProject struct {
 
 // DashboardAssignee is API JSON for one person's open issue count.
 type DashboardAssignee struct {
-	ID    *string `json:"id"`
-	Name  string  `json:"name"`
-	Email *string `json:"email"`
-	Count int     `json:"count"`
+	ID    *string  `json:"id"`
+	Name  string   `json:"name"`
+	Email *string  `json:"email"`
+	Teams []string `json:"teams"`
+	Count int      `json:"count"`
 }
 
 func utcWindows(now time.Time) (today, week, month time.Time) {
@@ -188,12 +189,19 @@ func (s *Store) dashboardAssignees(ctx context.Context, user User, out *Dashboar
 		SELECT i.assignee_id,
 			CASE WHEN i.assignee_id IS NULL THEN 'Unassigned' ELSE coalesce(nullif(btrim(u.name), ''), u.email) END,
 			u.email,
+			coalesce(tn.names, '{}'),
 			count(*)
 		FROM issues i
 		LEFT JOIN users u ON u.id = i.assignee_id
+		LEFT JOIN LATERAL (
+			SELECT array_agg(t.name ORDER BY t.name) AS names
+			FROM team_members tm
+			JOIN teams t ON t.id = tm.team_id AND t.archived_at IS NULL
+			WHERE tm.user_id = i.assignee_id
+		) tn ON true
 		WHERE `+cond+`
 			AND i.status = 'open'
-		GROUP BY i.assignee_id, u.name, u.email
+		GROUP BY i.assignee_id, u.name, u.email, tn.names
 		HAVING count(*) > 0
 		ORDER BY (i.assignee_id IS NULL), count(*) DESC, u.email`, args...)
 	if err != nil {
@@ -202,8 +210,11 @@ func (s *Store) dashboardAssignees(ctx context.Context, user User, out *Dashboar
 	defer rows.Close()
 	for rows.Next() {
 		var a DashboardAssignee
-		if err := rows.Scan(&a.ID, &a.Name, &a.Email, &a.Count); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.Email, &a.Teams, &a.Count); err != nil {
 			return err
+		}
+		if a.Teams == nil {
+			a.Teams = []string{}
 		}
 		out.Assignees = append(out.Assignees, a)
 	}

@@ -1059,6 +1059,7 @@ export interface components {
             id?: string | null;
             name: string;
             email?: string | null;
+            teams: string[];
             count: number;
         };
         Person: {

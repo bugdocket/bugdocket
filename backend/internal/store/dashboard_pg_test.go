@@ -115,6 +115,12 @@ func TestDashboardAggregates(t *testing.T) {
 	if mine.ID == nil || *mine.ID != in.user.ID || mine.Count != 1 {
 		t.Fatalf("owner assignee %+v", mine)
 	}
+	if len(mine.Teams) != 2 || mine.Teams[0] != "Engineering" || mine.Teams[1] != "Payments" {
+		t.Fatalf("owner teams %#v", mine.Teams)
+	}
+	if last.Teams == nil || len(last.Teams) != 0 {
+		t.Fatalf("unassigned teams %#v", last.Teams)
+	}
 
 	member := in.invite(testEmail(t)+".m", "member", []string{payTeam.ID})
 	memberDash, err := in.store.Dashboard(in.ctx, member)
