@@ -4,9 +4,13 @@ import { PageToolbar } from '@/components/PageToolbar'
 import { Shell } from '@/components/Shell'
 import { StatusPill } from '@/components/StatusPill'
 import { UserAvatar } from '@/components/UserAvatar'
+import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { api, type Dashboard, type DashboardAssignee, type DashboardProject } from '@/lib/api'
 import { cn } from '@/lib/utils'
+
+const dashRowClass =
+  'grid min-h-16 w-full cursor-pointer items-center gap-3 border-b border-border px-3 py-2.5 text-left last:border-b-0 hover:bg-muted/50 focus-visible:bg-navy-wash focus-visible:outline-none'
 
 export function DashboardPage() {
   const dash = useQuery({ queryKey: ['dashboard'], queryFn: api.dashboard })
@@ -168,12 +172,12 @@ function ProjectList({ rows }: { rows: DashboardProject[] }) {
                 if (p.key) navigate({ to: '/projects/$key', params: { key: p.key } })
                 else navigate({ to: '/issues', search: { project: 'unassigned' } })
               }}
-              className="grid w-full cursor-pointer grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-3 py-2.5 text-left last:border-b-0 hover:bg-muted/50 focus-visible:bg-navy-wash focus-visible:outline-none"
+              className={cn(dashRowClass, 'grid-cols-[4.5rem_minmax(0,1fr)_auto]')}
             >
               <span className="font-mono text-xs text-primary">{p.key ?? '—'}</span>
               <span className="min-w-0">
                 <span className="block truncate text-sm font-medium">{p.name}</span>
-                <span className="mt-0.5 flex flex-wrap gap-1">
+                <span className="mt-0.5 flex min-h-6 flex-wrap items-center gap-1">
                   <StatusCount status="open" count={p.open} />
                   <StatusCount status="muted" count={p.muted} />
                   <StatusCount status="resolved" count={p.resolved} />
@@ -208,10 +212,19 @@ function AssigneeList({ rows }: { rows: DashboardAssignee[] }) {
             type="button"
             aria-label={a.name}
             onClick={() => navigate({ to: '/issues', search: { assignee: a.id ?? 'unassigned' } })}
-            className="grid w-full cursor-pointer grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-3 py-2.5 text-left last:border-b-0 hover:bg-muted/50 focus-visible:bg-navy-wash focus-visible:outline-none"
+            className={cn(dashRowClass, 'grid-cols-[1.75rem_minmax(0,1fr)_auto]')}
           >
             <UserAvatar name={a.name} email={a.email ?? undefined} tone="page" className="size-6 text-[10px]" />
-            <span className="truncate text-sm font-medium">{a.name.trim() || a.email || 'Unassigned'}</span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-medium">{a.name.trim() || a.email || 'Unassigned'}</span>
+              <span className="mt-0.5 flex min-h-6 flex-wrap items-center gap-1">
+                {(a.teams ?? []).map((team) => (
+                  <Badge key={team} kind="Team">
+                    {team}
+                  </Badge>
+                ))}
+              </span>
+            </span>
             <span
               className={cn(
                 'text-right text-xs tabular-nums',

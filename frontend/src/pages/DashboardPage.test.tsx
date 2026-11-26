@@ -72,8 +72,8 @@ function sampleDash(): Dashboard {
       { id: null, key: null, name: 'Unassigned', open: 4, muted: 5, resolved: 8 },
     ],
     assignees: [
-      { id: 'u1', name: 'Alice', email: 'alice@example.com', count: 24 },
-      { id: null, name: 'Unassigned', email: null, count: 47 },
+      { id: 'u1', name: 'Alice', email: 'alice@example.com', teams: ['Engineering'], count: 24 },
+      { id: null, name: 'Unassigned', email: null, teams: [], count: 47 },
     ],
   }
 }
@@ -106,6 +106,7 @@ describe('DashboardPage', () => {
     expect(screen.getByText('down 10% vs last week (9,000)')).toBeInTheDocument()
     expect(screen.getByText('PAY')).toBeInTheDocument()
     expect(screen.getByText('Alice')).toBeInTheDocument()
+    expect(screen.getByText('Engineering')).toBeInTheDocument()
   })
 
   it('navigates from project and assignee rows', async () => {
