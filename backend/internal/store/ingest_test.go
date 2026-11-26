@@ -68,6 +68,32 @@ func TestIngestDuplicateEventIDDoesNotInsertTwice(t *testing.T) {
 	if len(d.Events) != 1 {
 		t.Fatalf("events %d, want 1", len(d.Events))
 	}
+	got := in.issue("APP-1")
+	if got.Count != 1 || got.CountInCurrentRelease != 1 {
+		t.Fatalf("count=%d current=%d", got.Count, got.CountInCurrentRelease)
+	}
+}
+
+func TestIngestDuplicateEventIDDoesNotRegress(t *testing.T) {
+	in := setupInstall(t)
+	id := randomHex(16)
+	in.ingest(eventJSON(t, map[string]any{"event_id": id}))
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil); err != nil {
+		t.Fatal(err)
+	}
+	in.ingest(eventJSON(t, map[string]any{"event_id": id}))
+	got := in.issue("APP-1")
+	if got.Status != "resolved" {
+		t.Fatalf("status %s", got.Status)
+	}
+	if got.Count != 1 {
+		t.Fatalf("count %d", got.Count)
+	}
+	for _, kind := range historyKinds(in.detail("APP-1")) {
+		if kind == "regression" {
+			t.Fatal("duplicate event id wrote a regression")
+		}
+	}
 }
 
 func TestIngestRegressesResolvedIssue(t *testing.T) {

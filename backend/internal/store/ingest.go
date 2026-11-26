@@ -54,8 +54,14 @@ func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey stri
 	if err != nil {
 		return IngestResult{}, wrap("ingest", err)
 	}
-	if err := insertEvent(ctx, tx, key, projectID, ruleID, up.ID, parsed, up.TS); err != nil {
+	inserted, err := insertEvent(ctx, tx, key, projectID, ruleID, up.ID, parsed, up.TS)
+	if err != nil {
 		return IngestResult{}, wrap("ingest", err)
+	}
+	if !inserted {
+		// Same event id was already stored. Roll back the issue upsert so a retry
+		// does not increment the count, move last_seen, or reopen the issue.
+		return IngestResult{EventID: id}, nil
 	}
 	if up.Created {
 		if err := insertHistory(ctx, tx, up.ID, "first_seen", nil, up.TS); err != nil {
@@ -424,17 +430,17 @@ func allocIssueID(ctx context.Context, tx pgx.Tx, orgID string, projectID *strin
 	return shortID, issuePublicID(key, shortID), nil
 }
 
-func insertEvent(ctx context.Context, tx pgx.Tx, key ingestKeyRow, projectID *string, ruleID *string, issueID string, parsed grouping.ParsedEvent, ts time.Time) error {
+func insertEvent(ctx context.Context, tx pgx.Tx, key ingestKeyRow, projectID *string, ruleID *string, issueID string, parsed grouping.ParsedEvent, ts time.Time) (bool, error) {
 	payload := trimPayload(parsed.Raw)
 	payloadJSON, err := json.Marshal(payload)
 	if err != nil {
-		return err
+		return false, err
 	}
 	var hid *bool
 	if parsed.Handled != nil {
 		hid = parsed.Handled
 	}
-	_, err = tx.Exec(ctx, `
+	tag, err := tx.Exec(ctx, `
 		INSERT INTO events (
 			issue_id, project_id, organisation_id, ingest_key_id, routing_rule_id,
 			event_id, timestamp, environment, release, level, handled, in_app_frame, payload
@@ -443,7 +449,10 @@ func insertEvent(ctx context.Context, tx pgx.Tx, key ingestKeyRow, projectID *st
 		issueID, projectID, key.OrganisationID, key.ID, ruleID,
 		asUUID(parsed.EventID), ts, nullIfEmpty(parsed.Environment), nullIfEmpty(parsed.Release), nullIfEmpty(parsed.Level),
 		hid, nullIfEmpty(parsed.InAppFrame), payloadJSON)
-	return err
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 type ruleRow struct {
