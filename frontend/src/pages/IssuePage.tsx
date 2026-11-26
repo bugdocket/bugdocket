@@ -14,15 +14,30 @@ import { IssueActions } from '@/components/IssueActions'
 import { api } from '@/lib/api'
 import { Shell } from '@/components/Shell'
 
-const tabs = [
-  { id: 'details', label: 'Event details' },
+const eventTabs = [{ id: 'details', label: 'Event details' }] as const
+const issueTabs = [
   { id: 'events', label: 'Event list' },
   { id: 'tags', label: 'Tags' },
   { id: 'grouping', label: 'Grouping' },
   { id: 'history', label: 'History' },
 ] as const
 
-type Tab = (typeof tabs)[number]['id']
+type Tab = (typeof eventTabs)[number]['id'] | (typeof issueTabs)[number]['id']
+
+function TabGroup({ label, tabs }: { label: string; tabs: readonly { id: Tab; label: string }[] }) {
+  return (
+    <div role="presentation" className="flex flex-col gap-1">
+      <span className="px-1.5 text-xs text-muted-foreground">{label}</span>
+      <div role="presentation" className="flex gap-1">
+        {tabs.map((t) => (
+          <TabsTrigger key={t.id} value={t.id} className="rounded-none">
+            {t.label}
+          </TabsTrigger>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 export function IssuesBackLink({ from }: { from?: string }) {
   const className = 'text-sm text-muted-foreground hover:underline'
@@ -122,12 +137,9 @@ export function IssuePage({ id }: { id: string }) {
       </p>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="mt-6 min-w-0 gap-0">
-        <TabsList variant="line" className="h-auto w-full justify-start rounded-none border-b border-border bg-transparent p-0">
-          {tabs.map((t) => (
-            <TabsTrigger key={t.id} value={t.id} className="rounded-none">
-              {t.label}
-            </TabsTrigger>
-          ))}
+        <TabsList variant="line" className="h-auto! w-full flex-wrap items-end justify-start gap-x-6 gap-y-3 rounded-none border-b border-border bg-transparent p-0">
+          <TabGroup label="This event" tabs={eventTabs} />
+          <TabGroup label="This issue" tabs={issueTabs} />
         </TabsList>
         <TabsContent value="details" className="mt-6 min-w-0">
           <EventDetails data={q.data} onSelectEvent={selectEvent} onSelectDate={selectDate} />
