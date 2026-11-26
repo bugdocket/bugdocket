@@ -94,12 +94,18 @@ func TestSenderDropsWhenFull(t *testing.T) {
 	inSend := make(chan struct{})
 	release := make(chan struct{})
 	var once sync.Once
-	s := NewSender(func(context.Context, NotifyJob) error {
+	var mu sync.Mutex
+	var sent []string
+	s := NewSender(func(_ context.Context, job NotifyJob) error {
 		once.Do(func() { close(inSend) })
 		<-release
+		mu.Lock()
+		sent = append(sent, job.PublicID)
+		mu.Unlock()
 		return nil
 	})
 	s.Limit = 1
+	s.sleep = func(time.Duration) {}
 	var buf lockBuf
 	s.Log = slog.New(slog.NewTextHandler(&buf, nil))
 	s.Enqueue(NotifyJob{Token: "xoxb-secret", Channel: "C1", Kind: KindNew, PublicID: "PAY-1"})
@@ -118,6 +124,118 @@ func TestSenderDropsWhenFull(t *testing.T) {
 		t.Fatalf("log leaked %s", text)
 	}
 	close(release)
+	deadline := time.Now().Add(2 * time.Second)
+	var got []string
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		got = append([]string(nil), sent...)
+		mu.Unlock()
+		if len(got) >= 2 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	time.Sleep(30 * time.Millisecond)
+	mu.Lock()
+	got = append([]string(nil), sent...)
+	mu.Unlock()
+	if strings.Join(got, ",") != "PAY-1,PAY-2" {
+		t.Fatalf("delivered %v; PAY-3 was logged as dropped", got)
+	}
+}
+
+func TestSenderSerializesOneChannel(t *testing.T) {
+	t.Parallel()
+	release := make(chan struct{})
+	started := make(chan struct{})
+	done := make(chan struct{})
+	var mu sync.Mutex
+	var order []string
+	s := NewSender(func(_ context.Context, job NotifyJob) error {
+		mu.Lock()
+		order = append(order, "start "+job.PublicID)
+		mu.Unlock()
+		if job.PublicID == "PAY-1" {
+			close(started)
+			<-release
+		}
+		mu.Lock()
+		order = append(order, "end "+job.PublicID)
+		if job.PublicID == "PAY-2" {
+			close(done)
+		}
+		mu.Unlock()
+		return nil
+	})
+	s.Interval = time.Second
+	s.sleep = func(time.Duration) {
+		mu.Lock()
+		order = append(order, "sleep")
+		mu.Unlock()
+	}
+	s.Enqueue(NotifyJob{Token: "xoxb-t", Channel: "C1", Kind: KindNew, PublicID: "PAY-1"})
+	s.Enqueue(NotifyJob{Token: "xoxb-t", Channel: "C1", Kind: KindRegression, PublicID: "PAY-2"})
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first send did not start")
+	}
+	mu.Lock()
+	during := strings.Join(order, ",")
+	mu.Unlock()
+	if during != "start PAY-1" {
+		t.Fatalf("second send overlapped the first: %s", during)
+	}
+	close(release)
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("second send did not finish")
+	}
+	mu.Lock()
+	got := strings.Join(order, ",")
+	mu.Unlock()
+	const want = "start PAY-1,end PAY-1,sleep,start PAY-2,end PAY-2"
+	if got != want && !strings.HasPrefix(got, want+",") {
+		t.Fatalf("order %s", got)
+	}
+}
+
+func TestSenderDoesNotPadASlowSend(t *testing.T) {
+	t.Parallel()
+	done := make(chan struct{})
+	var mu sync.Mutex
+	var order []string
+	s := NewSender(func(_ context.Context, job NotifyJob) error {
+		if job.PublicID == "PAY-1" {
+			time.Sleep(80 * time.Millisecond)
+		}
+		mu.Lock()
+		order = append(order, job.PublicID)
+		if job.PublicID == "PAY-2" {
+			close(done)
+		}
+		mu.Unlock()
+		return nil
+	})
+	s.Interval = 30 * time.Millisecond
+	s.sleep = func(time.Duration) {
+		mu.Lock()
+		order = append(order, "sleep")
+		mu.Unlock()
+	}
+	s.Enqueue(NotifyJob{Token: "xoxb-t", Channel: "C1", Kind: KindNew, PublicID: "PAY-1"})
+	s.Enqueue(NotifyJob{Token: "xoxb-t", Channel: "C1", Kind: KindNew, PublicID: "PAY-2"})
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("second send did not finish")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(order) < 2 || order[0] != "PAY-1" || order[1] != "PAY-2" {
+		t.Fatalf("order %v", order)
+	}
 }
 
 func TestSenderLogsPanicAndContinues(t *testing.T) {
