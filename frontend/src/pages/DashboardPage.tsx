@@ -273,6 +273,7 @@ function ProjectList({ rows }: { rows: DashboardProject[] }) {
                   <StatusCount status="open" count={p.open} />
                   <StatusCount status="muted" count={p.muted} />
                   <StatusCount status="resolved" count={p.resolved} />
+                  <StatusCount status="archived" count={p.archived} />
                 </span>
               </span>
               <span
@@ -339,7 +340,7 @@ function AssigneeList({ rows }: { rows: DashboardAssignee[] }) {
   )
 }
 
-function StatusCount({ status, count }: { status: 'open' | 'muted' | 'resolved'; count: number }) {
+function StatusCount({ status, count }: { status: 'open' | 'muted' | 'resolved' | 'archived'; count: number }) {
   return (
     <span className="inline-flex items-center gap-1">
       <StatusPill status={status} />
@@ -358,5 +359,5 @@ function EmptyList({ title }: { title: string }) {
 }
 
 function projectTotal(p: DashboardProject) {
-  return p.open + p.muted + p.resolved
+  return p.open + p.muted + p.resolved + p.archived
 }

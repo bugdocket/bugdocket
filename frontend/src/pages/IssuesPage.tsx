@@ -14,6 +14,7 @@ const statusOptions = [
   { value: 'open', label: 'Open' },
   { value: 'muted', label: 'Muted' },
   { value: 'resolved', label: 'Resolved' },
+  { value: 'archived', label: 'Archived' },
 ]
 const envOptions = [{ value: 'production', label: 'Production' }]
 const filterClass = 'w-44'

@@ -77,8 +77,8 @@ function sampleDash(): Dashboard {
     unassigned_project: 17,
     unassigned_assignee: 47,
     projects: [
-      { id: 'p1', key: 'PAY', name: 'Payments', open: 98, muted: 12, resolved: 32 },
-      { id: null, key: null, name: 'Unassigned', open: 4, muted: 5, resolved: 8 },
+      { id: 'p1', key: 'PAY', name: 'Payments', open: 98, muted: 12, resolved: 32, archived: 2 },
+      { id: null, key: null, name: 'Unassigned', open: 4, muted: 5, resolved: 8, archived: 0 },
     ],
     assignees: [
       { id: 'u1', name: 'Alice', email: 'alice@example.com', has_avatar: true, teams: ['Engineering'], count: 24 },

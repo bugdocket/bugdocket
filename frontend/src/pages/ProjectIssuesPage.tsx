@@ -96,6 +96,7 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
                 { value: 'open', label: 'Open' },
                 { value: 'muted', label: 'Muted' },
                 { value: 'resolved', label: 'Resolved' },
+                { value: 'archived', label: 'Archived' },
               ]}
             />
             <MultiSelect

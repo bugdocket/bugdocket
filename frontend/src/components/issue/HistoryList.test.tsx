@@ -31,6 +31,8 @@ describe('historyLabel', () => {
   it('keeps status labels', () => {
     expect(historyLabel(entry('resolved'))).toBe('Resolved')
     expect(historyLabel(entry('unassigned'))).toBe('Unassigned')
+    expect(historyLabel(entry('archived'))).toBe('Archived')
+    expect(historyLabel(entry('unarchived'))).toBe('Unarchived')
   })
 
   it('describes mute duration', () => {

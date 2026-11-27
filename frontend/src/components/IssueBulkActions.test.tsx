@@ -10,6 +10,7 @@ vi.mock('@/lib/api', () => ({
     issueAssignees: vi.fn(),
     projects: vi.fn(),
     patchIssues: vi.fn(),
+    deleteIssues: vi.fn(),
     users: vi.fn(),
   },
 }))
@@ -56,6 +57,7 @@ describe('IssueBulkActions', () => {
     vi.mocked(api.issueAssignees).mockResolvedValue([{ id: 'p1', name: 'Nick', email: 'n@x' }])
     vi.mocked(api.projects).mockResolvedValue([])
     vi.mocked(api.patchIssues).mockResolvedValue({ updated: 2, skipped: [], errors: [] })
+    vi.mocked(api.deleteIssues).mockResolvedValue({ updated: 2, skipped: [], errors: [] })
     vi.mocked(api.users).mockResolvedValue([])
   })
 
@@ -76,5 +78,25 @@ describe('IssueBulkActions', () => {
       ids: ['APP-1', 'APP-2'],
       status: 'resolved',
     })
+  })
+
+  it('archives the checked public ids in one request', async () => {
+    renderBulk([issue(), issue({ id: 'i2', public_id: 'APP-2' })])
+    await openActions()
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Archive' }))
+    expect(api.patchIssues).toHaveBeenCalledWith({
+      ids: ['APP-1', 'APP-2'],
+      status: 'archived',
+    })
+  })
+
+  it('asks before bulk delete', async () => {
+    renderBulk([issue(), issue({ id: 'i2', public_id: 'APP-2' })])
+    await openActions()
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
+    expect(await screen.findByRole('dialog', { name: 'Delete 2 issues?' })).toBeInTheDocument()
+    expect(api.deleteIssues).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(api.deleteIssues).toHaveBeenCalledWith(['APP-1', 'APP-2'])
   })
 })
