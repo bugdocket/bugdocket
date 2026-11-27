@@ -33,6 +33,9 @@ function stopRow(e: { stopPropagation: () => void }) {
   e.stopPropagation()
 }
 
+const headCell = 'h-auto px-1.5 py-1.5 text-xs font-medium text-muted-foreground'
+const bodyCell = 'px-1.5 py-2.5'
+
 function SortHead({
   field,
   label,
@@ -53,7 +56,7 @@ function SortHead({
   const active = sort === field
   const ariaSort = active ? (order === 'asc' ? 'ascending' : 'descending') : 'none'
   return (
-    <TableHead className={className} aria-sort={ariaSort}>
+    <TableHead className={cn(headCell, className)} aria-sort={ariaSort}>
       <button
         type="button"
         className={cn('inline-flex items-center gap-1', align === 'right' && 'w-full justify-end')}
@@ -207,10 +210,10 @@ export function IssueList({
       ) : null}
       <div className="flex min-w-0 items-start gap-3">
         <div className="min-w-0 flex-1 overflow-hidden rounded-lg border border-border bg-card">
-          <Table>
-            <TableHeader>
+          <Table className="table-fixed">
+            <TableHeader className="bg-background">
               <TableRow className="hover:bg-transparent">
-                <TableHead className="w-10">
+                <TableHead className={cn(headCell, 'w-10 pl-3')}>
                   <span className="flex justify-center" onClick={stopRow} onPointerDown={stopRow}>
                     <Checkbox
                       checked={allChecked ? true : someChecked ? 'indeterminate' : false}
@@ -219,16 +222,30 @@ export function IssueList({
                     />
                   </span>
                 </TableHead>
-                <SortHead field="id" label="ID" sort={sort} order={order} onSortChange={onSortChange} />
+                <SortHead
+                  field="id"
+                  label="ID"
+                  sort={sort}
+                  order={order}
+                  onSortChange={onSortChange}
+                  className="w-[4.5rem]"
+                />
                 <SortHead field="title" label="Title" sort={sort} order={order} onSortChange={onSortChange} />
-                <SortHead field="status" label="Status" sort={sort} order={order} onSortChange={onSortChange} />
+                <SortHead
+                  field="status"
+                  label="Status"
+                  sort={sort}
+                  order={order}
+                  onSortChange={onSortChange}
+                  className="w-20"
+                />
                 <SortHead
                   field="assignee"
                   label="Assignee"
                   sort={sort}
                   order={order}
                   onSortChange={onSortChange}
-                  className="hidden md:table-cell"
+                  className="hidden w-20 md:table-cell"
                 />
                 <SortHead
                   field="count"
@@ -236,7 +253,7 @@ export function IssueList({
                   sort={sort}
                   order={order}
                   onSortChange={onSortChange}
-                  className="hidden md:table-cell"
+                  className="hidden w-16 md:table-cell"
                   align="right"
                 />
                 <SortHead
@@ -245,7 +262,7 @@ export function IssueList({
                   sort={sort}
                   order={order}
                   onSortChange={onSortChange}
-                  className="hidden md:table-cell"
+                  className="hidden w-24 pr-3 md:table-cell"
                   align="right"
                 />
               </TableRow>
@@ -263,9 +280,12 @@ export function IssueList({
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') open(issue)
                     }}
-                    className={cn('cursor-pointer', active && 'bg-navy-wash hover:bg-navy-wash')}
+                    className={cn(
+                      'cursor-pointer hover:bg-transparent',
+                      active && 'bg-navy-wash hover:bg-navy-wash',
+                    )}
                   >
-                    <TableCell>
+                    <TableCell className={cn(bodyCell, 'w-10 pl-3')}>
                       <span className="flex justify-center" onClick={stopRow} onPointerDown={stopRow}>
                         <Checkbox
                           checked={selected.has(issue.public_id)}
@@ -274,8 +294,10 @@ export function IssueList({
                         />
                       </span>
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-primary">{issue.public_id}</TableCell>
-                    <TableCell className="max-w-0 min-w-40 whitespace-normal">
+                    <TableCell className={cn(bodyCell, 'w-[4.5rem] font-mono text-xs text-primary')}>
+                      {issue.public_id}
+                    </TableCell>
+                    <TableCell className={cn(bodyCell, 'min-w-0 overflow-hidden whitespace-normal')}>
                       <span className="block truncate text-sm font-medium">{issue.title}</span>
                       {hideProject ? null : (
                         <Badge className="mt-0.5 max-w-full">
@@ -283,10 +305,10 @@ export function IssueList({
                         </Badge>
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className={cn(bodyCell, 'w-20')}>
                       <StatusPill status={issue.status} />
                     </TableCell>
-                    <TableCell className="hidden md:table-cell">
+                    <TableCell className={cn(bodyCell, 'hidden w-20 md:table-cell')}>
                       {issue.assignee_id ? (
                         <UserAvatar
                           name={person?.name}
@@ -296,17 +318,25 @@ export function IssueList({
                           tone="page"
                           className="size-6 text-[10px]"
                         />
-                      ) : null}
+                      ) : (
+                        <span className="size-6" />
+                      )}
                     </TableCell>
                     <TableCell
                       className={cn(
-                        'hidden text-right text-xs tabular-nums md:table-cell',
+                        bodyCell,
+                        'hidden w-16 text-right text-xs tabular-nums md:table-cell',
                         issue.status === 'open' ? 'font-medium text-accent' : 'text-muted-foreground',
                       )}
                     >
                       {issue.count}×
                     </TableCell>
-                    <TableCell className="hidden text-right text-xs text-muted-foreground md:table-cell">
+                    <TableCell
+                      className={cn(
+                        bodyCell,
+                        'hidden w-24 pr-3 text-right text-xs text-muted-foreground md:table-cell',
+                      )}
+                    >
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <span>{formatCompactWhen(issue.last_seen)}</span>
