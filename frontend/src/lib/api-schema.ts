@@ -47,7 +47,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** First-run setup */
+        /** Finish first-run setup */
         post: operations["postSetup"];
         delete?: never;
         options?: never;
@@ -688,10 +688,11 @@ export interface components {
         };
         Bootstrap: {
             needs_setup: boolean;
+            login_email?: string;
             user: components["schemas"]["User"] | null;
         };
         SetupRequest: {
-            email: string;
+            name?: string;
             password: string;
             org_name: string;
             team_name: string;
@@ -1235,7 +1236,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Created and signed in */
+            /** @description Organisation created */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -1245,6 +1246,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };
     };

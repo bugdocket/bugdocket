@@ -102,14 +102,75 @@ func Migrate(ctx context.Context, url string) error {
 	return nil
 }
 
+const AdminEmail = "admin@bugdocket"
+
+const ensureAdminLock int64 = 87201433
+
 func (s *Store) NeedsSetup(ctx context.Context) (bool, error) {
+	var needs bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE must_change_password)`).Scan(&needs)
+	return needs, wrap("needs setup", err)
+}
+
+func (s *Store) SetupLoginEmail(ctx context.Context) (string, error) {
+	var email string
+	err := s.pool.QueryRow(ctx, `SELECT email FROM users WHERE must_change_password LIMIT 1`).Scan(&email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return email, wrap("setup login email", err)
+}
+
+// EnsureAdmin inserts admin@bugdocket when the users table is empty.
+// The plaintext password is returned only when this call created the row.
+func (s *Store) EnsureAdmin(ctx context.Context) (created bool, password string, err error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, "", wrap("ensure admin", err)
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, ensureAdminLock); err != nil {
+		return false, "", wrap("ensure admin", err)
+	}
 	var n int
-	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&n)
-	return n == 0, wrap("needs setup", err)
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&n); err != nil {
+		return false, "", wrap("ensure admin", err)
+	}
+	if n > 0 {
+		if err := tx.Commit(ctx); err != nil {
+			return false, "", wrap("ensure admin", err)
+		}
+		return false, "", nil
+	}
+
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return false, "", wrap("ensure admin", err)
+	}
+	password = hex.EncodeToString(raw)
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return false, "", wrap("ensure admin", err)
+	}
+
+	var orgID string
+	if err := tx.QueryRow(ctx, `INSERT INTO organisations (name) VALUES ($1) RETURNING id`, "bugdocket").Scan(&orgID); err != nil {
+		return false, "", wrap("ensure admin", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO users (organisation_id, email, password_hash, role, must_change_password)
+		VALUES ($1, $2, $3, 'owner', true)`, orgID, AdminEmail, string(hash)); err != nil {
+		return false, "", wrap("ensure admin", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, "", wrap("ensure admin", err)
+	}
+	return true, password, nil
 }
 
 type SetupInput struct {
-	Email       string
+	Name        string
 	Password    string
 	OrgName     string
 	TeamName    string
@@ -123,17 +184,21 @@ type SetupResult struct {
 	ProjectKey string
 }
 
-func (s *Store) Setup(ctx context.Context, in SetupInput, publicURL string) (SetupResult, error) {
+func (s *Store) CompleteSetup(ctx context.Context, userID string, in SetupInput, publicURL string) (SetupResult, User, error) {
 	var out SetupResult
+	var u User
+	if in.Password == "" || in.OrgName == "" || in.TeamName == "" || in.ProjectName == "" {
+		return out, u, badRequest("missing fields")
+	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
 	if err != nil {
-		return out, err
+		return out, u, err
 	}
 	pub, sec, err := randomKeyPair()
 	if err != nil {
-		return out, err
+		return out, u, err
 	}
-	key := in.ProjectKey
+	key := strings.ToUpper(strings.TrimSpace(in.ProjectKey))
 	if key == "" {
 		key = projectKeyFromName(in.ProjectName)
 	}
@@ -142,49 +207,69 @@ func (s *Store) Setup(ctx context.Context, in SetupInput, publicURL string) (Set
 
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return out, err
+		return out, u, err
 	}
 	defer tx.Rollback(ctx)
 
-	var orgID, userID, teamID, projectID string
-	if err := tx.QueryRow(ctx, `INSERT INTO organisations (name) VALUES ($1) RETURNING id`, in.OrgName).Scan(&orgID); err != nil {
-		return out, err
+	var orgID string
+	var mustChange bool
+	err = tx.QueryRow(ctx, `
+		SELECT organisation_id, must_change_password
+		FROM users WHERE id = $1 AND disabled_at IS NULL FOR UPDATE`, userID).
+		Scan(&orgID, &mustChange)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, u, ErrUnauthorized
 	}
-	if err := tx.QueryRow(ctx, `
-		INSERT INTO users (organisation_id, email, password_hash, role)
-		VALUES ($1, $2, $3, 'owner') RETURNING id`, orgID, in.Email, string(hash)).Scan(&userID); err != nil {
-		return out, err
+	if err != nil {
+		return out, u, err
 	}
+	if !mustChange {
+		return out, u, conflict("already set up")
+	}
+
+	if _, err := tx.Exec(ctx, `
+		UPDATE users SET name = $2, password_hash = $3, must_change_password = false, updated_at = now()
+		WHERE id = $1`, userID, strings.TrimSpace(in.Name), string(hash)); err != nil {
+		return out, u, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE organisations SET name = $2, updated_at = now() WHERE id = $1`, orgID, in.OrgName); err != nil {
+		return out, u, err
+	}
+	var teamID, projectID string
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO teams (organisation_id, name, slug) VALUES ($1, $2, $3) RETURNING id`,
 		orgID, in.TeamName, teamSlug).Scan(&teamID); err != nil {
-		return out, err
+		return out, u, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, teamID, userID); err != nil {
-		return out, err
+		return out, u, err
 	}
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO projects (organisation_id, team_id, name, slug, key)
 		VALUES ($1, $2, $3, $4, $5) RETURNING id`,
 		orgID, teamID, in.ProjectName, slug, key).Scan(&projectID); err != nil {
-		return out, err
+		return out, u, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE organisations SET default_project_id = $1 WHERE id = $2`, projectID, orgID); err != nil {
-		return out, err
+		return out, u, err
 	}
 	var dsnID int
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO ingest_keys (organisation_id, name, public_key, secret_key)
 		VALUES ($1, 'Default', $2, $3) RETURNING dsn_id`, orgID, pub, sec).Scan(&dsnID); err != nil {
-		return out, err
+		return out, u, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return out, err
+		return out, u, err
+	}
+	u, err = s.userByID(ctx, userID)
+	if err != nil {
+		return out, u, err
 	}
 	out.DSN = formatDSN(publicURL, pub, sec, dsnID)
 	out.PublicKey = pub
 	out.ProjectKey = key
-	return out, nil
+	return out, u, nil
 }
 
 type User struct {

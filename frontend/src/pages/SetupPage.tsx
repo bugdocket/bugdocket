@@ -10,15 +10,28 @@ import { api } from '@/lib/api'
 export function SetupPage() {
   const navigate = useNavigate()
   const [form, setForm] = useState({
-    email: '',
+    name: '',
     password: '',
+    confirm: '',
     org_name: 'My team',
     team_name: 'Engineering',
     project_name: 'App',
     project_key: 'APP',
   })
   const setup = useMutation({
-    mutationFn: () => api.setup(form),
+    mutationFn: () => {
+      if (form.password !== form.confirm) {
+        return Promise.reject(new Error('Passwords do not match'))
+      }
+      return api.setup({
+        name: form.name,
+        password: form.password,
+        org_name: form.org_name,
+        team_name: form.team_name,
+        project_name: form.project_name,
+        project_key: form.project_key,
+      })
+    },
     onSuccess: () => navigate({ to: '/issues' }),
   })
 
@@ -30,7 +43,7 @@ export function SetupPage() {
     <div className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-4">
       <h1 className="mb-2 font-semibold tracking-tight">bugdocket</h1>
       <p className="mb-6 text-sm text-muted-foreground">
-        Account, first team, first project, then a DSN. No rules to write.
+        Your name and a new password, then the first team and project.
       </p>
       <Card>
         <form
@@ -40,11 +53,14 @@ export function SetupPage() {
             setup.mutate()
           }}
         >
-          <Field label="Email">
-            <Input type="email" required value={form.email} onChange={(e) => set('email', e.target.value)} />
+          <Field label="Name">
+            <Input required value={form.name} onChange={(e) => set('name', e.target.value)} autoComplete="name" />
           </Field>
-          <Field label="Password">
-            <Input type="password" required value={form.password} onChange={(e) => set('password', e.target.value)} />
+          <Field label="New password">
+            <Input type="password" required value={form.password} onChange={(e) => set('password', e.target.value)} autoComplete="new-password" />
+          </Field>
+          <Field label="Confirm password">
+            <Input type="password" required value={form.confirm} onChange={(e) => set('confirm', e.target.value)} autoComplete="new-password" />
           </Field>
           <Field label="Organisation">
             <Input required value={form.org_name} onChange={(e) => set('org_name', e.target.value)} />

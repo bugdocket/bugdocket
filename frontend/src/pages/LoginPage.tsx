@@ -1,6 +1,6 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -9,12 +9,20 @@ import { api } from '@/lib/api'
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const boot = useQuery({ queryKey: ['bootstrap'], queryFn: api.bootstrap })
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const login = useMutation({
     mutationFn: () => api.login(email, password),
-    onSuccess: () => navigate({ to: '/issues' }),
+    onSuccess: () => {
+      const next = boot.data?.needs_setup ? '/setup' : '/issues'
+      navigate({ to: next })
+    },
   })
+
+  useEffect(() => {
+    if (boot.data?.login_email) setEmail(boot.data.login_email)
+  }, [boot.data?.login_email])
 
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4">
@@ -29,11 +37,11 @@ export function LoginPage() {
         >
           <div className="grid gap-1.5">
             <Label>Email</Label>
-            <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
           </div>
           <div className="grid gap-1.5">
             <Label>Password</Label>
-            <Input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+            <Input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
           </div>
           {login.error ? <p className="text-sm text-destructive">{login.error.message}</p> : null}
           <Button type="submit" disabled={login.isPending}>

@@ -66,6 +66,7 @@ func (s *Server) Handler() http.Handler {
 	r.Use(gin.Recovery())
 	r.Use(s.cors())
 	r.Use(s.logRequests())
+	r.Use(s.restrictUntilSetup())
 
 	r.GET("/api/health", s.health)
 	r.GET("/api/bootstrap", s.bootstrap)
@@ -186,21 +187,72 @@ func (s *Server) health(c *gin.Context) {
 	writeJSON(c, http.StatusOK, gin.H{"status": "ok"})
 }
 
+func (s *Server) restrictUntilSetup() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if s.Store == nil || setupAllowed(c.Request.Method, c.Request.URL.Path) {
+			c.Next()
+			return
+		}
+		needs, err := s.Store.NeedsSetup(c.Request.Context())
+		if err != nil {
+			writeErr(c, err)
+			c.Abort()
+			return
+		}
+		if needs {
+			writeJSON(c, http.StatusForbidden, gin.H{"error": "finish setup first"})
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}
+
+func setupAllowed(method, path string) bool {
+	if !strings.HasPrefix(path, "/api/") {
+		return true
+	}
+	switch path {
+	case "/api/health", "/api/bootstrap", "/api/login", "/api/logout", "/api/setup":
+		return true
+	case "/api/me":
+		return method == http.MethodGet
+	default:
+		return false
+	}
+}
+
 func (s *Server) bootstrap(c *gin.Context) {
 	needs, err := s.Store.NeedsSetup(c.Request.Context())
 	if err != nil {
 		writeErr(c, err)
 		return
 	}
+	body := gin.H{"needs_setup": needs, "user": nil}
+	if needs {
+		email, err := s.Store.SetupLoginEmail(c.Request.Context())
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
+		if email != "" {
+			body["login_email"] = email
+		}
+	}
 	u, err := s.user(c)
 	if err != nil {
-		writeJSON(c, http.StatusOK, gin.H{"needs_setup": needs, "user": nil})
+		writeJSON(c, http.StatusOK, body)
 		return
 	}
-	writeJSON(c, http.StatusOK, gin.H{"needs_setup": needs, "user": u})
+	body["user"] = u
+	writeJSON(c, http.StatusOK, body)
 }
 
 func (s *Server) setup(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
 	needs, err := s.Store.NeedsSetup(c.Request.Context())
 	if err != nil {
 		writeErr(c, err)
@@ -211,7 +263,7 @@ func (s *Server) setup(c *gin.Context) {
 		return
 	}
 	var body struct {
-		Email       string `json:"email"`
+		Name        string `json:"name"`
 		Password    string `json:"password"`
 		OrgName     string `json:"org_name"`
 		TeamName    string `json:"team_name"`
@@ -221,25 +273,19 @@ func (s *Server) setup(c *gin.Context) {
 	if !bindJSON(c, &body) {
 		return
 	}
-	if body.Email == "" || body.Password == "" || body.OrgName == "" || body.TeamName == "" || body.ProjectName == "" {
+	if body.Password == "" || body.OrgName == "" || body.TeamName == "" || body.ProjectName == "" {
 		writeJSON(c, http.StatusBadRequest, gin.H{"error": "missing fields"})
 		return
 	}
-	res, err := s.Store.Setup(c.Request.Context(), store.SetupInput{
-		Email: body.Email, Password: body.Password, OrgName: body.OrgName,
+	res, user, err := s.Store.CompleteSetup(c.Request.Context(), u.ID, store.SetupInput{
+		Name: body.Name, Password: body.Password, OrgName: body.OrgName,
 		TeamName: body.TeamName, ProjectName: body.ProjectName, ProjectKey: strings.ToUpper(body.ProjectKey),
 	}, s.PublicURL)
 	if err != nil {
 		writeErr(c, err)
 		return
 	}
-	u, token, err := s.Store.Login(c.Request.Context(), body.Email, body.Password)
-	if err != nil {
-		writeErr(c, err)
-		return
-	}
-	setSession(c, token)
-	writeCreated(c, gin.H{"dsn": res.DSN, "project_key": res.ProjectKey, "user": u})
+	writeCreated(c, gin.H{"dsn": res.DSN, "project_key": res.ProjectKey, "user": user})
 }
 
 func (s *Server) login(c *gin.Context) {

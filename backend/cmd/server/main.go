@@ -34,6 +34,15 @@ func main() {
 	}
 	defer st.Close()
 
+	created, password, err := st.EnsureAdmin(ctx)
+	if err != nil {
+		log.Error("ensure admin", "err", err)
+		os.Exit(1)
+	}
+	if created {
+		log.Info("initial admin password", "email", store.AdminEmail, "password", password)
+	}
+
 	cli := slack.New()
 	if u := os.Getenv("SLACK_API_BASE"); u != "" {
 		cli.BaseURL = u

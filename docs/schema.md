@@ -212,6 +212,7 @@ erDiagram
         timestamptz disabled_at
         timestamptz created_at
         timestamptz updated_at
+        boolean must_change_password
     }
     users ||--o{ api_tokens : user_id
     issues ||--o{ events : issue_id

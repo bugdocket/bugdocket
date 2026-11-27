@@ -16,7 +16,7 @@ That starts Postgres (Docker), the Go API, and the Vite UI. Ctrl+C or `make stop
 - API: http://127.0.0.1:8080
 - Swagger: http://127.0.0.1:8080/swagger/ (also proxied at http://localhost:5173/swagger/)
 
-Open http://localhost:5173 — setup wizard, then DSN on the DSN page. Point a Sentry SDK at that DSN (`http://127.0.0.1:8080/...`).
+Open http://localhost:5173 — sign in as `admin@bugdocket` with the password the API printed, finish the setup form, then copy the DSN. Point a Sentry SDK at that DSN (`http://127.0.0.1:8080/...`).
 
 ## Docker image
 

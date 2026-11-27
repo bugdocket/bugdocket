@@ -49,8 +49,9 @@ paths:
   /api/setup:
     post:
       tags: [auth]
-      summary: First-run setup
+      summary: Finish first-run setup
       operationId: postSetup
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       requestBody:
         required: true
         content:
@@ -59,12 +60,14 @@ paths:
               $ref: "#/components/schemas/SetupRequest"
       responses:
         "201":
-          description: Created and signed in
+          description: Organisation created
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/SetupResponse"
         "400":
+          $ref: "#/components/responses/Error"
+        "401":
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
@@ -1518,15 +1521,17 @@ components:
       properties:
         needs_setup:
           type: boolean
+        login_email:
+          type: string
         user:
           allOf:
             - $ref: "#/components/schemas/User"
           nullable: true
     SetupRequest:
       type: object
-      required: [email, password, org_name, team_name, project_name]
+      required: [password, org_name, team_name, project_name]
       properties:
-        email:
+        name:
           type: string
         password:
           type: string

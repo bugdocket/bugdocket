@@ -58,12 +58,30 @@ const rootRoute = createRootRoute({
 const setupRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/setup',
+  beforeLoad: async () => {
+    const boot = await api.bootstrap()
+    if (!boot.user) {
+      throw redirect({ to: '/login' })
+    }
+    if (!boot.needs_setup) {
+      throw redirect({ to: '/issues' })
+    }
+  },
   component: SetupPage,
 })
 
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
+  beforeLoad: async () => {
+    const boot = await api.bootstrap()
+    if (boot.user && boot.needs_setup) {
+      throw redirect({ to: '/setup' })
+    }
+    if (boot.user && !boot.needs_setup) {
+      throw redirect({ to: '/issues' })
+    }
+  },
   component: LoginPage,
 })
 
@@ -79,13 +97,13 @@ const inviteRoute = createRoute({
 const authedRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'authed',
-  beforeLoad: async ({ location }) => {
+  beforeLoad: async () => {
     const boot = await api.bootstrap()
-    if (boot.needs_setup && location.pathname !== '/setup') {
-      throw redirect({ to: '/setup' })
-    }
-    if (!boot.needs_setup && !boot.user && location.pathname !== '/login') {
+    if (!boot.user) {
       throw redirect({ to: '/login' })
+    }
+    if (boot.needs_setup) {
+      throw redirect({ to: '/setup' })
     }
   },
   component: () => <Outlet />,

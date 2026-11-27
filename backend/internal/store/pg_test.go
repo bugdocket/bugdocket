@@ -168,23 +168,44 @@ type install struct {
 	sec   string
 }
 
+func isolatedStore(t *testing.T) *Store {
+	t.Helper()
+	url := newDatabase(t)
+	ctx := context.Background()
+	if err := Migrate(ctx, url); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	return s
+}
+
 func setupInstall(t *testing.T) *install {
 	t.Helper()
-	s := testStore(t)
+	s := isolatedStore(t)
 	ctx := context.Background()
-	email := testEmail(t)
-	out, err := s.Setup(ctx, SetupInput{
-		Email:       email,
+	created, password, err := s.EnsureAdmin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !created {
+		t.Fatal("expected a new admin")
+	}
+	user, _, err := s.Login(ctx, AdminEmail, password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, user, err := s.CompleteSetup(ctx, user.ID, SetupInput{
+		Name:        "Owner",
 		Password:    "secret12",
 		OrgName:     t.Name(),
 		TeamName:    "Engineering",
 		ProjectName: "App",
 		ProjectKey:  "APP",
 	}, "http://127.0.0.1:8080")
-	if err != nil {
-		t.Fatal(err)
-	}
-	user, _, err := s.Login(ctx, email, "secret12")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,4 +384,78 @@ func expiredUnmute(h HistoryEntry) bool {
 		Reason string `json:"reason"`
 	}
 	return json.Unmarshal(h.Detail, &d) == nil && d.Reason == "expired"
+}
+
+func TestEnsureAdminOnce(t *testing.T) {
+	s := isolatedStore(t)
+	ctx := context.Background()
+	created, password, err := s.EnsureAdmin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !created || password == "" {
+		t.Fatalf("created=%v password empty=%v", created, password == "")
+	}
+	again, againPassword, err := s.EnsureAdmin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again || againPassword != "" {
+		t.Fatalf("second seed created=%v password=%q", again, againPassword)
+	}
+	if _, _, err := s.Login(ctx, AdminEmail, password); err != nil {
+		t.Fatalf("original password: %v", err)
+	}
+	needs, err := s.NeedsSetup(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !needs {
+		t.Fatal("seeded admin still needs setup")
+	}
+}
+
+func TestCompleteSetup(t *testing.T) {
+	s := isolatedStore(t)
+	ctx := context.Background()
+	_, password, err := s.EnsureAdmin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, _, err := s.Login(ctx, AdminEmail, password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, user, err := s.CompleteSetup(ctx, user.ID, SetupInput{
+		Name: "Nick", Password: "secret12", OrgName: "Acme",
+		TeamName: "Engineering", ProjectName: "App", ProjectKey: "APP",
+	}, "http://127.0.0.1:8080")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.ProjectKey != "APP" || out.DSN == "" {
+		t.Fatalf("setup result: %+v", out)
+	}
+	if user.Name != "Nick" || user.Email != AdminEmail {
+		t.Fatalf("user: %+v", user)
+	}
+	if _, _, err := s.Login(ctx, AdminEmail, password); err == nil {
+		t.Fatal("generated password still worked")
+	}
+	if _, _, err := s.Login(ctx, AdminEmail, "secret12"); err != nil {
+		t.Fatalf("new password: %v", err)
+	}
+	needs, err := s.NeedsSetup(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if needs {
+		t.Fatal("setup still required")
+	}
+	if _, _, err := s.CompleteSetup(ctx, user.ID, SetupInput{
+		Name: "Nick", Password: "secret12", OrgName: "Acme",
+		TeamName: "Engineering", ProjectName: "App", ProjectKey: "APP",
+	}, "http://127.0.0.1:8080"); err == nil {
+		t.Fatal("second complete succeeded")
+	}
 }
