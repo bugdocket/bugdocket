@@ -23,4 +23,6 @@ make dev
 
 After OpenAPI changes: `make generate-api`. After schema migrations: `make erd`.
 
+PRs run lint, test, and build. Merges to `main` run the same checks, then cut a GitHub Release.
+
 Do not commit `.env`, `.local/`, secrets, or gitignored files.
