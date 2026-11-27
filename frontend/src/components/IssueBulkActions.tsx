@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Bell, BellOff, CircleCheck, FolderKanban, ListX, RotateCcw, User } from 'lucide-react'
+import { Archive, ArchiveRestore, Bell, BellOff, CircleCheck, FolderKanban, ListX, RotateCcw, Trash2, User } from 'lucide-react'
 import { useState } from 'react'
 import {
   AssignPersonDialog,
   AssignProjectDialog,
+  DeleteIssueDialog,
   MuteDialog,
 } from '@/components/IssueActions'
 import { ActionsMenu } from '@/components/PageToolbar'
@@ -13,7 +14,7 @@ import { api, type Issue, type IssuePatch, type IssueBulkActionResult } from '@/
 
 const MAX_BULK_IDS = 100
 
-type DialogKind = 'assign' | 'move' | 'mute' | null
+type DialogKind = 'assign' | 'move' | 'mute' | 'delete' | null
 
 function bulkError(result: IssueBulkActionResult) {
   if (!result.errors.length) return null
@@ -33,9 +34,9 @@ export function IssueBulkActions({
 }) {
   const qc = useQueryClient()
   const [dialog, setDialog] = useState<DialogKind>(null)
+  const ids = issues.map((i) => i.public_id)
   const act = useMutation({
-    mutationFn: (body: IssuePatch) =>
-      api.patchIssues({ ids: issues.map((i) => i.public_id), ...body }),
+    mutationFn: (body: IssuePatch) => api.patchIssues({ ids, ...body }),
     onSuccess: (result) => {
       setDialog(null)
       qc.invalidateQueries({ queryKey: ['issues'] })
@@ -45,17 +46,30 @@ export function IssueBulkActions({
       onApplied(result)
     },
   })
+  const del = useMutation({
+    mutationFn: () => api.deleteIssues(ids),
+    onSuccess: (result) => {
+      setDialog(null)
+      qc.invalidateQueries({ queryKey: ['issues'] })
+      qc.invalidateQueries({ queryKey: ['projects'] })
+      qc.invalidateQueries({ queryKey: ['issue'] })
+      onApplied(result)
+    },
+  })
 
-  const pending = act.isPending
+  const pending = act.isPending || del.isPending
   const overCap = issues.length > MAX_BULK_IDS
   const blocked = pending || overCap
   const showResolve = issues.some((i) => i.status !== 'resolved')
   const showUnresolve = issues.some((i) => i.status === 'resolved')
   const showMute = issues.some((i) => i.status !== 'muted')
   const showUnmute = issues.some((i) => i.status === 'muted')
+  const showArchive = issues.some((i) => i.status !== 'archived')
+  const showUnarchive = issues.some((i) => i.status === 'archived')
 
   function openDialog(next: DialogKind) {
     act.reset()
+    del.reset()
     setDialog(next)
   }
 
@@ -98,6 +112,27 @@ export function IssueBulkActions({
           <FolderKanban />
           Move to project
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        {showArchive ? (
+          <DropdownMenuItem disabled={blocked} onSelect={() => act.mutate({ status: 'archived' })}>
+            <Archive />
+            Archive
+          </DropdownMenuItem>
+        ) : null}
+        {showUnarchive ? (
+          <DropdownMenuItem disabled={blocked} onSelect={() => act.mutate({ status: 'open' })}>
+            <ArchiveRestore />
+            Unarchive
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuItem
+          variant="destructive"
+          disabled={blocked}
+          onSelect={() => openDialog('delete')}
+        >
+          <Trash2 />
+          Delete
+        </DropdownMenuItem>
       </ActionsMenu>
       <Button type="button" variant="outline" size="sm" onClick={onClear}>
         <ListX className="size-3.5" />
@@ -105,6 +140,7 @@ export function IssueBulkActions({
       </Button>
       {overCap ? <p className="text-sm text-destructive">Select at most {MAX_BULK_IDS} issues</p> : null}
       {act.error ? <p className="text-sm text-destructive">{act.error.message}</p> : null}
+      {del.error ? <p className="text-sm text-destructive">{del.error.message}</p> : null}
       <AssignPersonDialog
         issues={issues}
         open={dialog === 'assign'}
@@ -127,6 +163,15 @@ export function IssueBulkActions({
         error={act.error?.message}
         onOpenChange={(open) => (open ? openDialog('mute') : setDialog(null))}
         onConfirm={(mutedUntil) => act.mutate({ status: 'muted', muted_until: mutedUntil })}
+      />
+      <DeleteIssueDialog
+        open={dialog === 'delete'}
+        pending={pending}
+        error={del.error?.message}
+        title={issues.length === 1 ? 'Delete issue?' : `Delete ${issues.length} issues?`}
+        description="This permanently removes the selected issues and their events. Later matching errors become new issues. This cannot be undone."
+        onOpenChange={(open) => (open ? openDialog('delete') : setDialog(null))}
+        onConfirm={() => del.mutate()}
       />
     </div>
   )

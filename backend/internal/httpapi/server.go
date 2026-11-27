@@ -116,6 +116,7 @@ func (s *Server) Handler() http.Handler {
 	r.GET("/api/dashboard", s.dashboard)
 	r.GET("/api/issues", s.issues)
 	r.PATCH("/api/issues", s.patchIssues)
+	r.DELETE("/api/issues", s.deleteIssues)
 	r.GET("/api/issues/:id/events/:event_id", s.issueEvent)
 	r.GET("/api/issues/:id/events", s.issueEvents)
 	r.GET("/api/issues/:id/event", s.issueEventPreview)
@@ -126,6 +127,7 @@ func (s *Server) Handler() http.Handler {
 	r.GET("/api/issues/:id/assignees", s.issueAssignees)
 	r.GET("/api/issues/:id", s.issue)
 	r.PATCH("/api/issues/:id", s.patchIssue)
+	r.DELETE("/api/issues/:id", s.deleteIssue)
 	r.POST("/api/:dsn_id/envelope/", s.envelope)
 	r.POST("/api/:dsn_id/store/", s.storeJSON)
 	r.GET("/openapi.yaml", s.openAPI)
@@ -743,6 +745,35 @@ func (s *Server) patchIssue(c *gin.Context) {
 		s.notifySlack(job)
 	}
 	writeJSON(c, http.StatusOK, issue)
+}
+
+func (s *Server) deleteIssues(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	var body issuePatchBody
+	if !bindJSON(c, &body) {
+		return
+	}
+	result, err := s.Store.DeleteIssues(c.Request.Context(), u, body.IDs)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, result)
+}
+
+func (s *Server) deleteIssue(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	if err := s.Store.DeleteIssue(c.Request.Context(), u, c.Param("id")); err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 func (s *Server) openAPI(c *gin.Context) {

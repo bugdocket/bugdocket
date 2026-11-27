@@ -245,7 +245,7 @@ func rollbackUpsertSavepoint(ctx context.Context, tx pgx.Tx) error {
 func touchIssue(ctx context.Context, tx pgx.Tx, out upsertState, handled bool, mutedUntil *time.Time, env, rel string, issueHandled bool, level string, now time.Time) (upsertState, error) {
 	newStatus := out.Status
 	var lastRegressed any
-	if out.Status == "resolved" {
+	if out.Status == "resolved" || out.Status == "archived" {
 		newStatus = "open"
 		lastRegressed = now
 		out.Regressed = true

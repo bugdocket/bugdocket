@@ -11,6 +11,8 @@ const labels: Record<HistoryEntry['kind'], string> = {
   assigned: 'Assigned',
   unassigned: 'Unassigned',
   moved: 'Moved',
+  archived: 'Archived',
+  unarchived: 'Unarchived',
 }
 
 function detailStr(detail: HistoryEntry['detail'], key: string) {

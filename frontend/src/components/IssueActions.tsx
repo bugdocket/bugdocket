@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, BellOff, CircleCheck, FolderKanban, RotateCcw, User } from 'lucide-react'
+import { Archive, ArchiveRestore, Bell, BellOff, CircleCheck, FolderKanban, RotateCcw, Trash2, User } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Field, SelectBox } from '@/components/Field'
 import { PersonLabel } from '@/components/UserAvatar'
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -17,7 +18,7 @@ import { Input } from '@/components/ui/input'
 import { api, type Issue, type IssuePatch, type Person, type UserAdmin } from '@/lib/api'
 import { muteChoices, mutedUntilISO, type MuteChoice, type MuteUnit } from '@/lib/mute'
 
-type DialogKind = 'assign' | 'move' | 'mute' | null
+type DialogKind = 'assign' | 'move' | 'mute' | 'delete' | null
 
 function personLabel(name: string, email: string) {
   const n = name.trim()
@@ -81,9 +82,11 @@ function sharedProjectId(issues: Issue[]) {
 export function IssueActions({
   issue,
   onMoved,
+  onDeleted,
 }: {
   issue: Issue
   onMoved?: (next: Issue) => void
+  onDeleted?: () => void
 }) {
   const qc = useQueryClient()
   const [dialog, setDialog] = useState<DialogKind>(null)
@@ -98,11 +101,22 @@ export function IssueActions({
       if (next.public_id !== issue.public_id) onMoved?.(next)
     },
   })
+  const del = useMutation({
+    mutationFn: () => api.deleteIssue(issue.public_id),
+    onSuccess: () => {
+      setDialog(null)
+      qc.invalidateQueries({ queryKey: ['issues'] })
+      qc.invalidateQueries({ queryKey: ['projects'] })
+      qc.invalidateQueries({ queryKey: ['issue'] })
+      onDeleted?.()
+    },
+  })
 
-  const pending = act.isPending
+  const pending = act.isPending || del.isPending
 
   function openDialog(next: DialogKind) {
     act.reset()
+    del.reset()
     setDialog(next)
   }
 
@@ -140,6 +154,26 @@ export function IssueActions({
           <FolderKanban />
           Move to project
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        {issue.status !== 'archived' ? (
+          <DropdownMenuItem disabled={pending} onSelect={() => act.mutate({ status: 'archived' })}>
+            <Archive />
+            Archive
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem disabled={pending} onSelect={() => act.mutate({ status: 'open' })}>
+            <ArchiveRestore />
+            Unarchive
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem
+          variant="destructive"
+          disabled={pending}
+          onSelect={() => openDialog('delete')}
+        >
+          <Trash2 />
+          Delete
+        </DropdownMenuItem>
       </ActionsMenu>
       <AssignPersonDialog
         issues={[issue]}
@@ -163,6 +197,15 @@ export function IssueActions({
         error={act.error?.message}
         onOpenChange={(open) => (open ? openDialog('mute') : setDialog(null))}
         onConfirm={(mutedUntil) => act.mutate({ status: 'muted', muted_until: mutedUntil })}
+      />
+      <DeleteIssueDialog
+        open={dialog === 'delete'}
+        pending={pending}
+        error={del.error?.message}
+        title="Delete issue?"
+        description={`This permanently removes ${issue.public_id} and its events. A later matching error becomes a new issue. This cannot be undone.`}
+        onOpenChange={(open) => (open ? openDialog('delete') : setDialog(null))}
+        onConfirm={() => del.mutate()}
       />
     </>
   )
@@ -387,6 +430,52 @@ export function MuteDialog({
             </Button>
             <Button type="submit" disabled={pending || customInvalid}>
               Mute
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function DeleteIssueDialog({
+  open,
+  pending,
+  error,
+  title,
+  description,
+  onOpenChange,
+  onConfirm,
+}: {
+  open: boolean
+  pending: boolean
+  error?: string
+  title: string
+  description: string
+  onOpenChange: (open: boolean) => void
+  onConfirm: () => void
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            onConfirm()
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>{description}</DialogDescription>
+          </DialogHeader>
+          {error ? <p className="text-sm text-destructive">{error}</p> : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="destructive" disabled={pending}>
+              Delete
             </Button>
           </DialogFooter>
         </form>

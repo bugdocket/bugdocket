@@ -150,6 +150,10 @@ export function IssuePage({ id }: { id: string }) {
               state: from ? { fromProject: from } : undefined,
             })
           }
+          onDeleted={() => {
+            if (from) navigate({ to: '/projects/$key', params: { key: from } })
+            else navigate({ to: '/issues' })
+          }}
         />
       </div>
       <p className="mt-3 text-sm text-muted-foreground">

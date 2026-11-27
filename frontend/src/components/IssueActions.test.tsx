@@ -10,6 +10,7 @@ vi.mock('@/lib/api', () => ({
     issueAssignees: vi.fn(),
     projects: vi.fn(),
     patchIssue: vi.fn(),
+    deleteIssue: vi.fn(),
     users: vi.fn(),
   },
 }))
@@ -53,6 +54,7 @@ describe('IssueActions', () => {
     vi.mocked(api.issueAssignees).mockResolvedValue([{ id: 'p1', name: 'Nick', email: 'n@x' }])
     vi.mocked(api.projects).mockResolvedValue([])
     vi.mocked(api.patchIssue).mockResolvedValue(issue())
+    vi.mocked(api.deleteIssue).mockResolvedValue(undefined)
     vi.mocked(api.users).mockResolvedValue([])
   })
 
@@ -125,5 +127,31 @@ describe('IssueActions', () => {
     await openActions()
     await userEvent.click(screen.getByRole('menuitem', { name: 'Resolve' }))
     expect(api.patchIssue).toHaveBeenCalledWith('APP-1', { status: 'resolved' })
+  })
+
+  it('archives immediately from the menu', async () => {
+    renderActions(issue())
+    await openActions()
+    expect(screen.getByRole('menuitem', { name: 'Archive' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Archive' }))
+    expect(api.patchIssue).toHaveBeenCalledWith('APP-1', { status: 'archived' })
+  })
+
+  it('unarchives an archived issue', async () => {
+    renderActions(issue({ status: 'archived' }))
+    await openActions()
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Unarchive' }))
+    expect(api.patchIssue).toHaveBeenCalledWith('APP-1', { status: 'open' })
+  })
+
+  it('asks before deleting', async () => {
+    renderActions(issue())
+    await openActions()
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
+    expect(await screen.findByRole('dialog', { name: 'Delete issue?' })).toBeInTheDocument()
+    expect(api.deleteIssue).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(api.deleteIssue).toHaveBeenCalledWith('APP-1')
   })
 })

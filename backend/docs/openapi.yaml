@@ -996,7 +996,7 @@ paths:
             type: array
             items:
               type: string
-              enum: [open, muted, resolved, all]
+              enum: [open, muted, resolved, archived, all]
         - name: env
           in: query
           description: Repeat for multiple environments. Empty means production/prod. `all` means every environment. `production` matches production and prod.
@@ -1092,6 +1092,28 @@ paths:
           $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Error"
+    delete:
+      tags: [issues]
+      summary: Bulk delete issues
+      operationId: deleteIssues
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IssueBulkDelete"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueBulkActionResult"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
   /api/issues/{id}:
     get:
       tags: [issues]
@@ -1162,6 +1184,24 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [issues]
+      summary: Delete issue
+      operationId: deleteIssue
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/issues/{id}/assignees:
     get:
@@ -2003,7 +2043,7 @@ components:
           nullable: true
         status:
           type: string
-          enum: [open, muted, resolved]
+          enum: [open, muted, resolved, archived]
         title:
           type: string
         exception_type:
@@ -2323,7 +2363,7 @@ components:
           format: uuid
         kind:
           type: string
-          enum: [first_seen, resolved, unresolved, muted, unmuted, regression, assigned, unassigned, moved]
+          enum: [first_seen, resolved, unresolved, muted, unmuted, regression, assigned, unassigned, moved, archived, unarchived]
         actor_email:
           type: string
           nullable: true
@@ -2396,7 +2436,7 @@ components:
       properties:
         status:
           type: string
-          enum: [open, muted, resolved]
+          enum: [open, muted, resolved, archived]
         assignee_id:
           type: string
           format: uuid
@@ -2422,6 +2462,16 @@ components:
               items:
                 type: string
               description: Public ids, e.g. APP-1
+    IssueBulkDelete:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+          description: Public ids, e.g. APP-1
     IssueBulkActionResult:
       type: object
       required: [updated, skipped, errors]
@@ -2502,7 +2552,7 @@ components:
             $ref: "#/components/schemas/TrendBucket"
     DashboardProject:
       type: object
-      required: [name, open, muted, resolved]
+      required: [name, open, muted, resolved, archived]
       properties:
         id:
           type: string
@@ -2518,6 +2568,8 @@ components:
         muted:
           type: integer
         resolved:
+          type: integer
+        archived:
           type: integer
     DashboardAssignee:
       type: object
