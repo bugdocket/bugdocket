@@ -33,7 +33,7 @@ func TestMigrateAppliesAllAndIsIdempotent(t *testing.T) {
 	if !hasColumn(t, url, "issues", "slack_ts") {
 		t.Fatal("expected issues.slack_ts after all migrations")
 	}
-	if got, want := gooseVersion(t, url), int64(migrationCount(t)); got != want {
+	if got, want := gooseVersion(t, url), latestMigrationVersion(t); got != want {
 		t.Fatalf("goose version %d, want %d", got, want)
 	}
 }
@@ -57,9 +57,29 @@ func TestMigrateDay1HasCurrentSchema(t *testing.T) {
 			t.Fatalf("expected %s.%s in 001", col[0], col[1])
 		}
 	}
-	if got, want := gooseVersion(t, url), int64(1); got != want {
+	if !hasTable(t, url, "auth_attempts") {
+		t.Fatal("expected auth_attempts")
+	}
+	if got, want := gooseVersion(t, url), latestMigrationVersion(t); got != want {
 		t.Fatalf("goose version %d, want %d", got, want)
 	}
+}
+
+func hasTable(t *testing.T, url, table string) bool {
+	t.Helper()
+	db, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var n int
+	err = db.QueryRow(`
+		SELECT count(*) FROM information_schema.tables
+		WHERE table_schema = 'public' AND table_name = $1`, table).Scan(&n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n == 1
 }
 
 func hasColumn(t *testing.T, url, table, column string) bool {
@@ -95,20 +115,32 @@ func gooseVersion(t *testing.T, url string) int64 {
 	return v
 }
 
-func migrationCount(t *testing.T) int {
+func latestMigrationVersion(t *testing.T) int64 {
 	t.Helper()
 	ents, err := migrations.FS.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
 	}
+	var max int64
 	n := 0
 	for _, e := range ents {
-		if strings.HasSuffix(e.Name(), ".sql") {
-			n++
+		if !strings.HasSuffix(e.Name(), ".sql") {
+			continue
+		}
+		n++
+		var v int64
+		for _, r := range e.Name() {
+			if r < '0' || r > '9' {
+				break
+			}
+			v = v*10 + int64(r-'0')
+		}
+		if v > max {
+			max = v
 		}
 	}
-	if n == 0 {
+	if n == 0 || max == 0 {
 		t.Fatal("no migration files")
 	}
-	return n
+	return max
 }

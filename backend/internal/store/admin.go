@@ -287,6 +287,19 @@ func (s *Store) ListInvites(ctx context.Context, orgID string) ([]Invite, error)
 	return out, rows.Err()
 }
 
+func (s *Store) RevokeInvite(ctx context.Context, orgID, inviteID string) error {
+	tag, err := s.pool.Exec(ctx, `
+		DELETE FROM invites
+		WHERE id = $1 AND organisation_id = $2 AND accepted_at IS NULL`, inviteID, orgID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) CreateInvite(ctx context.Context, orgID, createdBy, email, role string, teamIDs []string) (Invite, error) {
 	email = strings.TrimSpace(email)
 	if email == "" {
@@ -377,6 +390,9 @@ func (s *Store) InvitePreview(ctx context.Context, token string) (InvitePreview,
 func (s *Store) AcceptInvite(ctx context.Context, token, password string) (User, string, error) {
 	if password == "" {
 		return User{}, "", badRequest("password required")
+	}
+	if err := CheckPassword(password); err != nil {
+		return User{}, "", err
 	}
 	sum := sha256.Sum256([]byte(token))
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)

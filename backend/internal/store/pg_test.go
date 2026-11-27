@@ -203,7 +203,7 @@ func setupInstall(t *testing.T) *install {
 	}
 	out, user, err := s.CompleteSetup(ctx, user.ID, SetupInput{
 		Name:        "Owner",
-		Password:    "secret12",
+		Password:    "password12",
 		OrgName:     t.Name(),
 		TeamName:    "Engineering",
 		ProjectName: "App",
@@ -430,7 +430,7 @@ func TestCompleteSetup(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, user, err := s.CompleteSetup(ctx, user.ID, SetupInput{
-		Name: "Nick", Password: "secret12", OrgName: "Acme",
+		Name: "Nick", Password: "password12", OrgName: "Acme",
 		TeamName: "Engineering", ProjectName: "App", ProjectKey: "APP",
 	}, "http://127.0.0.1:8080")
 	if err != nil {
@@ -445,7 +445,7 @@ func TestCompleteSetup(t *testing.T) {
 	if _, _, err := s.Login(ctx, AdminEmail, password); err == nil {
 		t.Fatal("generated password still worked")
 	}
-	if _, _, err := s.Login(ctx, AdminEmail, "secret12"); err != nil {
+	if _, _, err := s.Login(ctx, AdminEmail, "password12"); err != nil {
 		t.Fatalf("new password: %v", err)
 	}
 	needs, err := s.NeedsSetup(ctx)
@@ -456,9 +456,104 @@ func TestCompleteSetup(t *testing.T) {
 		t.Fatal("setup still required")
 	}
 	if _, _, err := s.CompleteSetup(ctx, user.ID, SetupInput{
-		Name: "Nick", Password: "secret12", OrgName: "Acme",
+		Name: "Nick", Password: "password12", OrgName: "Acme",
 		TeamName: "Engineering", ProjectName: "App", ProjectKey: "APP",
 	}, "http://127.0.0.1:8080"); err == nil {
 		t.Fatal("second complete succeeded")
+	}
+}
+
+func TestCompleteSetupRejectsShortPassword(t *testing.T) {
+	s := isolatedStore(t)
+	ctx := context.Background()
+	_, password, err := s.EnsureAdmin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, _, err := s.Login(ctx, AdminEmail, password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.CompleteSetup(ctx, user.ID, SetupInput{
+		Name: "Nick", Password: "secret12", OrgName: "Acme",
+		TeamName: "Engineering", ProjectName: "App",
+	}, "http://127.0.0.1:8080"); err == nil {
+		t.Fatal("short password accepted")
+	}
+}
+
+func TestAuthAttemptsThrottle(t *testing.T) {
+	s := isolatedStore(t)
+	ctx := context.Background()
+	for i := 0; i < authAttemptLimit; i++ {
+		s.RecordAuthFailure(ctx, "login-ip", "1.2.3.4")
+	}
+	if err := s.CheckAuthAttempts(ctx, "login-ip", "1.2.3.4"); err != ErrTooMany {
+		t.Fatalf("got %v want %v", err, ErrTooMany)
+	}
+	if err := s.CheckAuthAttempts(ctx, "login-ip", "9.9.9.9"); err != nil {
+		t.Fatal(err)
+	}
+	s.ClearAuthAttempts(ctx, "login-ip", "1.2.3.4")
+	if err := s.CheckAuthAttempts(ctx, "login-ip", "1.2.3.4"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPasswordChangeRevokesOtherAccess(t *testing.T) {
+	in := setupInstall(t)
+	_, keep, err := in.store.Login(in.ctx, AdminEmail, "password12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, other, err := in.store.Login(in.ctx, AdminEmail, "password12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, err := in.store.CreateAPIToken(in.ctx, in.user.ID, "mcp", "password12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.store.UpdateMe(in.ctx, in.user.ID, in.user.Name, in.user.Email, "password12", "password99", keep); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.store.UserBySession(in.ctx, keep); err != nil {
+		t.Fatalf("current session: %v", err)
+	}
+	if _, err := in.store.UserBySession(in.ctx, other); err == nil {
+		t.Fatal("other session still valid")
+	}
+	if _, err := in.store.UserByAPIToken(in.ctx, tok.Token); err == nil {
+		t.Fatal("api token still valid")
+	}
+}
+
+func TestCreateAPITokenRequiresPassword(t *testing.T) {
+	in := setupInstall(t)
+	if _, err := in.store.CreateAPIToken(in.ctx, in.user.ID, "mcp", ""); err == nil {
+		t.Fatal("empty password")
+	}
+	if _, err := in.store.CreateAPIToken(in.ctx, in.user.ID, "mcp", "wrong-password"); err == nil {
+		t.Fatal("wrong password")
+	}
+	if _, err := in.store.CreateAPIToken(in.ctx, in.user.ID, "mcp", "password12"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRevokeInvite(t *testing.T) {
+	in := setupInstall(t)
+	inv, err := in.store.CreateInvite(in.ctx, in.user.OrganisationID, in.user.ID, testEmail(t)+"@example.com", "member", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := in.store.RevokeInvite(in.ctx, in.user.OrganisationID, inv.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.store.InvitePreview(in.ctx, inv.Token); err != ErrNotFound {
+		t.Fatalf("preview after revoke: %v", err)
+	}
+	if err := in.store.RevokeInvite(in.ctx, in.user.OrganisationID, inv.ID); err != ErrNotFound {
+		t.Fatalf("second revoke: %v", err)
 	}
 }

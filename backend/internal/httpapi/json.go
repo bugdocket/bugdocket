@@ -83,10 +83,12 @@ func writeErr(c *gin.Context, err error) {
 		writeJSON(c, http.StatusNotFound, gin.H{"error": "not found"})
 	case errors.Is(err, store.ErrConflict):
 		writeJSON(c, http.StatusConflict, gin.H{"error": msg})
+	case errors.Is(err, store.ErrTooMany):
+		writeJSON(c, http.StatusTooManyRequests, gin.H{"error": store.ErrTooMany.Error()})
 	case errors.Is(err, store.ErrBadRequest):
 		writeJSON(c, http.StatusBadRequest, gin.H{"error": msg})
 	default:
-		slog.Error("request failed", "err", err, "path", c.Request.URL.Path)
+		slog.Error("request failed", "err", err, "path", logPath(c.Request.URL.Path))
 		writeJSON(c, http.StatusInternalServerError, gin.H{"error": "internal error"})
 	}
 }

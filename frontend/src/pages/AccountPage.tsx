@@ -144,6 +144,7 @@ export function AccountPage() {
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             required
+            minLength={10}
             autoComplete="new-password"
           />
         </Field>
@@ -153,6 +154,7 @@ export function AccountPage() {
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             required
+            minLength={10}
             autoComplete="new-password"
           />
         </Field>

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -150,6 +151,18 @@ func (s *Server) invitePreview(c *gin.Context) {
 	writeJSON(c, http.StatusOK, p)
 }
 
+func (s *Server) revokeInvite(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	if err := s.Store.RevokeInvite(c.Request.Context(), u.OrganisationID, c.Param("token")); err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, gin.H{"ok": true})
+}
+
 func (s *Server) acceptInvite(c *gin.Context) {
 	var body struct {
 		Password string `json:"password"`
@@ -157,12 +170,23 @@ func (s *Server) acceptInvite(c *gin.Context) {
 	if !bindJSON(c, &body) {
 		return
 	}
+	ip := c.ClientIP()
+	if err := s.Store.CheckAuthAttempts(c.Request.Context(), "invite-ip", ip); err != nil {
+		writeErr(c, err)
+		return
+	}
 	u, token, err := s.Store.AcceptInvite(c.Request.Context(), c.Param("token"), body.Password)
+	if errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrConflict) {
+		s.Store.RecordAuthFailure(c.Request.Context(), "invite-ip", ip)
+		writeErr(c, err)
+		return
+	}
 	if err != nil {
 		writeErr(c, err)
 		return
 	}
-	setSession(c, token)
+	s.Store.ClearAuthAttempts(c.Request.Context(), "invite-ip", ip)
+	s.setSession(c, token)
 	writeJSON(c, http.StatusOK, gin.H{"user": u})
 }
 

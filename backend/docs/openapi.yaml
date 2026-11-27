@@ -91,6 +91,8 @@ paths:
                 $ref: "#/components/schemas/LoginResponse"
         "401":
           $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/logout:
     post:
       tags: [auth]
@@ -506,6 +508,34 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [people]
+      summary: Revoke unused invite
+      operationId: deleteInvite
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: token
+          in: path
+          required: true
+          description: Invite id from GET /api/invites, not the secret token
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OK"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/teams:
     get:
@@ -1483,6 +1513,7 @@ components:
           type: string
         new_password:
           type: string
+          minLength: 10
     APIToken:
       type: object
       required: [id, name, token_prefix, created_at]
@@ -1511,10 +1542,13 @@ components:
               type: string
     CreateAPITokenRequest:
       type: object
-      required: [name]
+      required: [name, password]
       properties:
         name:
           type: string
+        password:
+          type: string
+          description: Current account password
     Bootstrap:
       type: object
       required: [needs_setup, user]
@@ -1535,6 +1569,7 @@ components:
           type: string
         password:
           type: string
+          minLength: 10
         org_name:
           type: string
         team_name:
@@ -1718,6 +1753,7 @@ components:
       properties:
         password:
           type: string
+          minLength: 10
     Team:
       type: object
       required: [id, name, slug, archived, member_count, project_count]

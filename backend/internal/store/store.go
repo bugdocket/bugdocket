@@ -55,7 +55,7 @@ func wrap(op string, err error) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrUnauthorized) || errors.Is(err, ErrForbidden) || errors.Is(err, ErrConflict) || errors.Is(err, ErrBadRequest) {
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrUnauthorized) || errors.Is(err, ErrForbidden) || errors.Is(err, ErrConflict) || errors.Is(err, ErrBadRequest) || errors.Is(err, ErrTooMany) {
 		return err
 	}
 	return fmt.Errorf("%s: %w", op, err)
@@ -199,6 +199,9 @@ func (s *Store) CompleteSetup(ctx context.Context, userID string, in SetupInput,
 	if in.Password == "" || in.OrgName == "" || in.TeamName == "" || in.ProjectName == "" {
 		return out, u, badRequest("missing fields")
 	}
+	if err := CheckPassword(in.Password); err != nil {
+		return out, u, err
+	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
 	if err != nil {
 		return out, u, err
@@ -340,7 +343,7 @@ func (s *Store) UserBySession(ctx context.Context, token string) (User, error) {
 	return u, err
 }
 
-func (s *Store) UpdateMe(ctx context.Context, userID, name, email, currentPassword, newPassword string) (User, error) {
+func (s *Store) UpdateMe(ctx context.Context, userID, name, email, currentPassword, newPassword, keepSession string) (User, error) {
 	name = strings.TrimSpace(name)
 	email = strings.TrimSpace(email)
 	if email == "" {
@@ -365,6 +368,9 @@ func (s *Store) UpdateMe(ctx context.Context, userID, name, email, currentPasswo
 		if currentPassword == "" {
 			return User{}, badRequest("current password required")
 		}
+		if err := CheckPassword(newPassword); err != nil {
+			return User{}, err
+		}
 		if bcrypt.CompareHashAndPassword([]byte(hash), []byte(currentPassword)) != nil {
 			return User{}, badRequest("current password is wrong")
 		}
@@ -372,8 +378,8 @@ func (s *Store) UpdateMe(ctx context.Context, userID, name, email, currentPasswo
 		if err != nil {
 			return User{}, err
 		}
-		s := string(b)
-		newHash = &s
+		h := string(b)
+		newHash = &h
 	}
 
 	err = s.pool.QueryRow(ctx, `
@@ -388,6 +394,11 @@ func (s *Store) UpdateMe(ctx context.Context, userID, name, email, currentPasswo
 			return User{}, conflict("a user with that email already exists")
 		}
 		return User{}, err
+	}
+	if newHash != nil {
+		if err := s.revokeOtherAccess(ctx, userID, keepSession); err != nil {
+			return User{}, err
+		}
 	}
 	return u, nil
 }
@@ -464,6 +475,19 @@ func (s *Store) DeleteSession(ctx context.Context, token string) error {
 	return err
 }
 
+func (s *Store) revokeOtherAccess(ctx context.Context, userID, keepSession string) error {
+	if keepSession != "" {
+		sum := sha256.Sum256([]byte(keepSession))
+		if _, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2`, userID, sum[:]); err != nil {
+			return err
+		}
+	} else if _, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, userID); err != nil {
+		return err
+	}
+	_, err := s.pool.Exec(ctx, `DELETE FROM api_tokens WHERE user_id = $1`, userID)
+	return err
+}
+
 const apiTokenPrefix = "bdkt_"
 
 type APIToken struct {
@@ -517,10 +541,25 @@ func (s *Store) ListAPITokens(ctx context.Context, userID string) ([]APIToken, e
 	return out, rows.Err()
 }
 
-func (s *Store) CreateAPIToken(ctx context.Context, userID, name string) (APIToken, error) {
+func (s *Store) CreateAPIToken(ctx context.Context, userID, name, password string) (APIToken, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return APIToken{}, badRequest("name required")
+	}
+	if password == "" {
+		return APIToken{}, badRequest("current password required")
+	}
+	var hash string
+	err := s.pool.QueryRow(ctx, `
+		SELECT coalesce(password_hash, '') FROM users WHERE id = $1 AND disabled_at IS NULL`, userID).Scan(&hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return APIToken{}, ErrUnauthorized
+	}
+	if err != nil {
+		return APIToken{}, err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
+		return APIToken{}, badRequest("current password is wrong")
 	}
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
@@ -530,7 +569,7 @@ func (s *Store) CreateAPIToken(ctx context.Context, userID, name string) (APITok
 	sum := sha256.Sum256([]byte(secret))
 	prefix := secret[:12]
 	var t APIToken
-	err := s.pool.QueryRow(ctx, `
+	err = s.pool.QueryRow(ctx, `
 		INSERT INTO api_tokens (user_id, name, token_prefix, token_hash)
 		VALUES ($1, $2, $3, $4)
 		RETURNING id, name, token_prefix, last_used_at, created_at`,

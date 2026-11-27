@@ -76,6 +76,7 @@ func TestWriteErr(t *testing.T) {
 		{store.ErrNotFound, http.StatusNotFound},
 		{store.ErrConflict, http.StatusConflict},
 		{store.ErrBadRequest, http.StatusBadRequest},
+		{store.ErrTooMany, http.StatusTooManyRequests},
 	}
 	for _, tc := range cases {
 		w := httptest.NewRecorder()

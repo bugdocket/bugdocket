@@ -35,7 +35,7 @@ export function InvitePage({ token }: { token: string }) {
           >
             <div className="grid gap-1.5">
               <Label>Choose a password</Label>
-              <Input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+              <Input type="password" required minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} />
             </div>
             {accept.error ? <p className="text-sm text-destructive">{accept.error.message}</p> : null}
             <Button type="submit" disabled={accept.isPending}>

@@ -261,7 +261,8 @@ export interface paths {
         put?: never;
         /** Accept invite */
         post: operations["postInvite"];
-        delete?: never;
+        /** Revoke unused invite */
+        delete: operations["deleteInvite"];
         options?: never;
         head?: never;
         patch?: never;
@@ -685,6 +686,8 @@ export interface components {
         };
         CreateAPITokenRequest: {
             name: string;
+            /** @description Current account password */
+            password: string;
         };
         Bootstrap: {
             needs_setup: boolean;
@@ -1273,6 +1276,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
     postLogout: {
@@ -1742,6 +1746,33 @@ export interface operations {
             400: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    deleteInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Invite id from GET /api/invites, not the secret token */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OK"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getTeams: {

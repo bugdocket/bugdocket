@@ -112,8 +112,24 @@ function PersonRow({ user }: { user: UserAdmin }) {
 }
 
 function InviteRow({ invite }: { invite: Invite }) {
+  const qc = useQueryClient()
+  const revoke = useMutation({
+    mutationFn: () => api.revokeInvite(invite.id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['invites'] }),
+  })
+
   return (
-    <ListRow label={invite.email}>
+    <ListRow
+      label={invite.email}
+      actions={
+        <ActionsMenu icon label={`${invite.email} invite actions`}>
+          <DropdownMenuItem disabled={revoke.isPending} onSelect={() => revoke.mutate()}>
+            <Ban />
+            Revoke
+          </DropdownMenuItem>
+        </ActionsMenu>
+      }
+    >
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{invite.email}</span>
         <span className="block truncate text-xs text-muted-foreground">

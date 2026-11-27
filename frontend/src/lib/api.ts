@@ -95,8 +95,8 @@ export const api = {
   },
   deleteAvatar: () => req<User>('/api/me/avatar', { method: 'DELETE' }),
   tokens: () => req<APIToken[]>('/api/me/tokens'),
-  createToken: (name: string) =>
-    req<CreatedAPIToken>('/api/me/tokens', { method: 'POST', body: JSON.stringify({ name }) }),
+  createToken: (name: string, password: string) =>
+    req<CreatedAPIToken>('/api/me/tokens', { method: 'POST', body: JSON.stringify({ name, password }) }),
   revokeToken: (id: string) => req<components['schemas']['OK']>(`/api/me/tokens/${id}`, { method: 'DELETE' }),
   issues: (
     status: string | string[],
@@ -154,6 +154,7 @@ export const api = {
   invitePreview: (token: string) => req<InvitePreview>(`/api/invites/${token}`),
   acceptInvite: (token: string, password: string) =>
     req<LoginResponse>(`/api/invites/${token}`, { method: 'POST', body: JSON.stringify({ password }) }),
+  revokeInvite: (id: string) => req<components['schemas']['OK']>(`/api/invites/${id}`, { method: 'DELETE' }),
   teams: () => req<Team[]>('/api/teams'),
   team: (id: string) => req<Team>(`/api/teams/${id}`),
   createTeam: (name: string) => req<Team>('/api/teams', { method: 'POST', body: JSON.stringify({ name }) }),

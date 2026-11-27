@@ -58,12 +58,16 @@ func bearerToken(r *http.Request) string {
 	return strings.TrimSpace(tok)
 }
 
-func setSession(c *gin.Context, token string) {
-	c.SetSameSite(http.SameSiteLaxMode)
-	c.SetCookie("bugdocket_session", token, 30*24*3600, "/", "", false, true)
+func (s *Server) cookieSecure() bool {
+	return strings.HasPrefix(strings.ToLower(s.PublicURL), "https://")
 }
 
-func clearSession(c *gin.Context) {
+func (s *Server) setSession(c *gin.Context, token string) {
 	c.SetSameSite(http.SameSiteLaxMode)
-	c.SetCookie("bugdocket_session", "", -1, "/", "", false, true)
+	c.SetCookie("bugdocket_session", token, 30*24*3600, "/", "", s.cookieSecure(), true)
+}
+
+func (s *Server) clearSession(c *gin.Context) {
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie("bugdocket_session", "", -1, "/", "", s.cookieSecure(), true)
 }

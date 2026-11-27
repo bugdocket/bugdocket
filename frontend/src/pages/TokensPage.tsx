@@ -103,11 +103,13 @@ function CreateTokenDialog({
 }) {
   const qc = useQueryClient()
   const [name, setName] = useState('')
+  const [password, setPassword] = useState('')
   const [copied, setCopied] = useState(false)
   const create = useMutation({
-    mutationFn: () => api.createToken(name),
+    mutationFn: () => api.createToken(name, password),
     onSuccess: (t) => {
       setName('')
+      setPassword('')
       setCopied(false)
       onCreated(t)
       qc.invalidateQueries({ queryKey: ['api-tokens'] })
@@ -152,6 +154,15 @@ function CreateTokenDialog({
             </DialogHeader>
             <Field label="Name">
               <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="MCP" required />
+            </Field>
+            <Field label="Current password">
+              <Input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                autoComplete="current-password"
+              />
             </Field>
             {create.error ? <p className="text-sm text-destructive">{create.error.message}</p> : null}
             <DialogFooter>

@@ -63,8 +63,10 @@ func (s *Server) log() *slog.Logger {
 func (s *Server) Handler() http.Handler {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
+	_ = r.SetTrustedProxies(trustedProxies())
 	r.Use(gin.Recovery())
 	r.Use(s.cors())
+	r.Use(s.csrfCookie())
 	r.Use(s.logRequests())
 	r.Use(s.restrictUntilSetup())
 
@@ -89,6 +91,7 @@ func (s *Server) Handler() http.Handler {
 	r.PATCH("/api/users/:id", s.updateUser)
 	r.GET("/api/invites", s.invites)
 	r.POST("/api/invites", s.createInvite)
+	r.DELETE("/api/invites/:token", s.revokeInvite)
 	r.GET("/api/invites/:token", s.invitePreview)
 	r.POST("/api/invites/:token", s.acceptInvite)
 	r.GET("/api/teams", s.teams)
@@ -150,9 +153,10 @@ func (s *Server) serveUI(c *gin.Context) {
 }
 
 func (s *Server) cors() gin.HandlerFunc {
+	allow := s.allowedOrigins()
 	return func(c *gin.Context) {
-		origin := c.GetHeader("Origin")
-		if origin == s.Frontend || origin == "http://localhost:5173" || origin == "http://127.0.0.1:5173" {
+		origin := strings.TrimRight(c.GetHeader("Origin"), "/")
+		if _, ok := allow[origin]; ok {
 			c.Header("Access-Control-Allow-Origin", origin)
 			c.Header("Access-Control-Allow-Credentials", "true")
 			c.Header("Access-Control-Allow-Headers", "Content-Type, X-Sentry-Auth, Authorization")
@@ -176,7 +180,7 @@ func (s *Server) logRequests() gin.HandlerFunc {
 		c.Next()
 		s.log().Info("request",
 			"method", c.Request.Method,
-			"path", c.Request.URL.Path,
+			"path", logPath(c.Request.URL.Path),
 			"status", c.Writer.Status(),
 			"ms", time.Since(start).Milliseconds(),
 		)
@@ -296,8 +300,20 @@ func (s *Server) login(c *gin.Context) {
 	if !bindJSON(c, &body) {
 		return
 	}
-	u, token, err := s.Store.Login(c.Request.Context(), body.Email, body.Password)
+	email := strings.TrimSpace(body.Email)
+	ip := c.ClientIP()
+	if err := s.Store.CheckAuthAttempts(c.Request.Context(), "login-ip", ip); err != nil {
+		writeErr(c, err)
+		return
+	}
+	if err := s.Store.CheckAuthAttempts(c.Request.Context(), "login-email", email); err != nil {
+		writeErr(c, err)
+		return
+	}
+	u, token, err := s.Store.Login(c.Request.Context(), email, body.Password)
 	if errors.Is(err, store.ErrUnauthorized) {
+		s.Store.RecordAuthFailure(c.Request.Context(), "login-ip", ip)
+		s.Store.RecordAuthFailure(c.Request.Context(), "login-email", email)
 		writeJSON(c, http.StatusUnauthorized, gin.H{"error": "invalid credentials"})
 		return
 	}
@@ -305,7 +321,9 @@ func (s *Server) login(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
-	setSession(c, token)
+	s.Store.ClearAuthAttempts(c.Request.Context(), "login-ip", ip)
+	s.Store.ClearAuthAttempts(c.Request.Context(), "login-email", email)
+	s.setSession(c, token)
 	writeJSON(c, http.StatusOK, gin.H{"user": u})
 }
 
@@ -313,7 +331,7 @@ func (s *Server) logout(c *gin.Context) {
 	if tok, err := c.Cookie("bugdocket_session"); err == nil && tok != "" {
 		_ = s.Store.DeleteSession(c.Request.Context(), tok)
 	}
-	clearSession(c)
+	s.clearSession(c)
 	writeJSON(c, http.StatusOK, gin.H{"ok": true})
 }
 
@@ -339,7 +357,8 @@ func (s *Server) updateMe(c *gin.Context) {
 	if !bindJSON(c, &body) {
 		return
 	}
-	out, err := s.Store.UpdateMe(c.Request.Context(), u.ID, body.Name, body.Email, body.CurrentPassword, body.NewPassword)
+	keep, _ := c.Cookie("bugdocket_session")
+	out, err := s.Store.UpdateMe(c.Request.Context(), u.ID, body.Name, body.Email, body.CurrentPassword, body.NewPassword, keep)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -452,12 +471,13 @@ func (s *Server) createToken(c *gin.Context) {
 		return
 	}
 	var body struct {
-		Name string `json:"name"`
+		Name     string `json:"name"`
+		Password string `json:"password"`
 	}
 	if !bindJSON(c, &body) {
 		return
 	}
-	t, err := s.Store.CreateAPIToken(c.Request.Context(), u.ID, body.Name)
+	t, err := s.Store.CreateAPIToken(c.Request.Context(), u.ID, body.Name, body.Password)
 	if err != nil {
 		writeErr(c, err)
 		return

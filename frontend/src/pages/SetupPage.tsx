@@ -57,10 +57,10 @@ export function SetupPage() {
             <Input required value={form.name} onChange={(e) => set('name', e.target.value)} autoComplete="name" />
           </Field>
           <Field label="New password">
-            <Input type="password" required value={form.password} onChange={(e) => set('password', e.target.value)} autoComplete="new-password" />
+            <Input type="password" required minLength={10} value={form.password} onChange={(e) => set('password', e.target.value)} autoComplete="new-password" />
           </Field>
           <Field label="Confirm password">
-            <Input type="password" required value={form.confirm} onChange={(e) => set('confirm', e.target.value)} autoComplete="new-password" />
+            <Input type="password" required minLength={10} value={form.confirm} onChange={(e) => set('confirm', e.target.value)} autoComplete="new-password" />
           </Field>
           <Field label="Organisation">
             <Input required value={form.org_name} onChange={(e) => set('org_name', e.target.value)} />
