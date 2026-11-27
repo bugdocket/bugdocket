@@ -91,6 +91,8 @@ make image
 docker run --rm -p 8080:8080 -e DATABASE_URL -e SECRET_KEY -e PUBLIC_URL=http://127.0.0.1:8080 bugdocket:local
 ```
 
+Each GitHub Release also publishes `ghcr.io/bugdocket/bugdocket` (`:latest` and `:v0.1.N`). That package is private while this repository is private.
+
 Cloud (ECS or analogue): your own Postgres; `DATABASE_URL` and `SECRET_KEY`; `PUBLIC_URL=https://bugs.example.com` (the HTTPS name on the load balancer); `FRONTEND_ORIGIN` only if the UI is a different HTTPS origin. Leave `TRUSTED_PROXIES` at the RFC1918 default unless the load balancer is not in those ranges.
 
 ## Schema and OpenAPI

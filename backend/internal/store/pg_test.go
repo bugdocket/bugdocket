@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -58,20 +59,28 @@ func startPostgres(t *testing.T) string {
 	}
 	pgOnce.Do(func() {
 		name := fmt.Sprintf("bugdocket-pgtest-%d", os.Getpid())
-		out, err := exec.Command("docker", "run", "-d", "--rm",
+		cmd := exec.Command("docker", "run", "-d", "--rm",
 			"--name", name,
 			"-e", "POSTGRES_USER=bugdocket",
 			"-e", "POSTGRES_PASSWORD=bugdocket",
 			"-e", "POSTGRES_DB=bugdocket",
 			"-p", "127.0.0.1::5432",
 			"postgres:17",
-		).CombinedOutput()
-		if err != nil {
-			pgErr = fmt.Errorf("docker run postgres:17: %w\n%s", err, out)
+		)
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err != nil {
+			pgErr = fmt.Errorf("docker run postgres:17: %w\n%s%s", err, stdout.Bytes(), stderr.Bytes())
 			return
 		}
-		pgCtrID = strings.TrimSpace(string(out))
-		port, err := mappedPostgresPort(pgCtrID)
+		id, err := containerIDFromRun(stdout.String())
+		if err != nil {
+			pgErr = err
+			return
+		}
+		pgCtrID = id
+		port, err := waitMappedPostgresPort(pgCtrID)
 		if err != nil {
 			pgErr = err
 			stopPostgres()
@@ -100,22 +109,53 @@ func startPostgres(t *testing.T) string {
 	return pgURL
 }
 
-func mappedPostgresPort(containerID string) (string, error) {
-	out, err := exec.Command("docker", "port", containerID, "5432/tcp").CombinedOutput()
-	if err != nil {
-		return "", fmt.Errorf("docker port: %w\n%s", err, out)
+func containerIDFromRun(stdout string) (string, error) {
+	id := strings.TrimSpace(stdout)
+	if i := strings.LastIndex(id, "\n"); i >= 0 {
+		id = strings.TrimSpace(id[i+1:])
 	}
-	for _, line := range strings.Split(string(out), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "[") {
-			continue
-		}
-		_, port, ok := strings.Cut(line, ":")
-		if ok && port != "" {
+	if len(id) < 12 {
+		return "", fmt.Errorf("docker run: no container id in %q", stdout)
+	}
+	return id, nil
+}
+
+func waitMappedPostgresPort(containerID string) (string, error) {
+	deadline := time.Now().Add(10 * time.Second)
+	var last error
+	for time.Now().Before(deadline) {
+		port, err := mappedPostgresPort(containerID)
+		if err == nil {
 			return port, nil
 		}
+		last = err
+		time.Sleep(100 * time.Millisecond)
 	}
-	return "", fmt.Errorf("docker port: %s", out)
+	if last == nil {
+		last = fmt.Errorf("docker inspect: timed out")
+	}
+	return "", last
+}
+
+func mappedPostgresPort(containerID string) (string, error) {
+	out, err := exec.Command("docker", "inspect", "-f",
+		`{{(index (index .NetworkSettings.Ports "5432/tcp") 0).HostPort}}`,
+		containerID).CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("docker inspect: %w\n%s", err, out)
+	}
+	return hostPortFromInspect(string(out))
+}
+
+func hostPortFromInspect(out string) (string, error) {
+	port := strings.TrimSpace(out)
+	if port == "" || strings.Contains(port, "<no value>") {
+		return "", fmt.Errorf("docker inspect: no host port in %q", out)
+	}
+	if _, err := strconv.Atoi(port); err != nil {
+		return "", fmt.Errorf("docker inspect: %q", out)
+	}
+	return port, nil
 }
 
 func testStore(t *testing.T) *Store {
@@ -387,6 +427,36 @@ func expiredUnmute(h HistoryEntry) bool {
 		Reason string `json:"reason"`
 	}
 	return json.Unmarshal(h.Detail, &d) == nil && d.Reason == "expired"
+}
+
+func TestHostPortFromInspect(t *testing.T) {
+	t.Parallel()
+	port, err := hostPortFromInspect("  32768 \n")
+	if err != nil || port != "32768" {
+		t.Fatalf("got %q %v", port, err)
+	}
+	if _, err := hostPortFromInspect(""); err == nil {
+		t.Fatal("empty")
+	}
+	if _, err := hostPortFromInspect("<no value>"); err == nil {
+		t.Fatal("missing")
+	}
+}
+
+func TestContainerIDFromRun(t *testing.T) {
+	t.Parallel()
+	id := "f67091b2f2c57b8ef74b6fa0ede8c16646c2ba588f37fb5fcdaf80b9e78167bb"
+	got, err := containerIDFromRun("Unable to find image 'postgres:17' locally\n" + id + "\n")
+	if err != nil || got != id {
+		t.Fatalf("got %q %v", got, err)
+	}
+	got, err = containerIDFromRun(id)
+	if err != nil || got != id {
+		t.Fatalf("plain: %q %v", got, err)
+	}
+	if _, err := containerIDFromRun(""); err == nil {
+		t.Fatal("empty")
+	}
 }
 
 func TestEnsureAdminOnce(t *testing.T) {
