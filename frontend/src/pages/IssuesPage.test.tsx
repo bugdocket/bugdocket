@@ -98,5 +98,28 @@ describe('IssuesPage filters', () => {
       ),
     )
   })
+
+  it('clears the search box from the remove button', async () => {
+    renderPage()
+    const input = await screen.findByRole('textbox', { name: 'Search issues' })
+    expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument()
+    fireEvent.change(input, { target: { value: 'APP-1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(input).toHaveValue('')
+    expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(api.issues).toHaveBeenCalledWith(
+        ['open'],
+        ['production'],
+        [],
+        [],
+        1,
+        25,
+        '',
+        'last_seen',
+        'desc',
+      ),
+    )
+  })
 })
 

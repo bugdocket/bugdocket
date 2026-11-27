@@ -3,12 +3,12 @@ import { useNavigate } from '@tanstack/react-router'
 import { FolderKanban } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { DEFAULT_ORDER, DEFAULT_PAGE_SIZE, DEFAULT_SORT, IssueList } from '@/components/IssueList'
+import { IssueSearchField } from '@/components/IssueSearchField'
 import { MultiSelect } from '@/components/MultiSelect'
 import { PageToolbar } from '@/components/PageToolbar'
 import { Shell } from '@/components/Shell'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { PersonLabel } from '@/components/UserAvatar'
 import { api } from '@/lib/api'
 
@@ -79,12 +79,12 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
         }
         filters={
           <div className="flex flex-wrap gap-2">
-            <Input
-              aria-label="Search issues"
-              className="h-8 w-56 rounded-lg"
-              placeholder="Search ID or title"
+            <IssueSearchField
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(value) => {
+                setSearch(value)
+                if (!value.trim()) setQ('')
+              }}
             />
             <MultiSelect
               aria-label="Status"
