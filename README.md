@@ -1,18 +1,22 @@
-# bugdocket (local)
+# bugdocket
 
-Self-hosted error tracker. This tree is for your machine only. There is no GitHub remote, and nothing here should be pushed.
+Self-hosted error tracker. Source-available under the [PolyForm Shield License 1.0.0](LICENSE): you may run it to track your own applications; you may not use it to provide a competing error tracker, including a hosted one. This is not an OSI open-source licence.
+
+Paste a DSN into a Sentry client SDK. The first exception is an issue: grouped, counted, with a release and a stack, in a state you can mute, resolve, or assign. bugdocket does not store traces, replays, or logs. It is not affiliated with Functional Software, Inc. (Sentry).
 
 `make dev` starts a loopback-only Postgres container when `DATABASE_URL` is unset, and writes a local `SECRET_KEY` to `.local/secret_key` when that env is unset. Those are laptop helpers, not how you run the app in production. Production is: bring your own Postgres, set `DATABASE_URL` and `SECRET_KEY`, and set `PUBLIC_URL` to the HTTPS origin users hit (typically an ALB). Losing `SECRET_KEY` means re-entering Slack and Linear keys and rotating ingest DSNs.
 
 ## Run
 
+From this directory:
+
 ```bash
 make dev
 ```
 
-From the workspace root: `make -C bugdocket dev`. Ctrl+C or `make stop` stops the API and UI; local Postgres stays up.
+If this tree sits inside a parent workspace: `make -C bugdocket dev`. Ctrl+C or `make stop` stops the API and UI; local Postgres stays up.
 
-To pin variables without exporting them in the shell, put them in `bugdocket/.env` or the workspace parent `.env` (both gitignored). `bugdocket/.env` wins over the parent file; variables already in the environment win over both. `make dev` and `make erd` load those files.
+To pin variables without exporting them in the shell, put them in `.env` here, or in a parent `.env` if you use a workspace layout (both gitignored). This directory’s `.env` wins over the parent file; variables already in the environment win over both. `make dev` and `make erd` load those files.
 
 ```
 DATABASE_URL='postgres://USER:PASSWORD@127.0.0.1:5432/bugdocket?sslmode=disable'
@@ -94,3 +98,9 @@ Cloud (ECS or analogue): your own Postgres; `DATABASE_URL` and `SECRET_KEY`; `PU
 OpenAPI spec is `backend/docs/openapi.yaml`. After changing it: `make generate-api`.
 
 Schema ER diagram is `docs/schema.md` (Mermaid). After a migration: `make erd` (uses `DATABASE_URL`, or the same local Postgres helper as `make dev`). Migrations live in `backend/migrations/` and run on API start.
+
+## Licence
+
+See [LICENSE](LICENSE), [NOTICE](NOTICE), and [TRADEMARK.md](TRADEMARK.md). Contributions are under the same terms ([CONTRIBUTING.md](CONTRIBUTING.md)).
+
+Sentry is a trademark of Functional Software, Inc. Slack is a trademark of Slack Technologies, LLC. Linear is a trademark of Linear Orbit, Inc.
