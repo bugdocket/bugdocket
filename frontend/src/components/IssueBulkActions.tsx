@@ -40,7 +40,7 @@ export function IssueBulkActions({
       setDialog(null)
       qc.invalidateQueries({ queryKey: ['issues'] })
       qc.invalidateQueries({ queryKey: ['projects'] })
-      qc.invalidateQueries({ queryKey: ['issue-detail'] })
+      qc.invalidateQueries({ queryKey: ['issue'] })
       qc.invalidateQueries({ queryKey: ['issue-assignees'] })
       onApplied(result)
     },

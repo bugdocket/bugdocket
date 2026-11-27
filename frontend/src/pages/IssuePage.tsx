@@ -12,6 +12,7 @@ import { HistoryList } from '@/components/issue/HistoryList'
 import { TagBreakdown } from '@/components/issue/TagBreakdown'
 import { IssueActions } from '@/components/IssueActions'
 import { api } from '@/lib/api'
+import { groupingFrom } from '@/lib/grouping'
 import { Shell } from '@/components/Shell'
 
 const eventTabs = [{ id: 'details', label: 'Event details' }] as const
@@ -55,30 +56,59 @@ export function IssuesBackLink({ from }: { from?: string }) {
   )
 }
 
+function PaneLoading() {
+  return <p className="text-sm text-muted-foreground">Loading…</p>
+}
+
 export function IssuePage({ id }: { id: string }) {
   const navigate = useNavigate()
   const from = useRouterState({ select: (s) => s.location.state.fromProject })
   const [tab, setTab] = useState<Tab>('details')
   const [eventId, setEventId] = useState<string | undefined>()
   const [focusKey, setFocusKey] = useState<string>()
-  const q = useQuery({ queryKey: ['issue-detail', id, eventId ?? ''], queryFn: () => api.issue(id, eventId) })
 
-  if (q.isLoading) {
+  const issueQ = useQuery({ queryKey: ['issue', id], queryFn: () => api.issue(id) })
+  const eventsQ = useQuery({ queryKey: ['issue', id, 'events'], queryFn: () => api.issueEvents(id) })
+  const trendQ = useQuery({ queryKey: ['issue', id, 'trend'], queryFn: () => api.issueTrend(id) })
+  const events = eventsQ.data ?? []
+  const selectedId = eventId ?? events[0]?.event_id
+  const eventQ = useQuery({
+    queryKey: ['issue', id, 'event', selectedId ?? ''],
+    queryFn: () => api.issueEvent(id, selectedId!),
+    enabled: !!selectedId,
+  })
+  const contextQ = useQuery({ queryKey: ['issue', id, 'context'], queryFn: () => api.issueContext(id) })
+  const tagsQ = useQuery({
+    queryKey: ['issue', id, 'tags'],
+    queryFn: () => api.issueTags(id),
+    enabled: tab === 'tags',
+  })
+  const historyQ = useQuery({
+    queryKey: ['issue', id, 'history'],
+    queryFn: () => api.issueHistory(id),
+    enabled: tab === 'history',
+  })
+
+  if (issueQ.isLoading || eventsQ.isLoading || trendQ.isLoading) {
     return (
       <Shell>
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <PaneLoading />
       </Shell>
     )
   }
-  if (q.error || !q.data?.issue || !q.data.events || !q.data.trend) {
+  if (issueQ.error || !issueQ.data || eventsQ.error || !eventsQ.data || trendQ.error || !trendQ.data) {
     return (
       <Shell>
-        <p className="text-sm text-destructive">{q.error?.message ?? 'Not found'}</p>
+        <p className="text-sm text-destructive">
+          {issueQ.error?.message ?? eventsQ.error?.message ?? trendQ.error?.message ?? 'Not found'}
+        </p>
       </Shell>
     )
   }
 
-  const { issue } = q.data
+  const issue = issueQ.data
+  const trend = trendQ.data
+  const event = eventQ.data ?? null
 
   function selectEvent(eid: string) {
     setEventId(eid)
@@ -86,7 +116,7 @@ export function IssuePage({ id }: { id: string }) {
   }
 
   function selectDate(date: string) {
-    const match = q.data?.events.find((e) => e.timestamp.slice(0, 10) === date)
+    const match = events.find((e) => e.timestamp.slice(0, 10) === date)
     if (match) selectEvent(match.event_id)
   }
 
@@ -95,7 +125,7 @@ export function IssuePage({ id }: { id: string }) {
     setFocusKey(key)
   }
 
-  const spreads = (q.data.context ?? []).filter((g) => g.kind === 'spread')
+  const spreads = (contextQ.data ?? []).filter((g) => g.kind === 'spread')
 
   return (
     <Shell>
@@ -149,22 +179,30 @@ export function IssuePage({ id }: { id: string }) {
           <TabGroup label="This issue" tabs={issueTabs} />
         </TabsList>
         <TabsContent value="details" className="mt-6 min-w-0">
-          <EventDetails data={q.data} onSelectEvent={selectEvent} onSelectDate={selectDate} />
+          {selectedId && eventQ.isLoading && !eventQ.data ? (
+            <PaneLoading />
+          ) : (
+            <EventDetails event={event} events={events} trend={trend} onSelectEvent={selectEvent} onSelectDate={selectDate} />
+          )}
         </TabsContent>
         <TabsContent value="events" className="mt-6 min-w-0">
-          <EventList data={q.data} onSelect={selectEvent} />
+          <EventList events={events} issueCount={issue.count} selectedEventId={selectedId} onSelect={selectEvent} />
         </TabsContent>
         <TabsContent value="tags" className="mt-6 min-w-0">
-          <div className="grid gap-8">
-            <TagBreakdown tags={q.data.tags} />
-            <ContextBreakdown issueId={issue.public_id} context={q.data.context ?? []} focusKey={focusKey} />
-          </div>
+          {tagsQ.isLoading ? (
+            <PaneLoading />
+          ) : (
+            <div className="grid gap-8">
+              <TagBreakdown tags={tagsQ.data ?? []} />
+              <ContextBreakdown issueId={issue.public_id} context={contextQ.data ?? []} focusKey={focusKey} />
+            </div>
+          )}
         </TabsContent>
         <TabsContent value="grouping" className="mt-6 min-w-0">
-          <GroupingPanel grouping={q.data.grouping} />
+          <GroupingPanel grouping={groupingFrom(issue, event)} />
         </TabsContent>
         <TabsContent value="history" className="mt-6 min-w-0">
-          <HistoryList history={q.data.history} />
+          {historyQ.isLoading ? <PaneLoading /> : <HistoryList history={historyQ.data ?? []} />}
         </TabsContent>
       </Tabs>
     </Shell>

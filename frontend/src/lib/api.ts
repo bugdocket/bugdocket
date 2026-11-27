@@ -5,6 +5,7 @@ export type Issue = components['schemas']['Issue']
 export type IssueList = components['schemas']['IssueList']
 export type IssueDetail = components['schemas']['IssueDetail']
 export type IssueEventDetail = components['schemas']['IssueEventDetail']
+export type IssueEventPreview = components['schemas']['IssueEventPreview']
 export type IssueEventSummary = components['schemas']['IssueEventSummary']
 export type TagGroup = components['schemas']['TagGroup']
 export type ContextGroup = components['schemas']['ContextGroup']
@@ -115,10 +116,19 @@ export const api = {
     for (const id of asQueryList(assignee)) q.append('assignee', id)
     return req<IssueList>(`/api/issues?${q}`)
   },
-  issue: (id: string, event?: string) => {
-    const q = event ? `?event=${encodeURIComponent(event)}` : ''
-    return req<IssueDetail>(`/api/issues/${id}${q}`)
+  issue: (id: string) => req<Issue>(`/api/issues/${id}`),
+  issueDetail: (id: string, event?: string) => {
+    const q = new URLSearchParams({ include: 'all' })
+    if (event) q.set('event', event)
+    return req<IssueDetail>(`/api/issues/${id}?${q}`)
   },
+  issueEventPreview: (id: string) => req<IssueEventPreview>(`/api/issues/${id}/event`),
+  issueEvents: (id: string) => req<IssueEventSummary[]>(`/api/issues/${id}/events`),
+  issueEvent: (id: string, eventId: string) => req<IssueEventDetail>(`/api/issues/${id}/events/${encodeURIComponent(eventId)}`),
+  issueTags: (id: string) => req<TagGroup[]>(`/api/issues/${id}/tags`),
+  issueContext: (id: string) => req<ContextGroup[]>(`/api/issues/${id}/context`),
+  issueHistory: (id: string) => req<HistoryEntry[]>(`/api/issues/${id}/history`),
+  issueTrend: (id: string) => req<TrendBucket[]>(`/api/issues/${id}/trend`),
   patchIssue: (id: string, body: IssuePatch) =>
     req<Issue>(`/api/issues/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   patchIssues: (body: IssueBulkPatch) =>

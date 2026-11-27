@@ -85,7 +85,7 @@ export function IssueActions({
       setDialog(null)
       qc.invalidateQueries({ queryKey: ['issues'] })
       qc.invalidateQueries({ queryKey: ['projects'] })
-      qc.invalidateQueries({ queryKey: ['issue-detail'] })
+      qc.invalidateQueries({ queryKey: ['issue'] })
       qc.invalidateQueries({ queryKey: ['issue-assignees'] })
       if (next.public_id !== issue.public_id) onMoved?.(next)
     },

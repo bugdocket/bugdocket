@@ -1,20 +1,18 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { EventList } from './EventList'
-import type { IssueDetail } from '@/lib/api'
+import type { IssueEventSummary } from '@/lib/api'
 
-function detail(events: IssueDetail['events']): IssueDetail {
-  return {
-    issue: { count: events.length },
-    events,
-  } as IssueDetail
+function events(rows: IssueEventSummary[]): IssueEventSummary[] {
+  return rows
 }
 
 describe('EventList', () => {
   it('shows each event tag as a labeled badge', () => {
     render(
       <EventList
-        data={detail([
+        issueCount={1}
+        events={events([
           {
             event_id: 'abc',
             timestamp: '2026-11-25T15:38:29Z',

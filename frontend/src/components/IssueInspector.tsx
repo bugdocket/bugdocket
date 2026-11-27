@@ -9,12 +9,12 @@ import { formatWhen } from '@/lib/time'
 
 export function IssueInspector({ issue, fromProject }: { issue: Issue; fromProject?: string }) {
   const navigate = useNavigate()
-  const detail = useQuery({
-    queryKey: ['issue-detail', issue.public_id],
-    queryFn: () => api.issue(issue.public_id),
+  const preview = useQuery({
+    queryKey: ['issue', issue.public_id, 'event-preview'],
+    queryFn: () => api.issueEventPreview(issue.public_id),
   })
 
-  const event = detail.data?.event
+  const event = preview.data
   const ex = event?.exceptions?.[0]
   const frames = ex?.frames?.filter((f) => f.filename || f.abs_path).slice(-2) ?? []
 

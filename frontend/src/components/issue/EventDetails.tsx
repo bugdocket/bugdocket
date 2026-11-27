@@ -4,23 +4,26 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Stack } from '@/components/issue/Stack'
 import { TrendChart } from '@/components/issue/TrendChart'
-import type { IssueDetail, IssueEventSummary } from '@/lib/api'
+import type { IssueEventDetail, IssueEventSummary, TrendBucket } from '@/lib/api'
 import { formatWhen } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 export function EventDetails({
-  data,
+  event,
+  events,
+  trend,
   onSelectEvent,
   onSelectDate,
 }: {
-  data: IssueDetail
+  event: IssueEventDetail | null
+  events: IssueEventSummary[]
+  trend: TrendBucket[]
   onSelectEvent: (id: string) => void
   onSelectDate: (date: string) => void
 }) {
-  const event = data.event
-  const idx = event ? data.events.findIndex((e) => e.event_id === event.event_id) : -1
-  const newer: IssueEventSummary | undefined = idx > 0 ? data.events[idx - 1] : undefined
-  const older: IssueEventSummary | undefined = idx >= 0 ? data.events[idx + 1] : undefined
+  const idx = event ? events.findIndex((e) => e.event_id === event.event_id) : -1
+  const newer: IssueEventSummary | undefined = idx > 0 ? events[idx - 1] : undefined
+  const older: IssueEventSummary | undefined = idx >= 0 ? events[idx + 1] : undefined
 
   if (!event) {
     return <p className="text-sm text-muted-foreground">No retained events.</p>
@@ -31,7 +34,7 @@ export function EventDetails({
   return (
     <div className="grid min-w-0 gap-6">
       <Card className="min-w-0">
-        <TrendChart trend={data.trend} onSelectDate={onSelectDate} />
+        <TrendChart trend={trend} onSelectDate={onSelectDate} />
       </Card>
 
       <div className="flex flex-wrap items-center justify-between gap-2">

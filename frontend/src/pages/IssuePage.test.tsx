@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { IssueDetail } from '@/lib/api'
+import type { ContextGroup, Issue } from '@/lib/api'
 import { IssuePage, IssuesBackLink } from './IssuePage'
 
 vi.mock('@tanstack/react-router', () => ({
@@ -26,6 +26,13 @@ vi.mock('@/components/Shell', () => ({
 vi.mock('@/lib/api', () => ({
   api: {
     issue: vi.fn(),
+    issueEvents: vi.fn(),
+    issueEvent: vi.fn(),
+    issueTrend: vi.fn(),
+    issueTags: vi.fn(),
+    issueContext: vi.fn(),
+    issueHistory: vi.fn(),
+    issueDetail: vi.fn(),
     projects: vi.fn(),
     bootstrap: vi.fn(),
   },
@@ -47,43 +54,37 @@ describe('IssuesBackLink', () => {
   })
 })
 
-const detail: IssueDetail = {
-  issue: {
-    id: '00000000-0000-0000-0000-000000000009',
-    public_id: 'OPS-9',
-    status: 'open',
-    title: 'product has no suppliers configured',
-    count: 284,
-    count_in_current_release: 284,
-    first_seen: '2026-01-01T00:00:00Z',
-    last_seen: '2026-01-02T00:00:00Z',
-    environments: ['staging'],
-    handled: false,
-    fingerprint: 'fp',
-    project_name: 'Ops Errors',
-  },
-  grouping: {
-    fingerprint: 'fp',
-    exception_type: 'Error',
-    culprit: 'product-syncer',
-    message: 'no suppliers',
-    normalised_message: 'no suppliers',
-    algorithm: 'exception type, culprit, and normalised message',
-  },
-  events: [],
-  tags: [],
-  context: [],
-  history: [],
-  trend: [],
+const issue: Issue = {
+  id: '00000000-0000-0000-0000-000000000009',
+  public_id: 'OPS-9',
+  status: 'open',
+  title: 'product has no suppliers configured',
+  count: 284,
+  count_in_current_release: 284,
+  first_seen: '2026-01-01T00:00:00Z',
+  last_seen: '2026-01-02T00:00:00Z',
+  environments: ['staging'],
+  handled: false,
+  fingerprint: 'fp',
+  project_name: 'Ops Errors',
+}
+
+function mockIssueApis(context: ContextGroup[] = []) {
+  vi.mocked(api.issue).mockResolvedValue(issue)
+  vi.mocked(api.issueEvents).mockResolvedValue([])
+  vi.mocked(api.issueTrend).mockResolvedValue([])
+  vi.mocked(api.issueContext).mockResolvedValue(context)
+  vi.mocked(api.issueTags).mockResolvedValue([])
+  vi.mocked(api.issueHistory).mockResolvedValue([])
+  vi.mocked(api.projects).mockResolvedValue([])
+  vi.mocked(api.bootstrap).mockResolvedValue({ needs_setup: false, user: null })
 }
 
 describe('IssuePage tabs', () => {
   afterEach(cleanup)
 
   it('groups Event details under this event and the rest under this issue', async () => {
-    vi.mocked(api.issue).mockResolvedValue(detail)
-    vi.mocked(api.projects).mockResolvedValue([])
-    vi.mocked(api.bootstrap).mockResolvedValue({ needs_setup: false, user: null })
+    mockIssueApis()
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={client}>
@@ -101,29 +102,27 @@ describe('IssuePage tabs', () => {
     expect(screen.queryByRole('tab', { name: 'This issue' })).not.toBeInTheDocument()
 
     expect(screen.getByRole('tab', { name: 'Event details' })).toHaveAttribute('data-state', 'active')
+    expect(api.issueTags).not.toHaveBeenCalled()
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Tags' }))
     expect(screen.getByRole('tab', { name: 'Tags' })).toHaveAttribute('data-state', 'active')
     expect(screen.getByRole('tab', { name: 'Event details' })).toHaveAttribute('data-state', 'inactive')
-    expect(screen.getByText('No tags on retained events yet.')).toBeInTheDocument()
+    expect(await screen.findByText('No tags on retained events yet.')).toBeInTheDocument()
+    expect(api.issueTags).toHaveBeenCalledWith('OPS-9')
+    expect(api.issueDetail).not.toHaveBeenCalled()
   })
 
   it('does not scroll to a context key when Tags is opened from the tab', async () => {
     const intoView = vi.fn()
     HTMLElement.prototype.scrollIntoView = intoView
-    vi.mocked(api.issue).mockResolvedValue({
-      ...detail,
-      context: [
-        {
-          key: 'warehouse_id',
-          kind: 'spread',
-          total: 284,
-          distinct: 6,
-          values: [{ value: '1', count: 247 }],
-        },
-      ],
-    })
-    vi.mocked(api.projects).mockResolvedValue([])
-    vi.mocked(api.bootstrap).mockResolvedValue({ needs_setup: false, user: null })
+    mockIssueApis([
+      {
+        key: 'warehouse_id',
+        kind: 'spread',
+        total: 284,
+        distinct: 6,
+        values: [{ value: '1', count: 247 }],
+      },
+    ])
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={client}>
@@ -132,10 +131,10 @@ describe('IssuePage tabs', () => {
     )
 
     fireEvent.click(await screen.findByRole('button', { name: '6 warehouses' }))
+    expect(await screen.findByText('6 distinct / 284 total')).toBeInTheDocument()
     expect(intoView).toHaveBeenCalledTimes(1)
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Event details' }))
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Tags' }))
     expect(intoView).toHaveBeenCalledTimes(1)
-    expect(screen.getByText('6 distinct / 284 total')).toBeInTheDocument()
   })
 })

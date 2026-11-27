@@ -1,30 +1,34 @@
-import type { IssueDetail } from '@/lib/api'
+import type { IssueEventSummary } from '@/lib/api'
 import { formatWhen } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 
 export function EventList({
-  data,
+  events,
+  issueCount,
+  selectedEventId,
   onSelect,
 }: {
-  data: IssueDetail
+  events: IssueEventSummary[]
+  issueCount: number
+  selectedEventId?: string
   onSelect: (id: string) => void
 }) {
-  const selected = data.event?.event_id
-  if (!data.events.length) {
+  const selected = selectedEventId
+  if (!events.length) {
     return <p className="text-sm text-muted-foreground">No retained events.</p>
   }
   return (
     <div className="grid gap-3">
-      {data.issue.count > data.events.length ? (
+      {issueCount > events.length ? (
         <p className="text-xs text-muted-foreground">
-          Showing {data.events.length} of {data.issue.count} occurrences.
+          Showing {events.length} of {issueCount} occurrences.
         </p>
       ) : (
-        <p className="text-xs text-muted-foreground">{data.events.length} occurrences, newest first.</p>
+        <p className="text-xs text-muted-foreground">{events.length} occurrences, newest first.</p>
       )}
       <ul className="divide-y divide-border rounded-lg border border-border bg-card">
-        {data.events.map((e) => (
+        {events.map((e) => (
           <li key={e.event_id}>
             <button
               type="button"
