@@ -201,7 +201,7 @@ func setupInstall(t *testing.T) *install {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, user, err := s.CompleteSetup(ctx, user.ID, SetupInput{
+	out, user, err := s.CompleteSetup(ctx, user, SetupInput{
 		Name:        "Owner",
 		Password:    "password12",
 		OrgName:     t.Name(),
@@ -429,7 +429,7 @@ func TestCompleteSetup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, user, err := s.CompleteSetup(ctx, user.ID, SetupInput{
+	out, user, err := s.CompleteSetup(ctx, user, SetupInput{
 		Name: "Nick", Password: "password12", OrgName: "Acme",
 		TeamName: "Engineering", ProjectName: "App", ProjectKey: "APP",
 	}, "http://127.0.0.1:8080")
@@ -455,7 +455,7 @@ func TestCompleteSetup(t *testing.T) {
 	if needs {
 		t.Fatal("setup still required")
 	}
-	if _, _, err := s.CompleteSetup(ctx, user.ID, SetupInput{
+	if _, _, err := s.CompleteSetup(ctx, user, SetupInput{
 		Name: "Nick", Password: "password12", OrgName: "Acme",
 		TeamName: "Engineering", ProjectName: "App", ProjectKey: "APP",
 	}, "http://127.0.0.1:8080"); err == nil {
@@ -474,7 +474,7 @@ func TestCompleteSetupRejectsShortPassword(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.CompleteSetup(ctx, user.ID, SetupInput{
+	if _, _, err := s.CompleteSetup(ctx, user, SetupInput{
 		Name: "Nick", Password: "secret12", OrgName: "Acme",
 		TeamName: "Engineering", ProjectName: "App",
 	}, "http://127.0.0.1:8080"); err == nil {
@@ -510,7 +510,7 @@ func TestPasswordChangeRevokesOtherAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tok, err := in.store.CreateAPIToken(in.ctx, in.user.ID, "mcp", "password12")
+	tok, err := in.store.CreateAPIToken(in.ctx, in.user.ID, in.user.OrganisationID, "mcp", "password12")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -530,13 +530,13 @@ func TestPasswordChangeRevokesOtherAccess(t *testing.T) {
 
 func TestCreateAPITokenRequiresPassword(t *testing.T) {
 	in := setupInstall(t)
-	if _, err := in.store.CreateAPIToken(in.ctx, in.user.ID, "mcp", ""); err == nil {
+	if _, err := in.store.CreateAPIToken(in.ctx, in.user.ID, in.user.OrganisationID, "mcp", ""); err == nil {
 		t.Fatal("empty password")
 	}
-	if _, err := in.store.CreateAPIToken(in.ctx, in.user.ID, "mcp", "wrong-password"); err == nil {
+	if _, err := in.store.CreateAPIToken(in.ctx, in.user.ID, in.user.OrganisationID, "mcp", "wrong-password"); err == nil {
 		t.Fatal("wrong password")
 	}
-	if _, err := in.store.CreateAPIToken(in.ctx, in.user.ID, "mcp", "password12"); err != nil {
+	if _, err := in.store.CreateAPIToken(in.ctx, in.user.ID, in.user.OrganisationID, "mcp", "password12"); err != nil {
 		t.Fatal(err)
 	}
 }

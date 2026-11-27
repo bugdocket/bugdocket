@@ -60,6 +60,18 @@ func TestMigrateDay1HasCurrentSchema(t *testing.T) {
 	if !hasTable(t, url, "auth_attempts") {
 		t.Fatal("expected auth_attempts")
 	}
+	if !hasTable(t, url, "organisation_members") {
+		t.Fatal("expected organisation_members")
+	}
+	if hasColumn(t, url, "users", "organisation_id") {
+		t.Fatal("users must not have organisation_id")
+	}
+	if !hasColumn(t, url, "sessions", "organisation_id") {
+		t.Fatal("expected sessions.organisation_id")
+	}
+	if !hasColumn(t, url, "issue_history", "organisation_id") {
+		t.Fatal("expected issue_history.organisation_id")
+	}
 	if got, want := gooseVersion(t, url), latestMigrationVersion(t); got != want {
 		t.Fatalf("goose version %d, want %d", got, want)
 	}

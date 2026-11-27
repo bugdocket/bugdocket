@@ -90,7 +90,7 @@ func dashboardOrgScope(alias string, user User) (string, []any) {
 		cond += ` AND (` + alias + `.project_id IS NULL OR ` + alias + `.project_id IN (
 			SELECT p.id FROM projects p
 			JOIN team_members tm ON tm.team_id = p.team_id
-			WHERE tm.user_id = $2))`
+			WHERE tm.user_id = $2 AND tm.organisation_id = $1))`
 		args = append(args, user.ID)
 	}
 	return cond, args
@@ -250,7 +250,7 @@ func (s *Store) dashboardAssignees(ctx context.Context, user User, out *Dashboar
 			SELECT array_agg(t.name ORDER BY t.name) AS names
 			FROM team_members tm
 			JOIN teams t ON t.id = tm.team_id AND t.archived_at IS NULL
-			WHERE tm.user_id = i.assignee_id
+			WHERE tm.user_id = i.assignee_id AND tm.organisation_id = i.organisation_id
 		) tn ON true
 		WHERE `+cond+`
 			AND i.status = 'open'

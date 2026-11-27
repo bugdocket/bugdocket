@@ -118,14 +118,15 @@ type UserAdmin struct {
 
 func (s *Store) ListUsers(ctx context.Context, orgID string) ([]UserAdmin, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT u.id, u.name, u.email, u.role, u.disabled_at IS NOT NULL, u.avatar IS NOT NULL, u.created_at,
+		SELECT u.id, u.name, u.email, m.role, m.disabled_at IS NOT NULL, u.avatar IS NOT NULL, u.created_at,
 			coalesce(array_agg(t.id::text) FILTER (WHERE t.id IS NOT NULL), '{}'),
 			coalesce(array_agg(t.name) FILTER (WHERE t.id IS NOT NULL), '{}')
-		FROM users u
-		LEFT JOIN team_members tm ON tm.user_id = u.id
-		LEFT JOIN teams t ON t.id = tm.team_id
-		WHERE u.organisation_id = $1
-		GROUP BY u.id
+		FROM organisation_members m
+		JOIN users u ON u.id = m.user_id
+		LEFT JOIN team_members tm ON tm.user_id = u.id AND tm.organisation_id = m.organisation_id
+		LEFT JOIN teams t ON t.id = tm.team_id AND t.organisation_id = m.organisation_id
+		WHERE m.organisation_id = $1
+		GROUP BY u.id, m.role, m.disabled_at
 		ORDER BY u.email`, orgID)
 	if err != nil {
 		return nil, err
@@ -159,8 +160,10 @@ func (s *Store) UpdateUser(ctx context.Context, orgID, userID string, role *stri
 	var current User
 	var currentlyDisabled bool
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, organisation_id, email, role, disabled_at IS NOT NULL
-		FROM users WHERE id = $1 AND organisation_id = $2`, userID, orgID).
+		SELECT u.id, m.organisation_id, u.email, m.role, m.disabled_at IS NOT NULL
+		FROM organisation_members m
+		JOIN users u ON u.id = m.user_id
+		WHERE m.user_id = $1 AND m.organisation_id = $2`, userID, orgID).
 		Scan(&current.ID, &current.OrganisationID, &current.Email, &current.Role, &currentlyDisabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return UserAdmin{}, ErrNotFound
@@ -201,22 +204,23 @@ func (s *Store) UpdateUser(ctx context.Context, orgID, userID string, role *stri
 		disabledAt = time.Now()
 	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE users SET role = $2, disabled_at = $3, updated_at = now() WHERE id = $1`,
-		userID, newRole, disabledAt); err != nil {
+		UPDATE organisation_members SET role = $3, disabled_at = $4
+		WHERE user_id = $1 AND organisation_id = $2`,
+		userID, orgID, newRole, disabledAt); err != nil {
 		return UserAdmin{}, err
 	}
 	if willDisable {
-		_, _ = tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, userID)
-		_, _ = tx.Exec(ctx, `DELETE FROM api_tokens WHERE user_id = $1`, userID)
+		_, _ = tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1 AND organisation_id = $2`, userID, orgID)
+		_, _ = tx.Exec(ctx, `DELETE FROM api_tokens WHERE user_id = $1 AND organisation_id = $2`, userID, orgID)
 	}
 	if teamIDs != nil {
-		if _, err := tx.Exec(ctx, `DELETE FROM team_members WHERE user_id = $1`, userID); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM team_members WHERE user_id = $1 AND organisation_id = $2`, userID, orgID); err != nil {
 			return UserAdmin{}, err
 		}
 		for _, tid := range *teamIDs {
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO team_members (team_id, user_id)
-				SELECT id, $2 FROM teams WHERE id = $1 AND organisation_id = $3 AND archived_at IS NULL`,
+				INSERT INTO team_members (organisation_id, team_id, user_id)
+				SELECT organisation_id, id, $2 FROM teams WHERE id = $1 AND organisation_id = $3 AND archived_at IS NULL`,
 				tid, userID, orgID); err != nil {
 				return UserAdmin{}, err
 			}
@@ -240,7 +244,7 @@ func (s *Store) UpdateUser(ctx context.Context, orgID, userID string, role *stri
 func (s *Store) countLiveOwners(ctx context.Context, orgID string) (int, error) {
 	var n int
 	err := s.pool.QueryRow(ctx, `
-		SELECT count(*) FROM users
+		SELECT count(*) FROM organisation_members
 		WHERE organisation_id = $1 AND role = 'owner' AND disabled_at IS NULL`, orgID).Scan(&n)
 	return n, err
 }
@@ -313,7 +317,9 @@ func (s *Store) CreateInvite(ctx context.Context, orgID, createdBy, email, role 
 	}
 	var exists int
 	err := s.pool.QueryRow(ctx, `
-		SELECT count(*) FROM users WHERE organisation_id = $1 AND email = $2 AND disabled_at IS NULL`,
+		SELECT count(*) FROM organisation_members m
+		JOIN users u ON u.id = m.user_id
+		WHERE m.organisation_id = $1 AND u.email = $2 AND m.disabled_at IS NULL`,
 		orgID, email).Scan(&exists)
 	if err != nil {
 		return Invite{}, err
@@ -348,8 +354,8 @@ func (s *Store) CreateInvite(ctx context.Context, orgID, createdBy, email, role 
 	}
 	for _, tid := range teamIDs {
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO invite_teams (invite_id, team_id)
-			SELECT $1, id FROM teams WHERE id = $2 AND organisation_id = $3 AND archived_at IS NULL`,
+			INSERT INTO invite_teams (organisation_id, invite_id, team_id)
+			SELECT organisation_id, $1, id FROM teams WHERE id = $2 AND organisation_id = $3 AND archived_at IS NULL`,
 			inv.ID, tid, orgID); err != nil {
 			return Invite{}, err
 		}
@@ -426,19 +432,36 @@ func (s *Store) AcceptInvite(ctx context.Context, token, password string) (User,
 	}
 
 	var userID string
-	err = tx.QueryRow(ctx, `
-		INSERT INTO users (organisation_id, email, password_hash, role)
-		VALUES ($1, $2, $3, $4) RETURNING id`,
-		inv.OrgID, inv.Email, string(hash), inv.Role).Scan(&userID)
-	if err != nil {
+	err = tx.QueryRow(ctx, `SELECT id FROM users WHERE email = $1`, inv.Email).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = tx.QueryRow(ctx, `
+			INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id`,
+			inv.Email, string(hash)).Scan(&userID)
+		if err != nil {
+			return User{}, "", err
+		}
+	} else if err != nil {
+		return User{}, "", err
+	} else {
+		var existingHash string
+		if err := tx.QueryRow(ctx, `SELECT coalesce(password_hash, '') FROM users WHERE id = $1`, userID).Scan(&existingHash); err != nil {
+			return User{}, "", err
+		}
+		if bcrypt.CompareHashAndPassword([]byte(existingHash), []byte(password)) != nil {
+			return User{}, "", ErrUnauthorized
+		}
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO organisation_members (organisation_id, user_id, role)
+		VALUES ($1, $2, $3)`, inv.OrgID, userID, inv.Role); err != nil {
 		if strings.Contains(err.Error(), "unique") {
 			return User{}, "", conflict("a user with that email already exists")
 		}
 		return User{}, "", err
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO team_members (team_id, user_id)
-		SELECT team_id, $2 FROM invite_teams WHERE invite_id = $1`, inv.ID, userID); err != nil {
+		INSERT INTO team_members (organisation_id, team_id, user_id)
+		SELECT organisation_id, team_id, $2 FROM invite_teams WHERE invite_id = $1`, inv.ID, userID); err != nil {
 		return User{}, "", err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE invites SET accepted_at = now() WHERE id = $1`, inv.ID); err != nil {
@@ -507,7 +530,9 @@ func (s *Store) CreateTeam(ctx context.Context, orgID, ownerID, name string) (Te
 		orgID, name, slug).Scan(&id); err != nil {
 		return Team{}, err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, id, ownerID); err != nil {
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO team_members (organisation_id, team_id, user_id) VALUES ($1, $2, $3)`,
+		orgID, id, ownerID); err != nil {
 		return Team{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -643,7 +668,7 @@ func (s *Store) ListProjects(ctx context.Context, user User, includeArchived boo
 		WHERE p.organisation_id = $1`
 	args := []any{user.OrganisationID}
 	if user.Role != "owner" {
-		q += ` AND t.id IN (SELECT team_id FROM team_members WHERE user_id = $2)`
+		q += ` AND t.id IN (SELECT team_id FROM team_members WHERE user_id = $2 AND organisation_id = $1)`
 		args = append(args, user.ID)
 	}
 	if !includeArchived {
@@ -860,7 +885,7 @@ func (s *Store) GetProject(ctx context.Context, user User, projectID string) (Pr
 	}
 	var n int
 	err = s.pool.QueryRow(ctx, `
-		SELECT count(*) FROM team_members WHERE user_id = $1 AND team_id = $2`, user.ID, p.TeamID).Scan(&n)
+		SELECT count(*) FROM team_members WHERE user_id = $1 AND team_id = $2 AND organisation_id = $3`, user.ID, p.TeamID, user.OrganisationID).Scan(&n)
 	if err != nil {
 		return p, err
 	}

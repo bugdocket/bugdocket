@@ -8,6 +8,9 @@ Regenerate after a migration: `make erd` (Postgres must be up).
 
 ```mermaid
 erDiagram
+    organisations ||--o{ api_tokens : organisation_id
+    organisation_members ||--o{ api_tokens : organisation_id
+    organisation_members ||--o{ api_tokens : user_id
     users ||--o{ api_tokens : user_id
     issues ||--o{ events : issue_id
     projects |o--o{ events : project_id
@@ -15,25 +18,34 @@ erDiagram
     ingest_keys ||--o{ events : ingest_key_id
     routing_rules |o--o{ events : routing_rule_id
     organisations ||--o{ ingest_keys : organisation_id
+    organisations ||--o{ invite_teams : organisation_id
     invites ||--o{ invite_teams : invite_id
     teams ||--o{ invite_teams : team_id
     organisations ||--o{ invites : organisation_id
     users ||--o{ invites : created_by
+    organisations ||--o{ issue_history : organisation_id
     issues ||--o{ issue_history : issue_id
     users |o--o{ issue_history : actor_id
     organisations ||--o{ issues : organisation_id
     projects |o--o{ issues : project_id
     users |o--o{ issues : assignee_id
+    organisations ||--o{ organisation_members : organisation_id
+    users ||--o{ organisation_members : user_id
     projects |o--o{ organisations : default_project_id
     organisations ||--o{ projects : organisation_id
     teams ||--o{ projects : team_id
     organisations ||--o{ routing_rules : organisation_id
     projects ||--o{ routing_rules : project_id
+    organisation_members ||--o{ sessions : organisation_id
+    organisations ||--o{ sessions : organisation_id
+    organisation_members ||--o{ sessions : user_id
     users ||--o{ sessions : user_id
+    organisation_members ||--o{ team_members : organisation_id
+    organisations ||--o{ team_members : organisation_id
     teams ||--o{ team_members : team_id
     users ||--o{ team_members : user_id
+    organisation_members ||--o{ team_members : user_id
     organisations ||--o{ teams : organisation_id
-    organisations ||--o{ users : organisation_id
 ```
 
 ## Tables
@@ -42,6 +54,7 @@ erDiagram
 erDiagram
     api_tokens {
         uuid id PK
+        uuid organisation_id FK
         uuid user_id FK
         text name
         text token_prefix
@@ -84,6 +97,7 @@ erDiagram
         timestamptz updated_at
     }
     invite_teams {
+        uuid organisation_id FK
         uuid invite_id PK, FK
         uuid team_id PK, FK
     }
@@ -100,11 +114,12 @@ erDiagram
     }
     issue_history {
         uuid id PK
+        uuid organisation_id FK
         uuid issue_id FK
         text kind
         uuid actor_id FK
-        timestamptz created_at
         jsonb detail
+        timestamptz created_at
     }
     issues {
         uuid id PK
@@ -133,26 +148,33 @@ erDiagram
         timestamptz linear_created_at
         timestamptz resolved_at
         timestamptz muted_at
-        timestamptz last_regressed_at
-        timestamptz created_at
-        timestamptz updated_at
         timestamptz muted_until
+        timestamptz last_regressed_at
         text slack_channel
         text slack_ts
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    organisation_members {
+        uuid organisation_id PK, FK
+        uuid user_id PK, FK
+        text role
+        timestamptz disabled_at
+        timestamptz created_at
     }
     organisations {
         uuid id PK
         text name
         text linear_api_key
-        uuid default_project_id FK
-        integer next_unassigned_short_id
-        timestamptz created_at
-        timestamptz updated_at
         text slack_bot_token
         text slack_channel_id
         boolean slack_notify_resolved
         boolean slack_notify_assigned
         boolean slack_notify_muted
+        uuid default_project_id FK
+        integer next_unassigned_short_id
+        timestamptz created_at
+        timestamptz updated_at
     }
     projects {
         uuid id PK
@@ -162,14 +184,14 @@ erDiagram
         text slug
         text key
         integer next_short_id
-        timestamptz archived_at
-        timestamptz created_at
-        timestamptz updated_at
         text slack_channel_id
         text_array slack_quiet_environments
         boolean slack_notify_resolved
         boolean slack_notify_assigned
         boolean slack_notify_muted
+        timestamptz archived_at
+        timestamptz created_at
+        timestamptz updated_at
     }
     routing_rules {
         uuid id PK
@@ -184,6 +206,7 @@ erDiagram
     }
     sessions {
         uuid id PK
+        uuid organisation_id FK
         uuid user_id FK
         bytea token_hash
         timestamptz expires_at
@@ -191,6 +214,7 @@ erDiagram
         timestamptz last_seen_at
     }
     team_members {
+        uuid organisation_id FK
         uuid team_id PK, FK
         uuid user_id PK, FK
         timestamptz created_at
@@ -207,19 +231,19 @@ erDiagram
     }
     users {
         uuid id PK
-        uuid organisation_id FK
         citext email
         text name
         text password_hash
-        text role
         text oidc_subject
         bytea avatar
         text avatar_type
-        timestamptz disabled_at
+        boolean must_change_password
         timestamptz created_at
         timestamptz updated_at
-        boolean must_change_password
     }
+    organisations ||--o{ api_tokens : organisation_id
+    organisation_members ||--o{ api_tokens : organisation_id
+    organisation_members ||--o{ api_tokens : user_id
     users ||--o{ api_tokens : user_id
     issues ||--o{ events : issue_id
     projects |o--o{ events : project_id
@@ -227,23 +251,32 @@ erDiagram
     ingest_keys ||--o{ events : ingest_key_id
     routing_rules |o--o{ events : routing_rule_id
     organisations ||--o{ ingest_keys : organisation_id
+    organisations ||--o{ invite_teams : organisation_id
     invites ||--o{ invite_teams : invite_id
     teams ||--o{ invite_teams : team_id
     organisations ||--o{ invites : organisation_id
     users ||--o{ invites : created_by
+    organisations ||--o{ issue_history : organisation_id
     issues ||--o{ issue_history : issue_id
     users |o--o{ issue_history : actor_id
     organisations ||--o{ issues : organisation_id
     projects |o--o{ issues : project_id
     users |o--o{ issues : assignee_id
+    organisations ||--o{ organisation_members : organisation_id
+    users ||--o{ organisation_members : user_id
     projects |o--o{ organisations : default_project_id
     organisations ||--o{ projects : organisation_id
     teams ||--o{ projects : team_id
     organisations ||--o{ routing_rules : organisation_id
     projects ||--o{ routing_rules : project_id
+    organisation_members ||--o{ sessions : organisation_id
+    organisations ||--o{ sessions : organisation_id
+    organisation_members ||--o{ sessions : user_id
     users ||--o{ sessions : user_id
+    organisation_members ||--o{ team_members : organisation_id
+    organisations ||--o{ team_members : organisation_id
     teams ||--o{ team_members : team_id
     users ||--o{ team_members : user_id
+    organisation_members ||--o{ team_members : user_id
     organisations ||--o{ teams : organisation_id
-    organisations ||--o{ users : organisation_id
 ```

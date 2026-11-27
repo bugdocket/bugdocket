@@ -93,4 +93,4 @@ Cloud (ECS or analogue): your own Postgres; `DATABASE_URL` and `SECRET_KEY`; `PU
 
 OpenAPI spec is `backend/docs/openapi.yaml`. After changing it: `make generate-api`.
 
-Schema ER diagram is `docs/schema.md` (Mermaid). After a migration: `make erd` (uses `DATABASE_URL`, or the same local Postgres helper as `make dev`). Migrations live in `backend/migrations/` and run on API start (`001` is day-1, later files apply in order).
+Schema ER diagram is `docs/schema.md` (Mermaid). After a migration: `make erd` (uses `DATABASE_URL`, or the same local Postgres helper as `make dev`). Migrations live in `backend/migrations/` and run on API start.

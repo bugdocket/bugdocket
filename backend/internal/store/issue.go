@@ -201,7 +201,7 @@ func (s *Store) lookupIssue(ctx context.Context, user User, publicID string) (Is
 		WHERE i.organisation_id = $1 AND i.public_id = $2`
 	args := []any{user.OrganisationID, publicID}
 	if user.Role != "owner" {
-		q += ` AND (i.project_id IS NULL OR t.id IN (SELECT team_id FROM team_members WHERE user_id = $3))`
+		q += ` AND (i.project_id IS NULL OR t.id IN (SELECT team_id FROM team_members WHERE user_id = $3 AND organisation_id = $1))`
 		args = append(args, user.ID)
 	}
 	rows, err := s.pool.Query(ctx, q, args...)
@@ -541,8 +541,9 @@ func insertHistoryDetail(ctx context.Context, tx pgx.Tx, issueID, kind string, a
 		}
 	}
 	_, err := tx.Exec(ctx, `
-		INSERT INTO issue_history (issue_id, kind, actor_id, created_at, detail)
-		VALUES ($1, $2, $3, $4, $5)`, issueID, kind, actorID, at, payload)
+		INSERT INTO issue_history (organisation_id, issue_id, kind, actor_id, created_at, detail)
+		SELECT organisation_id, $1, $2, $3, $4, $5 FROM issues WHERE id = $1`,
+		issueID, kind, actorID, at, payload)
 	return err
 }
 
@@ -561,15 +562,16 @@ func (s *Store) ListIssueAssignees(ctx context.Context, user User, publicID stri
 func (s *Store) listAssigneesForProject(ctx context.Context, orgID string, projectID *string) ([]Person, error) {
 	q := `
 		SELECT u.id, u.name, u.email
-		FROM users u
-		WHERE u.organisation_id = $1 AND u.disabled_at IS NULL`
+		FROM organisation_members m
+		JOIN users u ON u.id = m.user_id
+		WHERE m.organisation_id = $1 AND m.disabled_at IS NULL`
 	args := []any{orgID}
 	if projectID != nil {
 		q += `
-		AND (u.role = 'owner' OR u.id IN (
+		AND (m.role = 'owner' OR u.id IN (
 			SELECT tm.user_id FROM team_members tm
 			JOIN projects p ON p.team_id = tm.team_id
-			WHERE p.id = $2
+			WHERE p.id = $2 AND tm.organisation_id = $1
 		))`
 		args = append(args, *projectID)
 	}
@@ -621,7 +623,11 @@ func (s *Store) AssignIssue(ctx context.Context, user User, publicID string, ass
 	}
 	var prev Person
 	if person == nil && issue.AssigneeID != nil {
-		err := s.pool.QueryRow(ctx, `SELECT id, name, email FROM users WHERE organisation_id = $1 AND id = $2`,
+		err := s.pool.QueryRow(ctx, `
+			SELECT u.id, u.name, u.email
+			FROM users u
+			JOIN organisation_members m ON m.user_id = u.id AND m.organisation_id = $1
+			WHERE u.id = $2`,
 			user.OrganisationID, *issue.AssigneeID).Scan(&prev.ID, &prev.Name, &prev.Email)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return issue, nil, err
@@ -763,7 +769,9 @@ func (s *Store) visibleLiveProject(ctx context.Context, user User, projectID str
 		return p, nil
 	}
 	var n int
-	err = s.pool.QueryRow(ctx, `SELECT count(*) FROM team_members WHERE team_id = $1 AND user_id = $2`, p.TeamID, user.ID).Scan(&n)
+	err = s.pool.QueryRow(ctx, `
+		SELECT count(*) FROM team_members
+		WHERE team_id = $1 AND user_id = $2 AND organisation_id = $3`, p.TeamID, user.ID, user.OrganisationID).Scan(&n)
 	if err != nil {
 		return p, err
 	}
@@ -776,7 +784,8 @@ func (s *Store) visibleLiveProject(ctx context.Context, user User, projectID str
 func (s *Store) liveUserSeesProject(ctx context.Context, orgID, userID string, projectID *string) bool {
 	var role string
 	err := s.pool.QueryRow(ctx, `
-		SELECT role FROM users WHERE id = $1 AND organisation_id = $2 AND disabled_at IS NULL`,
+		SELECT role FROM organisation_members
+		WHERE user_id = $1 AND organisation_id = $2 AND disabled_at IS NULL`,
 		userID, orgID).Scan(&role)
 	if err != nil {
 		return false
@@ -788,7 +797,7 @@ func (s *Store) liveUserSeesProject(ctx context.Context, orgID, userID string, p
 	err = s.pool.QueryRow(ctx, `
 		SELECT count(*) FROM team_members tm
 		JOIN projects p ON p.team_id = tm.team_id
-		WHERE tm.user_id = $1 AND p.id = $2 AND p.archived_at IS NULL`, userID, *projectID).Scan(&n)
+		WHERE tm.user_id = $1 AND p.id = $2 AND p.archived_at IS NULL AND tm.organisation_id = $3`, userID, *projectID, orgID).Scan(&n)
 	return err == nil && n > 0
 }
 

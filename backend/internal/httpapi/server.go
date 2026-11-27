@@ -281,7 +281,7 @@ func (s *Server) setup(c *gin.Context) {
 		writeJSON(c, http.StatusBadRequest, gin.H{"error": "missing fields"})
 		return
 	}
-	res, user, err := s.Store.CompleteSetup(c.Request.Context(), u.ID, store.SetupInput{
+	res, user, err := s.Store.CompleteSetup(c.Request.Context(), u, store.SetupInput{
 		Name: body.Name, Password: body.Password, OrgName: body.OrgName,
 		TeamName: body.TeamName, ProjectName: body.ProjectName, ProjectKey: strings.ToUpper(body.ProjectKey),
 	}, s.PublicURL)
@@ -431,7 +431,7 @@ func (s *Server) updateAvatar(c *gin.Context) {
 		writeJSON(c, http.StatusBadRequest, gin.H{"error": "use a jpeg, png, gif, or webp"})
 		return
 	}
-	out, err := s.Store.SetAvatar(c.Request.Context(), u.ID, data, ct)
+	out, err := s.Store.SetAvatar(c.Request.Context(), u, data, ct)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -444,7 +444,7 @@ func (s *Server) deleteAvatar(c *gin.Context) {
 	if !ok {
 		return
 	}
-	out, err := s.Store.ClearAvatar(c.Request.Context(), u.ID)
+	out, err := s.Store.ClearAvatar(c.Request.Context(), u)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -457,7 +457,7 @@ func (s *Server) tokens(c *gin.Context) {
 	if !ok {
 		return
 	}
-	list, err := s.Store.ListAPITokens(c.Request.Context(), u.ID)
+	list, err := s.Store.ListAPITokens(c.Request.Context(), u.ID, u.OrganisationID)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -477,7 +477,7 @@ func (s *Server) createToken(c *gin.Context) {
 	if !bindJSON(c, &body) {
 		return
 	}
-	t, err := s.Store.CreateAPIToken(c.Request.Context(), u.ID, body.Name, body.Password)
+	t, err := s.Store.CreateAPIToken(c.Request.Context(), u.ID, u.OrganisationID, body.Name, body.Password)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -490,7 +490,7 @@ func (s *Server) revokeToken(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := s.Store.RevokeAPIToken(c.Request.Context(), u.ID, c.Param("id")); err != nil {
+	if err := s.Store.RevokeAPIToken(c.Request.Context(), u.ID, u.OrganisationID, c.Param("id")); err != nil {
 		writeErr(c, err)
 		return
 	}

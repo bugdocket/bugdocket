@@ -163,13 +163,18 @@ func (s *Store) EnsureAdmin(ctx context.Context) (created bool, password string,
 		return false, "", wrap("ensure admin", err)
 	}
 
-	var orgID string
+	var orgID, userID string
 	if err := tx.QueryRow(ctx, `INSERT INTO organisations (name) VALUES ($1) RETURNING id`, "bugdocket").Scan(&orgID); err != nil {
 		return false, "", wrap("ensure admin", err)
 	}
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO users (email, password_hash, must_change_password)
+		VALUES ($1, $2, true) RETURNING id`, AdminEmail, string(hash)).Scan(&userID); err != nil {
+		return false, "", wrap("ensure admin", err)
+	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO users (organisation_id, email, password_hash, role, must_change_password)
-		VALUES ($1, $2, $3, 'owner', true)`, orgID, AdminEmail, string(hash)); err != nil {
+		INSERT INTO organisation_members (organisation_id, user_id, role)
+		VALUES ($1, $2, 'owner')`, orgID, userID); err != nil {
 		return false, "", wrap("ensure admin", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -193,7 +198,7 @@ type SetupResult struct {
 	ProjectKey string
 }
 
-func (s *Store) CompleteSetup(ctx context.Context, userID string, in SetupInput, publicURL string) (SetupResult, User, error) {
+func (s *Store) CompleteSetup(ctx context.Context, user User, in SetupInput, publicURL string) (SetupResult, User, error) {
 	var out SetupResult
 	var u User
 	if in.Password == "" || in.OrgName == "" || in.TeamName == "" || in.ProjectName == "" {
@@ -216,6 +221,8 @@ func (s *Store) CompleteSetup(ctx context.Context, userID string, in SetupInput,
 	}
 	slug := slugify(in.ProjectName)
 	teamSlug := slugify(in.TeamName)
+	userID := user.ID
+	orgID := user.OrganisationID
 
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -223,12 +230,14 @@ func (s *Store) CompleteSetup(ctx context.Context, userID string, in SetupInput,
 	}
 	defer tx.Rollback(ctx)
 
-	var orgID string
 	var mustChange bool
 	err = tx.QueryRow(ctx, `
-		SELECT organisation_id, must_change_password
-		FROM users WHERE id = $1 AND disabled_at IS NULL FOR UPDATE`, userID).
-		Scan(&orgID, &mustChange)
+		SELECT u.must_change_password
+		FROM users u
+		JOIN organisation_members m ON m.user_id = u.id AND m.organisation_id = $2
+		WHERE u.id = $1 AND m.disabled_at IS NULL
+		FOR UPDATE OF u`, userID, orgID).
+		Scan(&mustChange)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, u, ErrUnauthorized
 	}
@@ -253,7 +262,9 @@ func (s *Store) CompleteSetup(ctx context.Context, userID string, in SetupInput,
 		orgID, in.TeamName, teamSlug).Scan(&teamID); err != nil {
 		return out, u, err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, teamID, userID); err != nil {
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO team_members (organisation_id, team_id, user_id) VALUES ($1, $2, $3)`,
+		orgID, teamID, userID); err != nil {
 		return out, u, err
 	}
 	if err := tx.QueryRow(ctx, `
@@ -278,7 +289,7 @@ func (s *Store) CompleteSetup(ctx context.Context, userID string, in SetupInput,
 	if err := tx.Commit(ctx); err != nil {
 		return out, u, err
 	}
-	u, err = s.userByID(ctx, userID)
+	u, err = s.userByID(ctx, userID, orgID)
 	if err != nil {
 		return out, u, err
 	}
@@ -301,8 +312,12 @@ func (s *Store) Login(ctx context.Context, email, password string) (User, string
 	var u User
 	var hash string
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, organisation_id, email, name, role, password_hash, avatar IS NOT NULL
-		FROM users WHERE email = $1 AND disabled_at IS NULL`, email).
+		SELECT u.id, m.organisation_id, u.email, u.name, m.role, u.password_hash, u.avatar IS NOT NULL
+		FROM users u
+		JOIN organisation_members m ON m.user_id = u.id
+		WHERE u.email = $1 AND m.disabled_at IS NULL
+		ORDER BY m.created_at ASC
+		LIMIT 1`, email).
 		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &hash, &u.HasAvatar)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return u, "", ErrUnauthorized
@@ -320,8 +335,8 @@ func (s *Store) Login(ctx context.Context, email, password string) (User, string
 	token := hex.EncodeToString(raw)
 	sum := sha256.Sum256([]byte(token))
 	_, err = s.pool.Exec(ctx, `
-		INSERT INTO sessions (user_id, token_hash, expires_at)
-		VALUES ($1, $2, $3)`, u.ID, sum[:], time.Now().Add(30*24*time.Hour))
+		INSERT INTO sessions (organisation_id, user_id, token_hash, expires_at)
+		VALUES ($1, $2, $3, $4)`, u.OrganisationID, u.ID, sum[:], time.Now().Add(30*24*time.Hour))
 	return u, token, err
 }
 
@@ -332,10 +347,11 @@ func (s *Store) UserBySession(ctx context.Context, token string) (User, error) {
 	}
 	sum := sha256.Sum256([]byte(token))
 	err := s.pool.QueryRow(ctx, `
-		SELECT u.id, u.organisation_id, u.email, u.name, u.role, u.avatar IS NOT NULL
+		SELECT u.id, s.organisation_id, u.email, u.name, m.role, u.avatar IS NOT NULL
 		FROM sessions s
 		JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = $1 AND s.expires_at > now() AND u.disabled_at IS NULL`, sum[:]).
+		JOIN organisation_members m ON m.user_id = u.id AND m.organisation_id = s.organisation_id
+		WHERE s.token_hash = $1 AND s.expires_at > now() AND m.disabled_at IS NULL`, sum[:]).
 		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &u.HasAvatar)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return u, ErrUnauthorized
@@ -353,8 +369,12 @@ func (s *Store) UpdateMe(ctx context.Context, userID, name, email, currentPasswo
 	var hash string
 	var u User
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, organisation_id, email, name, role, coalesce(password_hash, ''), avatar IS NOT NULL
-		FROM users WHERE id = $1 AND disabled_at IS NULL`, userID).
+		SELECT u.id, m.organisation_id, u.email, u.name, m.role, coalesce(u.password_hash, ''), u.avatar IS NOT NULL
+		FROM users u
+		JOIN organisation_members m ON m.user_id = u.id
+		WHERE u.id = $1 AND m.disabled_at IS NULL
+		ORDER BY m.created_at ASC
+		LIMIT 1`, userID).
 		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &hash, &u.HasAvatar)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrUnauthorized
@@ -382,36 +402,39 @@ func (s *Store) UpdateMe(ctx context.Context, userID, name, email, currentPasswo
 		newHash = &h
 	}
 
-	err = s.pool.QueryRow(ctx, `
+	tag, err := s.pool.Exec(ctx, `
 		UPDATE users
 		SET name = $2, email = $3, password_hash = coalesce($4, password_hash), updated_at = now()
-		WHERE id = $1
-		RETURNING id, organisation_id, email, name, role, avatar IS NOT NULL`,
-		userID, name, email, newHash).
-		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &u.HasAvatar)
+		WHERE id = $1`,
+		userID, name, email, newHash)
 	if err != nil {
 		if strings.Contains(err.Error(), "unique") {
 			return User{}, conflict("a user with that email already exists")
 		}
 		return User{}, err
 	}
+	if tag.RowsAffected() == 0 {
+		return User{}, ErrUnauthorized
+	}
 	if newHash != nil {
 		if err := s.revokeOtherAccess(ctx, userID, keepSession); err != nil {
 			return User{}, err
 		}
 	}
-	return u, nil
+	return s.userByID(ctx, userID, u.OrganisationID)
 }
 
 func (s *Store) GetOrgMemberAvatar(ctx context.Context, orgID, userID string) ([]byte, string, error) {
 	return s.getAvatar(ctx, `
-		SELECT avatar, avatar_type FROM users
-		WHERE id = $1 AND organisation_id = $2 AND disabled_at IS NULL`, userID, orgID)
+		SELECT u.avatar, u.avatar_type
+		FROM users u
+		JOIN organisation_members m ON m.user_id = u.id AND m.organisation_id = $2
+		WHERE u.id = $1 AND m.disabled_at IS NULL`, userID, orgID)
 }
 
 func (s *Store) GetAvatar(ctx context.Context, userID string) ([]byte, string, error) {
 	return s.getAvatar(ctx, `
-		SELECT avatar, avatar_type FROM users WHERE id = $1 AND disabled_at IS NULL`, userID)
+		SELECT avatar, avatar_type FROM users WHERE id = $1`, userID)
 }
 
 func (s *Store) getAvatar(ctx context.Context, q string, args ...any) ([]byte, string, error) {
@@ -434,34 +457,36 @@ func (s *Store) getAvatar(ctx context.Context, q string, args ...any) ([]byte, s
 	return data, ct, nil
 }
 
-func (s *Store) SetAvatar(ctx context.Context, userID string, data []byte, contentType string) (User, error) {
+func (s *Store) SetAvatar(ctx context.Context, user User, data []byte, contentType string) (User, error) {
 	if len(data) == 0 {
 		return User{}, badRequest("picture required")
 	}
 	_, err := s.pool.Exec(ctx, `
 		UPDATE users SET avatar = $2, avatar_type = $3, updated_at = now()
-		WHERE id = $1 AND disabled_at IS NULL`, userID, data, contentType)
+		WHERE id = $1`, user.ID, data, contentType)
 	if err != nil {
 		return User{}, err
 	}
-	return s.userByID(ctx, userID)
+	return s.userByID(ctx, user.ID, user.OrganisationID)
 }
 
-func (s *Store) ClearAvatar(ctx context.Context, userID string) (User, error) {
+func (s *Store) ClearAvatar(ctx context.Context, user User) (User, error) {
 	_, err := s.pool.Exec(ctx, `
 		UPDATE users SET avatar = NULL, avatar_type = NULL, updated_at = now()
-		WHERE id = $1 AND disabled_at IS NULL`, userID)
+		WHERE id = $1`, user.ID)
 	if err != nil {
 		return User{}, err
 	}
-	return s.userByID(ctx, userID)
+	return s.userByID(ctx, user.ID, user.OrganisationID)
 }
 
-func (s *Store) userByID(ctx context.Context, userID string) (User, error) {
+func (s *Store) userByID(ctx context.Context, userID, orgID string) (User, error) {
 	var u User
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, organisation_id, email, name, role, avatar IS NOT NULL
-		FROM users WHERE id = $1 AND disabled_at IS NULL`, userID).
+		SELECT u.id, m.organisation_id, u.email, u.name, m.role, u.avatar IS NOT NULL
+		FROM users u
+		JOIN organisation_members m ON m.user_id = u.id AND m.organisation_id = $2
+		WHERE u.id = $1 AND m.disabled_at IS NULL`, userID, orgID).
 		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &u.HasAvatar)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrUnauthorized
@@ -506,10 +531,11 @@ func (s *Store) UserByAPIToken(ctx context.Context, token string) (User, error) 
 	}
 	sum := sha256.Sum256([]byte(token))
 	err := s.pool.QueryRow(ctx, `
-		SELECT u.id, u.organisation_id, u.email, u.name, u.role, u.avatar IS NOT NULL
+		SELECT u.id, t.organisation_id, u.email, u.name, m.role, u.avatar IS NOT NULL
 		FROM api_tokens t
 		JOIN users u ON u.id = t.user_id
-		WHERE t.token_hash = $1 AND u.disabled_at IS NULL`, sum[:]).
+		JOIN organisation_members m ON m.user_id = u.id AND m.organisation_id = t.organisation_id
+		WHERE t.token_hash = $1 AND m.disabled_at IS NULL`, sum[:]).
 		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &u.HasAvatar)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return u, ErrUnauthorized
@@ -521,11 +547,11 @@ func (s *Store) UserByAPIToken(ctx context.Context, token string) (User, error) 
 	return u, nil
 }
 
-func (s *Store) ListAPITokens(ctx context.Context, userID string) ([]APIToken, error) {
+func (s *Store) ListAPITokens(ctx context.Context, userID, orgID string) ([]APIToken, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, name, token_prefix, last_used_at, created_at
-		FROM api_tokens WHERE user_id = $1
-		ORDER BY created_at DESC`, userID)
+		FROM api_tokens WHERE user_id = $1 AND organisation_id = $2
+		ORDER BY created_at DESC`, userID, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -541,7 +567,7 @@ func (s *Store) ListAPITokens(ctx context.Context, userID string) ([]APIToken, e
 	return out, rows.Err()
 }
 
-func (s *Store) CreateAPIToken(ctx context.Context, userID, name, password string) (APIToken, error) {
+func (s *Store) CreateAPIToken(ctx context.Context, userID, orgID, name, password string) (APIToken, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return APIToken{}, badRequest("name required")
@@ -551,7 +577,10 @@ func (s *Store) CreateAPIToken(ctx context.Context, userID, name, password strin
 	}
 	var hash string
 	err := s.pool.QueryRow(ctx, `
-		SELECT coalesce(password_hash, '') FROM users WHERE id = $1 AND disabled_at IS NULL`, userID).Scan(&hash)
+		SELECT coalesce(u.password_hash, '')
+		FROM users u
+		JOIN organisation_members m ON m.user_id = u.id AND m.organisation_id = $2
+		WHERE u.id = $1 AND m.disabled_at IS NULL`, userID, orgID).Scan(&hash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return APIToken{}, ErrUnauthorized
 	}
@@ -570,10 +599,10 @@ func (s *Store) CreateAPIToken(ctx context.Context, userID, name, password strin
 	prefix := secret[:12]
 	var t APIToken
 	err = s.pool.QueryRow(ctx, `
-		INSERT INTO api_tokens (user_id, name, token_prefix, token_hash)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO api_tokens (organisation_id, user_id, name, token_prefix, token_hash)
+		VALUES ($1, $2, $3, $4, $5)
 		RETURNING id, name, token_prefix, last_used_at, created_at`,
-		userID, name, prefix, sum[:]).
+		orgID, userID, name, prefix, sum[:]).
 		Scan(&t.ID, &t.Name, &t.TokenPrefix, &t.LastUsedAt, &t.CreatedAt)
 	if err != nil {
 		return APIToken{}, err
@@ -582,8 +611,8 @@ func (s *Store) CreateAPIToken(ctx context.Context, userID, name, password strin
 	return t, nil
 }
 
-func (s *Store) RevokeAPIToken(ctx context.Context, userID, tokenID string) error {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM api_tokens WHERE id = $1 AND user_id = $2`, tokenID, userID)
+func (s *Store) RevokeAPIToken(ctx context.Context, userID, orgID, tokenID string) error {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM api_tokens WHERE id = $1 AND user_id = $2 AND organisation_id = $3`, tokenID, userID, orgID)
 	if err != nil {
 		return err
 	}
@@ -859,7 +888,7 @@ func issueListScope(user User, query IssueListQuery) (where string, args []any, 
 	args = []any{user.OrganisationID}
 	n := 2
 	if user.Role != "owner" {
-		where += ` AND (i.project_id IS NULL OR t.id IN (SELECT team_id FROM team_members WHERE user_id = $` + itoa(n) + `))`
+		where += ` AND (i.project_id IS NULL OR t.id IN (SELECT team_id FROM team_members WHERE user_id = $` + itoa(n) + ` AND organisation_id = $1))`
 		args = append(args, user.ID)
 		n++
 	}
@@ -976,8 +1005,8 @@ func (s *Store) expireMutes(ctx context.Context, orgID string) error {
 			  AND muted_until <= $2
 			RETURNING id
 		)
-		INSERT INTO issue_history (issue_id, kind, actor_id, created_at, detail)
-		SELECT id, 'unmuted', NULL, $2, '{"reason":"expired"}'::jsonb FROM expired`,
+		INSERT INTO issue_history (organisation_id, issue_id, kind, actor_id, created_at, detail)
+		SELECT $1, id, 'unmuted', NULL, $2, '{"reason":"expired"}'::jsonb FROM expired`,
 		orgID, now)
 	return wrap("expire mutes", err)
 }
