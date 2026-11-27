@@ -22,6 +22,40 @@ func TestLogPathRedactsInviteToken(t *testing.T) {
 	}
 }
 
+func TestSecurityHeaders(t *testing.T) {
+	t.Parallel()
+	gin.SetMode(gin.TestMode)
+	want := map[string]string{
+		"X-Content-Type-Options":  "nosniff",
+		"X-Frame-Options":         "DENY",
+		"Referrer-Policy":         "strict-origin-when-cross-origin",
+		"Content-Security-Policy": "frame-ancestors 'none'",
+	}
+	local := httptest.NewRecorder()
+	(&Server{PublicURL: "http://127.0.0.1:8080"}).Handler().ServeHTTP(
+		local, httptest.NewRequest(http.MethodGet, "/api/health", nil))
+	for k, v := range want {
+		if got := local.Header().Get(k); got != v {
+			t.Errorf("local %s: %q want %q", k, got, v)
+		}
+	}
+	if got := local.Header().Get("Strict-Transport-Security"); got != "" {
+		t.Errorf("local HSTS: %q", got)
+	}
+
+	prod := httptest.NewRecorder()
+	(&Server{PublicURL: "https://bugs.example.com"}).Handler().ServeHTTP(
+		prod, httptest.NewRequest(http.MethodGet, "/api/health", nil))
+	for k, v := range want {
+		if got := prod.Header().Get(k); got != v {
+			t.Errorf("prod %s: %q want %q", k, got, v)
+		}
+	}
+	if got := prod.Header().Get("Strict-Transport-Security"); got != "max-age=31536000; includeSubDomains" {
+		t.Errorf("prod HSTS: %q", got)
+	}
+}
+
 func TestCookieSecureFromPublicURL(t *testing.T) {
 	t.Parallel()
 	gin.SetMode(gin.TestMode)

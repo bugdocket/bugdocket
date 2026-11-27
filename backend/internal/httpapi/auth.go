@@ -62,6 +62,20 @@ func (s *Server) cookieSecure() bool {
 	return strings.HasPrefix(strings.ToLower(s.PublicURL), "https://")
 }
 
+func (s *Server) securityHeaders() gin.HandlerFunc {
+	hsts := s.cookieSecure()
+	return func(c *gin.Context) {
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Header("X-Frame-Options", "DENY")
+		c.Header("Referrer-Policy", "strict-origin-when-cross-origin")
+		c.Header("Content-Security-Policy", "frame-ancestors 'none'")
+		if hsts {
+			c.Header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
+		c.Next()
+	}
+}
+
 func (s *Server) setSession(c *gin.Context, token string) {
 	c.SetSameSite(http.SameSiteLaxMode)
 	c.SetCookie("bugdocket_session", token, 30*24*3600, "/", "", s.cookieSecure(), true)

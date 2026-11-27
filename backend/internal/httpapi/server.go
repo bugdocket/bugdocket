@@ -65,6 +65,7 @@ func (s *Server) Handler() http.Handler {
 	r := gin.New()
 	_ = r.SetTrustedProxies(trustedProxies())
 	r.Use(gin.Recovery())
+	r.Use(s.securityHeaders())
 	r.Use(s.cors())
 	r.Use(s.csrfCookie())
 	r.Use(s.logRequests())
