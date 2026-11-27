@@ -32,6 +32,8 @@ jobs:
           fi
       - name: Vet
         run: go vet ./...
+      - name: Pull Postgres
+        run: docker pull postgres:17
       - name: Test
         run: go test ./...
       - name: Build
