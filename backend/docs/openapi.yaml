@@ -1511,6 +1511,7 @@ components:
           type: string
         current_password:
           type: string
+          description: Required to change email or password.
         new_password:
           type: string
           minLength: 10

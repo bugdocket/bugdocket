@@ -668,6 +668,7 @@ export interface components {
         UpdateMeRequest: {
             name?: string;
             email: string;
+            /** @description Required to change email or password. */
             current_password?: string;
             new_password?: string;
         };

@@ -383,16 +383,19 @@ func (s *Store) UpdateMe(ctx context.Context, userID, name, email, currentPasswo
 		return User{}, err
 	}
 
-	var newHash *string
-	if newPassword != "" {
+	emailChanged := !strings.EqualFold(email, u.Email)
+	if emailChanged || newPassword != "" {
 		if currentPassword == "" {
 			return User{}, badRequest("current password required")
 		}
-		if err := CheckPassword(newPassword); err != nil {
-			return User{}, err
-		}
 		if bcrypt.CompareHashAndPassword([]byte(hash), []byte(currentPassword)) != nil {
 			return User{}, badRequest("current password is wrong")
+		}
+	}
+	var newHash *string
+	if newPassword != "" {
+		if err := CheckPassword(newPassword); err != nil {
+			return User{}, err
 		}
 		b, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
 		if err != nil {

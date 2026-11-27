@@ -14,6 +14,7 @@ export function AccountPage() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
+  const [emailPassword, setEmailPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
 
@@ -32,9 +33,19 @@ export function AccountPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['bootstrap'] }),
   })
 
+  const emailChanged = !!user && email.trim().toLowerCase() !== user.email.toLowerCase()
+
   const saveProfile = useMutation({
-    mutationFn: () => api.updateMe({ name, email }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['bootstrap'] }),
+    mutationFn: () =>
+      api.updateMe({
+        name,
+        email,
+        ...(emailChanged ? { current_password: emailPassword } : {}),
+      }),
+    onSuccess: () => {
+      if (emailChanged) setEmailPassword('')
+      qc.invalidateQueries({ queryKey: ['bootstrap'] })
+    },
   })
 
   const savePassword = useMutation({
@@ -99,6 +110,7 @@ export function AccountPage() {
 
       <Card className="max-w-xl">
       <form
+        aria-label="Profile"
         className="grid gap-3"
         onSubmit={(e) => {
           e.preventDefault()
@@ -111,6 +123,17 @@ export function AccountPage() {
         <Field label="Email">
           <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
         </Field>
+        {emailChanged ? (
+          <Field label="Current password">
+            <Input
+              type="password"
+              value={emailPassword}
+              onChange={(e) => setEmailPassword(e.target.value)}
+              required
+              autoComplete="current-password"
+            />
+          </Field>
+        ) : null}
         {user ? <p className="text-xs text-muted-foreground">Role: {user.role}</p> : null}
         {saveProfile.error ? <p className="text-sm text-destructive">{saveProfile.error.message}</p> : null}
         {saveProfile.isSuccess ? <p className="text-sm text-muted-foreground">Saved.</p> : null}
@@ -122,6 +145,7 @@ export function AccountPage() {
 
       <Card className="mt-10 max-w-xl">
       <form
+        aria-label="Password"
         className="grid gap-3"
         onSubmit={(e) => {
           e.preventDefault()

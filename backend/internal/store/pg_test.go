@@ -528,6 +528,27 @@ func TestPasswordChangeRevokesOtherAccess(t *testing.T) {
 	}
 }
 
+func TestUpdateMeEmailRequiresPassword(t *testing.T) {
+	in := setupInstall(t)
+	name, email := in.user.Name, in.user.Email
+	if _, err := in.store.UpdateMe(in.ctx, in.user.ID, "Just a name", email, "", "", ""); err != nil {
+		t.Fatalf("name only: %v", err)
+	}
+	if _, err := in.store.UpdateMe(in.ctx, in.user.ID, name, "other@example.com", "", "", ""); err == nil {
+		t.Fatal("email change without password")
+	}
+	if _, err := in.store.UpdateMe(in.ctx, in.user.ID, name, "other@example.com", "wrong-password", "", ""); err == nil {
+		t.Fatal("email change with wrong password")
+	}
+	got, err := in.store.UpdateMe(in.ctx, in.user.ID, name, "other@example.com", "password12", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Email != "other@example.com" {
+		t.Fatalf("email: %q", got.Email)
+	}
+}
+
 func TestCreateAPITokenRequiresPassword(t *testing.T) {
 	in := setupInstall(t)
 	if _, err := in.store.CreateAPIToken(in.ctx, in.user.ID, in.user.OrganisationID, "mcp", ""); err == nil {
