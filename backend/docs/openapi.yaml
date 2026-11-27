@@ -1050,9 +1050,15 @@ paths:
           description: Public id, e.g. APP-1
           schema:
             type: string
+        - name: include
+          in: query
+          description: Embed related resources. `all` returns the full issue document (event, events, tags, context, history, trend, grouping).
+          schema:
+            type: string
+            enum: [all]
         - name: event
           in: query
-          description: Sentry event id to show on Event details
+          description: Sentry event id to show when include=all
           schema:
             type: string
       responses:
@@ -1061,7 +1067,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/IssueDetail"
+                oneOf:
+                  - $ref: "#/components/schemas/Issue"
+                  - $ref: "#/components/schemas/IssueDetail"
+        "400":
+          $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Error"
         "404":
@@ -1119,6 +1129,183 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Person"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/issues/{id}/event:
+    get:
+      tags: [issues]
+      summary: Compact latest event
+      operationId: getIssueEventPreview
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueEventPreview"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/issues/{id}/events:
+    get:
+      tags: [issues]
+      summary: List retained events
+      operationId: getIssueEvents
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/IssueEventSummary"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/issues/{id}/events/{event_id}:
+    get:
+      tags: [issues]
+      summary: Get a retained event
+      operationId: getIssueEvent
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: event_id
+          in: path
+          required: true
+          description: Sentry event id
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssueEventDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/issues/{id}/tags:
+    get:
+      tags: [issues]
+      summary: Tag histograms
+      operationId: getIssueTags
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TagGroup"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/issues/{id}/context:
+    get:
+      tags: [issues]
+      summary: Extra-field histograms
+      operationId: getIssueContext
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ContextGroup"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/issues/{id}/history:
+    get:
+      tags: [issues]
+      summary: Activity history
+      operationId: getIssueHistory
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HistoryEntry"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/issues/{id}/trend:
+    get:
+      tags: [issues]
+      summary: Event counts by day
+      operationId: getIssueTrend
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TrendBucket"
         "401":
           $ref: "#/components/responses/Error"
         "404":
@@ -1923,6 +2110,70 @@ components:
         data:
           type: object
           additionalProperties: true
+    CompactFrame:
+      type: object
+      properties:
+        filename:
+          type: string
+        abs_path:
+          type: string
+        function:
+          type: string
+        lineno:
+          type: integer
+        in_app:
+          type: boolean
+    CompactException:
+      type: object
+      required: [type, frames]
+      properties:
+        type:
+          type: string
+        value:
+          type: string
+        module:
+          type: string
+        handled:
+          type: boolean
+        frames:
+          type: array
+          items:
+            $ref: "#/components/schemas/CompactFrame"
+    IssueEventPreview:
+      type: object
+      required: [event_id, timestamp, exceptions]
+      properties:
+        event_id:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        environment:
+          type: string
+          nullable: true
+        release:
+          type: string
+          nullable: true
+        level:
+          type: string
+          nullable: true
+        handled:
+          type: boolean
+          nullable: true
+        in_app_frame:
+          type: string
+          nullable: true
+        platform:
+          type: string
+          nullable: true
+        message:
+          type: string
+        culprit:
+          type: string
+        exceptions:
+          type: array
+          items:
+            $ref: "#/components/schemas/CompactException"
     IssueEventDetail:
       allOf:
         - $ref: "#/components/schemas/IssueEventSummary"

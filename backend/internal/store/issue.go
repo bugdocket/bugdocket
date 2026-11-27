@@ -27,7 +27,40 @@ type IssueEventSummary struct {
 	Tags        map[string]string `json:"tags"`
 }
 
-// IssueEventDetail is API JSON for the selected event on GET /api/issues/:id. Embeds grouping.Display* inspector fields.
+// CompactFrame is API JSON for one stack frame on GET /api/issues/{id}/event.
+type CompactFrame struct {
+	Filename string `json:"filename"`
+	AbsPath  string `json:"abs_path,omitempty"`
+	Function string `json:"function,omitempty"`
+	Lineno   *int   `json:"lineno,omitempty"`
+	InApp    *bool  `json:"in_app,omitempty"`
+}
+
+// CompactException is API JSON for one exception on GET /api/issues/{id}/event.
+type CompactException struct {
+	Type    string         `json:"type"`
+	Value   string         `json:"value,omitempty"`
+	Module  string         `json:"module,omitempty"`
+	Handled *bool          `json:"handled,omitempty"`
+	Frames  []CompactFrame `json:"frames"`
+}
+
+// IssueEventPreview is API JSON for GET /api/issues/{id}/event.
+type IssueEventPreview struct {
+	EventID     string             `json:"event_id"`
+	Timestamp   time.Time          `json:"timestamp"`
+	Environment *string            `json:"environment,omitempty"`
+	Release     *string            `json:"release,omitempty"`
+	Level       *string            `json:"level,omitempty"`
+	Handled     *bool              `json:"handled,omitempty"`
+	InAppFrame  *string            `json:"in_app_frame,omitempty"`
+	Platform    *string            `json:"platform,omitempty"`
+	Message     string             `json:"message,omitempty"`
+	Culprit     string             `json:"culprit,omitempty"`
+	Exceptions  []CompactException `json:"exceptions"`
+}
+
+// IssueEventDetail is API JSON for the selected event on GET /api/issues/:id and GET /api/issues/{id}/events/{event_id}. Embeds grouping.Display* inspector fields.
 type IssueEventDetail struct {
 	IssueEventSummary
 	Message     string                       `json:"message,omitempty"`
@@ -212,7 +245,7 @@ func (s *Store) GetIssueDetail(ctx context.Context, user User, publicID, eventID
 
 	g := GroupingInfo{
 		Fingerprint: issue.Fingerprint,
-		Algorithm:   "exception type + culprit + message; numbers, UUIDs, and dates in the message become placeholders before hashing",
+		Algorithm:   grouping.Algorithm,
 	}
 	if issue.ExceptionType != nil {
 		g.ExceptionType = *issue.ExceptionType

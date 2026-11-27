@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -110,9 +111,16 @@ func (s *Server) Handler() http.Handler {
 	r.GET("/api/dashboard", s.dashboard)
 	r.GET("/api/issues", s.issues)
 	r.PATCH("/api/issues", s.patchIssues)
+	r.GET("/api/issues/:id/events/:event_id", s.issueEvent)
+	r.GET("/api/issues/:id/events", s.issueEvents)
+	r.GET("/api/issues/:id/event", s.issueEventPreview)
+	r.GET("/api/issues/:id/tags", s.issueTags)
+	r.GET("/api/issues/:id/context", s.issueContext)
+	r.GET("/api/issues/:id/history", s.issueHistory)
+	r.GET("/api/issues/:id/trend", s.issueTrend)
+	r.GET("/api/issues/:id/assignees", s.issueAssignees)
 	r.GET("/api/issues/:id", s.issue)
 	r.PATCH("/api/issues/:id", s.patchIssue)
-	r.GET("/api/issues/:id/assignees", s.issueAssignees)
 	r.POST("/api/:dsn_id/envelope/", s.envelope)
 	r.POST("/api/:dsn_id/store/", s.storeJSON)
 	r.GET("/openapi.yaml", s.openAPI)
@@ -469,12 +477,119 @@ func (s *Server) issue(c *gin.Context) {
 	if !ok {
 		return
 	}
-	detail, err := s.Store.GetIssueDetail(c.Request.Context(), u, c.Param("id"), c.Query("event"))
+	switch c.Query("include") {
+	case "":
+		issue, err := s.Store.GetIssue(c.Request.Context(), u, c.Param("id"))
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
+		writeJSON(c, http.StatusOK, issue)
+	case "all":
+		detail, err := s.Store.GetIssueDetail(c.Request.Context(), u, c.Param("id"), c.Query("event"))
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
+		writeJSON(c, http.StatusOK, detail)
+	default:
+		writeErr(c, badRequestInclude())
+	}
+}
+
+func badRequestInclude() error {
+	return fmt.Errorf("%w: include must be all", store.ErrBadRequest)
+}
+
+func (s *Server) issueEventPreview(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	ev, err := s.Store.GetIssueEventPreview(c.Request.Context(), u, c.Param("id"))
 	if err != nil {
 		writeErr(c, err)
 		return
 	}
-	writeJSON(c, http.StatusOK, detail)
+	writeJSON(c, http.StatusOK, ev)
+}
+
+func (s *Server) issueEvents(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	list, err := s.Store.ListIssueEvents(c.Request.Context(), u, c.Param("id"))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, list)
+}
+
+func (s *Server) issueEvent(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	ev, err := s.Store.GetIssueEvent(c.Request.Context(), u, c.Param("id"), c.Param("event_id"))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, ev)
+}
+
+func (s *Server) issueTags(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	list, err := s.Store.GetIssueTags(c.Request.Context(), u, c.Param("id"))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, list)
+}
+
+func (s *Server) issueContext(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	list, err := s.Store.GetIssueContext(c.Request.Context(), u, c.Param("id"))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, list)
+}
+
+func (s *Server) issueHistory(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	list, err := s.Store.GetIssueHistory(c.Request.Context(), u, c.Param("id"))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, list)
+}
+
+func (s *Server) issueTrend(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	list, err := s.Store.GetIssueTrend(c.Request.Context(), u, c.Param("id"))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, list)
 }
 
 func (s *Server) dashboard(c *gin.Context) {

@@ -46,6 +46,9 @@ type ParsedEvent struct {
 
 const defaultFingerprintPlaceholder = "{{ default }}"
 
+// Algorithm describes how issue fingerprints are computed. Copied into GroupingInfo for API clients.
+const Algorithm = "exception type + culprit + message; numbers, UUIDs, and dates in the message become placeholders before hashing"
+
 func Fingerprint(exceptionType, culprit, message string) string {
 	msg := NormaliseMessage(message)
 	h := sha256.Sum256([]byte(exceptionType + "\x1f" + culprit + "\x1f" + msg))
