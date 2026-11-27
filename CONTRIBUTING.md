@@ -23,7 +23,7 @@ make dev
 
 After OpenAPI changes: `make generate-api`. After schema migrations: `make erd`.
 
-PRs run lint, test, and build. A GitHub Release and
+PRs and merges to `main` run lint, test, and build. A GitHub Release and
 `ghcr.io/bugdocket/bugdocket` image are published only from the manual Release
 workflow (private while this repository is private).
 
