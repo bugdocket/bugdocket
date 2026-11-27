@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Stop API and UI started by scripts/dev.sh.
+# Local Postgres started by make dev is left running.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -38,4 +39,4 @@ stop_port() {
 stop_port 8080
 stop_port 5173
 
-echo "API and UI stopped."
+echo "API and UI stopped. Local Postgres is still running."

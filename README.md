@@ -2,16 +2,22 @@
 
 Self-hosted error tracker. This tree is for your machine only. There is no GitHub remote, and nothing here should be pushed.
 
-The app does not start Postgres. Point `DATABASE_URL` at a database you already have (user and password in the URL, or `PGUSER` and `PGPASSWORD`).
+`make dev` starts a loopback-only Postgres container when `DATABASE_URL` is unset. That container is a local helper, not how you run the app in production. Point `DATABASE_URL` at a database you already have if you do not want the helper (user and password in the URL, or `PGUSER` and `PGPASSWORD`).
 
 ## Run
+
+```bash
+make dev
+```
+
+From the workspace root: `make -C bugdocket dev`. Ctrl+C or `make stop` stops the API and UI; local Postgres stays up.
+
+To use your own database instead:
 
 ```bash
 export DATABASE_URL='postgres://USER:PASSWORD@127.0.0.1:5432/bugdocket'
 make dev
 ```
-
-From the workspace root: `make -C bugdocket dev`. Ctrl+C or `make stop` stops the API and UI.
 
 - UI: http://localhost:5173
 - API: http://127.0.0.1:8080
@@ -30,4 +36,4 @@ docker run --rm -p 8080:8080 -e DATABASE_URL -e PUBLIC_URL=http://127.0.0.1:8080
 
 OpenAPI spec is `backend/docs/openapi.yaml`. After changing it: `make generate-api`.
 
-Schema ER diagram is `docs/schema.md` (Mermaid). After a migration: `make erd` (also needs `DATABASE_URL`).
+Schema ER diagram is `docs/schema.md` (Mermaid). After a migration: `make erd` (uses `DATABASE_URL`, or the same local Postgres helper as `make dev`).

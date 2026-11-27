@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
 # Start the Go API and the Vite UI. Ctrl+C (or make stop) kills both.
-# Requires DATABASE_URL pointing at an existing Postgres.
+# If DATABASE_URL is unset, starts a loopback-only Postgres container and leaves it running.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-if [ -z "${DATABASE_URL:-}" ]; then
-  echo "DATABASE_URL is required. Point it at an existing Postgres (user and password in the URL, or PGUSER and PGPASSWORD)." >&2
-  exit 1
-fi
+# shellcheck source=dev-postgres.sh
+. "$ROOT/scripts/dev-postgres.sh"
 
 API_HOST=127.0.0.1
 API_PORT=8080
