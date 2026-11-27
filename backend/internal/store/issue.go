@@ -877,7 +877,7 @@ func (s *Store) applyIssueAction(ctx context.Context, user User, publicID, actio
 	case "move":
 		issue, err := s.MoveIssue(ctx, user, publicID, projectID)
 		return issue, nil, err
-	case "resolve", "unresolve", "mute", "unmute":
+	case "resolve", "unresolve", "mute", "unmute", "archive", "unarchive":
 		return s.SetIssueStatus(ctx, user, publicID, action, mutedUntil)
 	default:
 		return Issue{}, nil, badRequest("unknown action")
@@ -896,6 +896,11 @@ func statusAction(current, want string) (string, error) {
 			return "", nil
 		}
 		return "mute", nil
+	case "archived":
+		if current == "archived" {
+			return "", nil
+		}
+		return "archive", nil
 	case "open":
 		switch current {
 		case "open":
@@ -904,11 +909,13 @@ func statusAction(current, want string) (string, error) {
 			return "unmute", nil
 		case "resolved":
 			return "unresolve", nil
+		case "archived":
+			return "unarchive", nil
 		default:
 			return "unresolve", nil
 		}
 	default:
-		return "", badRequest("status must be open, muted, or resolved")
+		return "", badRequest("status must be open, muted, resolved, or archived")
 	}
 }
 
@@ -1027,7 +1034,7 @@ func (s *Store) BulkIssueAction(ctx context.Context, user User, ids []string, ac
 		return out, nil, badRequest("too many ids")
 	}
 	switch action {
-	case "assign", "move", "resolve", "unresolve", "mute", "unmute":
+	case "assign", "move", "resolve", "unresolve", "mute", "unmute", "archive", "unarchive":
 	default:
 		return out, nil, badRequest("unknown action")
 	}
@@ -1053,4 +1060,34 @@ func (s *Store) BulkIssueAction(ctx context.Context, user User, ids []string, ac
 		}
 	}
 	return out, jobs, nil
+}
+
+// DeleteIssue removes an issue and cascaded events/history.
+func (s *Store) DeleteIssue(ctx context.Context, user User, publicID string) error {
+	issue, err := s.lookupIssue(ctx, user, publicID)
+	if err != nil {
+		return err
+	}
+	_, err = s.pool.Exec(ctx, `DELETE FROM issues WHERE id = $1`, issue.ID)
+	return wrap("delete issue", err)
+}
+
+// DeleteIssues removes many issues by public id.
+func (s *Store) DeleteIssues(ctx context.Context, user User, ids []string) (IssueBulkActionResult, error) {
+	out := IssueBulkActionResult{Skipped: []string{}, Errors: []IssueBulkActionError{}}
+	ids = uniquePublicIDs(ids)
+	if len(ids) == 0 {
+		return out, badRequest("ids required")
+	}
+	if len(ids) > maxIssuePageSize {
+		return out, badRequest("too many ids")
+	}
+	for _, id := range ids {
+		if err := s.DeleteIssue(ctx, user, id); err != nil {
+			out.Errors = append(out.Errors, IssueBulkActionError{ID: id, Error: bulkErrMsg(err)})
+			continue
+		}
+		out.Updated++
+	}
+	return out, nil
 }

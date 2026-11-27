@@ -61,6 +61,9 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw new Error(msg)
   }
+  if (res.status === 204) {
+    return undefined as T
+  }
   return res.json() as Promise<T>
 }
 
@@ -140,6 +143,9 @@ export const api = {
     req<Issue>(`/api/issues/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   patchIssues: (body: IssueBulkPatch) =>
     req<IssueBulkActionResult>('/api/issues', { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteIssue: (id: string) => req<void>(`/api/issues/${id}`, { method: 'DELETE' }),
+  deleteIssues: (ids: string[]) =>
+    req<IssueBulkActionResult>('/api/issues', { method: 'DELETE', body: JSON.stringify({ ids }) }),
   dashboard: () => req<Dashboard>('/api/dashboard'),
   issueAssignees: (id: string) => req<Person[]>(`/api/issues/${id}/assignees`),
   org: () => req<Organisation>('/api/org'),

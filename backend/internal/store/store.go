@@ -769,7 +769,7 @@ func parseStatusFilter(raw []string) (statuses []string, all bool) {
 			if s == "all" {
 				return nil, true
 			}
-			if s != "open" && s != "muted" && s != "resolved" {
+			if s != "open" && s != "muted" && s != "resolved" && s != "archived" {
 				continue
 			}
 			if seen[s] {
@@ -867,7 +867,7 @@ func parseIssueSort(sort, order string) (orderBy string, joinUsers bool, err err
 	case "title":
 		return "ORDER BY LOWER(i.title) " + dir + ", i.id", false, nil
 	case "status":
-		return "ORDER BY CASE i.status WHEN 'open' THEN 0 WHEN 'muted' THEN 1 WHEN 'resolved' THEN 2 ELSE 3 END " + dir + ", i.id", false, nil
+		return "ORDER BY CASE i.status WHEN 'open' THEN 0 WHEN 'muted' THEN 1 WHEN 'resolved' THEN 2 WHEN 'archived' THEN 3 ELSE 4 END " + dir + ", i.id", false, nil
 	case "assignee":
 		return "ORDER BY NULLIF(LOWER(COALESCE(NULLIF(u.name, ''), u.email)), '') " + dir + " NULLS LAST, i.id", true, nil
 	case "count":
@@ -1048,13 +1048,19 @@ func (s *Store) SetIssueStatus(ctx context.Context, user User, publicID, action 
 		kind = "muted"
 	case "unmute":
 		kind = "unmuted"
+	case "archive":
+		kind = "archived"
+	case "unarchive":
+		kind = "unarchived"
 	default:
 		return issue, nil, fmt.Errorf("unknown action")
 	}
-	if issue.Status == "resolved" && action == "resolve" || issue.Status == "muted" && action == "mute" {
+	if issue.Status == "resolved" && action == "resolve" ||
+		issue.Status == "muted" && action == "mute" ||
+		issue.Status == "archived" && action == "archive" {
 		return issue, nil, nil
 	}
-	if issue.Status == "open" && (action == "unresolve" || action == "unmute") {
+	if issue.Status == "open" && (action == "unresolve" || action == "unmute" || action == "unarchive") {
 		return issue, nil, nil
 	}
 	now := time.Now().UTC()
@@ -1072,6 +1078,10 @@ func (s *Store) SetIssueStatus(ctx context.Context, user User, publicID, action 
 		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'muted', muted_at = $2, muted_until = $3, updated_at = $2 WHERE id = $1`, issue.ID, now, mutedUntil)
 	case "unmute":
 		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'open', muted_at = NULL, muted_until = NULL, updated_at = $2 WHERE id = $1`, issue.ID, now)
+	case "archive":
+		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'archived', muted_at = NULL, muted_until = NULL, updated_at = $2 WHERE id = $1`, issue.ID, now)
+	case "unarchive":
+		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'open', updated_at = $2 WHERE id = $1`, issue.ID, now)
 	}
 	if err != nil {
 		return issue, nil, err

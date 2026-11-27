@@ -38,6 +38,7 @@ type DashboardProject struct {
 	Open     int     `json:"open"`
 	Muted    int     `json:"muted"`
 	Resolved int     `json:"resolved"`
+	Archived int     `json:"archived"`
 }
 
 // DashboardAssignee is API JSON for one person's open issue count.
@@ -213,7 +214,8 @@ func (s *Store) dashboardProjects(ctx context.Context, user User, out *Dashboard
 		SELECT p.id, p.key, coalesce(p.name, 'Unassigned'),
 			count(*) FILTER (WHERE i.status = 'open'),
 			count(*) FILTER (WHERE i.status = 'muted'),
-			count(*) FILTER (WHERE i.status = 'resolved')
+			count(*) FILTER (WHERE i.status = 'resolved'),
+			count(*) FILTER (WHERE i.status = 'archived')
 		FROM issues i
 		LEFT JOIN projects p ON p.id = i.project_id AND p.archived_at IS NULL
 		WHERE `+cond+`
@@ -227,7 +229,7 @@ func (s *Store) dashboardProjects(ctx context.Context, user User, out *Dashboard
 	defer rows.Close()
 	for rows.Next() {
 		var p DashboardProject
-		if err := rows.Scan(&p.ID, &p.Key, &p.Name, &p.Open, &p.Muted, &p.Resolved); err != nil {
+		if err := rows.Scan(&p.ID, &p.Key, &p.Name, &p.Open, &p.Muted, &p.Resolved, &p.Archived); err != nil {
 			return err
 		}
 		out.Projects = append(out.Projects, p)

@@ -442,7 +442,8 @@ export interface paths {
         get: operations["getIssues"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Bulk delete issues */
+        delete: operations["deleteIssues"];
         options?: never;
         head?: never;
         /** Bulk update issues */
@@ -460,7 +461,8 @@ export interface paths {
         get: operations["getIssue"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete issue */
+        delete: operations["deleteIssue"];
         options?: never;
         head?: never;
         /** Update issue */
@@ -901,7 +903,7 @@ export interface components {
             project_key?: string | null;
             team_name?: string | null;
             /** @enum {string} */
-            status: "open" | "muted" | "resolved";
+            status: "open" | "muted" | "resolved" | "archived";
             title: string;
             exception_type?: string | null;
             culprit?: string | null;
@@ -1060,7 +1062,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "first_seen" | "resolved" | "unresolved" | "muted" | "unmuted" | "regression" | "assigned" | "unassigned" | "moved";
+            kind: "first_seen" | "resolved" | "unresolved" | "muted" | "unmuted" | "regression" | "assigned" | "unassigned" | "moved" | "archived" | "unarchived";
             actor_email?: string | null;
             detail?: {
                 [key: string]: unknown;
@@ -1093,7 +1095,7 @@ export interface components {
         };
         IssuePatch: {
             /** @enum {string} */
-            status?: "open" | "muted" | "resolved";
+            status?: "open" | "muted" | "resolved" | "archived";
             /** Format: uuid */
             assignee_id?: string | null;
             /** Format: uuid */
@@ -1105,6 +1107,10 @@ export interface components {
             muted_until?: string | null;
         };
         IssueBulkPatch: components["schemas"]["IssuePatch"] & {
+            /** @description Public ids, e.g. APP-1 */
+            ids: string[];
+        };
+        IssueBulkDelete: {
             /** @description Public ids, e.g. APP-1 */
             ids: string[];
         };
@@ -1148,6 +1154,7 @@ export interface components {
             open: number;
             muted: number;
             resolved: number;
+            archived: number;
         };
         DashboardAssignee: {
             /** Format: uuid */
@@ -2275,7 +2282,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Repeat for multiple statuses. Empty defaults to open. `all` means every status. */
-                status?: ("open" | "muted" | "resolved" | "all")[];
+                status?: ("open" | "muted" | "resolved" | "archived" | "all")[];
                 /** @description Repeat for multiple environments. Empty means production/prod. `all` means every environment. `production` matches production and prod. */
                 env?: string[];
                 /** @description Repeat for multiple keys (APP, PAY). `unassigned` includes issues with no project. Empty means all. */
@@ -2306,6 +2313,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+        };
+    };
+    deleteIssues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueBulkDelete"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueBulkActionResult"];
                 };
             };
             400: components["responses"]["Error"];
@@ -2365,6 +2398,28 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
         };

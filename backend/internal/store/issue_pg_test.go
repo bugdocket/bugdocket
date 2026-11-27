@@ -663,3 +663,84 @@ func TestSlackActionJobsRespectFlags(t *testing.T) {
 		t.Fatalf("project mute override off: %#v", job)
 	}
 }
+
+func TestArchiveUnarchiveAndDeleteIssue(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, nil))
+
+	got, job, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "archive", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job != nil {
+		t.Fatalf("archive slack: %#v", job)
+	}
+	if got.Status != "archived" {
+		t.Fatalf("archive: %s", got.Status)
+	}
+	kinds := historyKinds(in.detail("APP-1"))
+	if kinds[0] != "archived" {
+		t.Fatalf("history %v", kinds)
+	}
+	if open := in.list("open", "", nil, nil); len(open) != 0 {
+		t.Fatalf("open after archive: %+v", open)
+	}
+	archived := in.list("archived", "", nil, nil)
+	if len(archived) != 1 || archived[0].PublicID != "APP-1" {
+		t.Fatalf("archived list: %+v", archived)
+	}
+	got, _, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "archive", nil)
+	if err != nil || got.Status != "archived" {
+		t.Fatalf("archive noop: %v %s", err, got.Status)
+	}
+
+	got, job, err = in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "unarchive", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job != nil {
+		t.Fatalf("unarchive slack: %#v", job)
+	}
+	if got.Status != "open" {
+		t.Fatalf("unarchive: %s", got.Status)
+	}
+	kinds = historyKinds(in.detail("APP-1"))
+	if kinds[0] != "unarchived" {
+		t.Fatalf("unarchive history %v", kinds)
+	}
+
+	archivedStatus := "archived"
+	got, _, err = in.store.PatchIssue(in.ctx, in.user, "APP-1", IssuePatch{Status: &archivedStatus})
+	if err != nil || got.Status != "archived" {
+		t.Fatalf("patch archive: %v %s", err, got.Status)
+	}
+
+	if err := in.store.DeleteIssue(in.ctx, in.user, "APP-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.store.lookupIssue(in.ctx, in.user, "APP-1"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("lookup after delete: %v", err)
+	}
+	var events int
+	if err := in.store.pool.QueryRow(in.ctx, `SELECT count(*) FROM events`).Scan(&events); err != nil {
+		t.Fatal(err)
+	}
+	if events != 0 {
+		t.Fatalf("events after delete: %d", events)
+	}
+
+	in.ingest(eventJSON(t, nil))
+	next := in.issue("APP-2")
+	if next.Status != "open" || next.Count != 1 {
+		t.Fatalf("reingest %+v", next)
+	}
+
+	in.ingest(eventJSON(t, map[string]any{"exception": exceptionValues("OtherError", "x")}))
+	bulk, err := in.store.DeleteIssues(in.ctx, in.user, []string{"APP-2", "APP-3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bulk.Updated != 2 || len(bulk.Errors) != 0 {
+		t.Fatalf("bulk delete: %+v", bulk)
+	}
+}

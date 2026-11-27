@@ -115,6 +115,23 @@ func TestIngestRegressesResolvedIssue(t *testing.T) {
 	}
 }
 
+func TestIngestRegressesArchivedIssue(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, nil))
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "archive", nil); err != nil {
+		t.Fatal(err)
+	}
+	in.ingest(eventJSON(t, nil))
+	got := in.issue("APP-1")
+	if got.Status != "open" {
+		t.Fatalf("status %s", got.Status)
+	}
+	kinds := historyKinds(in.detail("APP-1"))
+	if kinds[0] != "regression" {
+		t.Fatalf("history %v", kinds)
+	}
+}
+
 func TestIngestKeepsForeverMute(t *testing.T) {
 	in := setupInstall(t)
 	in.ingest(eventJSON(t, nil))
