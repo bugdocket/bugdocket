@@ -1,0 +1,27 @@
+Required Notice: Copyright 2026 Nick Melis
+Licensor Line of Business: hosted error tracking
+
+Third-party software
+--------------------
+
+Go modules (see backend/go.mod and backend/go.sum) and npm packages (see
+frontend/package.json) keep the licenses of their authors. Those licenses are
+the files the package managers install with each dependency. This NOTICE does
+not restate them.
+
+Trademarks
+----------
+
+Sentry is a trademark of Functional Software, Inc. bugdocket accepts events
+from Sentry client SDKs. It is not affiliated with, endorsed by, or a product
+of Functional Software, Inc.
+
+Slack is a trademark of Slack Technologies, LLC. bugdocket can send messages
+to Slack. That is not a Slack Marketplace listing and does not imply
+endorsement.
+
+Linear is a trademark of Linear Orbit, Inc. Storing a Linear API key does not
+imply affiliation or endorsement.
+
+The bugdocket name and mark are described in TRADEMARK.md. They are not
+licensed under PolyForm Shield.
