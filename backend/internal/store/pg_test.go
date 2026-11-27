@@ -101,21 +101,24 @@ func startPostgres(t *testing.T) string {
 }
 
 func mappedPostgresPort(containerID string) (string, error) {
-	out, err := exec.Command("docker", "port", containerID, "5432/tcp").CombinedOutput()
+	out, err := exec.Command("docker", "inspect", "-f",
+		`{{(index (index .NetworkSettings.Ports "5432/tcp") 0).HostPort}}`,
+		containerID).CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("docker port: %w\n%s", err, out)
+		return "", fmt.Errorf("docker inspect: %w\n%s", err, out)
 	}
-	for _, line := range strings.Split(string(out), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "[") {
-			continue
-		}
-		_, port, ok := strings.Cut(line, ":")
-		if ok && port != "" {
-			return port, nil
-		}
+	return hostPortFromInspect(string(out))
+}
+
+func hostPortFromInspect(out string) (string, error) {
+	port := strings.TrimSpace(out)
+	if port == "" || strings.Contains(port, "<no value>") {
+		return "", fmt.Errorf("docker inspect: no host port in %q", out)
 	}
-	return "", fmt.Errorf("docker port: %s", out)
+	if _, err := strconv.Atoi(port); err != nil {
+		return "", fmt.Errorf("docker inspect: %q", out)
+	}
+	return port, nil
 }
 
 func testStore(t *testing.T) *Store {
@@ -387,6 +390,20 @@ func expiredUnmute(h HistoryEntry) bool {
 		Reason string `json:"reason"`
 	}
 	return json.Unmarshal(h.Detail, &d) == nil && d.Reason == "expired"
+}
+
+func TestHostPortFromInspect(t *testing.T) {
+	t.Parallel()
+	port, err := hostPortFromInspect("  32768 \n")
+	if err != nil || port != "32768" {
+		t.Fatalf("got %q %v", port, err)
+	}
+	if _, err := hostPortFromInspect(""); err == nil {
+		t.Fatal("empty")
+	}
+	if _, err := hostPortFromInspect("<no value>"); err == nil {
+		t.Fatal("missing")
+	}
 }
 
 func TestEnsureAdminOnce(t *testing.T) {
