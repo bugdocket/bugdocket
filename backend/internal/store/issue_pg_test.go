@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -60,14 +61,18 @@ func TestListIssuesFilters(t *testing.T) {
 		t.Fatalf("unassigned people: %d", len(unassignedPeople))
 	}
 
-	openAndResolved, err := in.store.ListIssues(in.ctx, in.user, []string{"open", "resolved"}, []string{"all"}, nil, nil, 1, 100)
+	openAndResolved, err := in.store.ListIssues(in.ctx, in.user, IssueListQuery{
+		Statuses: []string{"open", "resolved"}, Envs: []string{"all"}, Page: 1, PageSize: 100,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(openAndResolved.Items) != 2 {
 		t.Fatalf("open+resolved all-env: %d", len(openAndResolved.Items))
 	}
-	prodAndStaging, err := in.store.ListIssues(in.ctx, in.user, []string{"all"}, []string{"production", "staging"}, nil, nil, 1, 100)
+	prodAndStaging, err := in.store.ListIssues(in.ctx, in.user, IssueListQuery{
+		Statuses: []string{"all"}, Envs: []string{"production", "staging"}, Page: 1, PageSize: 100,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +89,7 @@ func TestListIssuesPagination(t *testing.T) {
 		}))
 	}
 
-	first, err := in.store.ListIssues(in.ctx, in.user, []string{"open"}, []string{""}, nil, nil, 0, 0)
+	first, err := in.store.ListIssues(in.ctx, in.user, IssueListQuery{Statuses: []string{"open"}, Envs: []string{""}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +97,9 @@ func TestListIssuesPagination(t *testing.T) {
 		t.Fatalf("page 1 default: total=%d page=%d size=%d n=%d", first.Total, first.Page, first.PageSize, len(first.Items))
 	}
 
-	second, err := in.store.ListIssues(in.ctx, in.user, []string{"open"}, []string{""}, nil, nil, 2, 25)
+	second, err := in.store.ListIssues(in.ctx, in.user, IssueListQuery{
+		Statuses: []string{"open"}, Envs: []string{""}, Page: 2, PageSize: 25,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,13 +110,161 @@ func TestListIssuesPagination(t *testing.T) {
 		t.Fatalf("page 2 repeated %s", second.Items[0].PublicID)
 	}
 
-	clamped, err := in.store.ListIssues(in.ctx, in.user, []string{"open"}, []string{""}, nil, nil, 99, 25)
+	clamped, err := in.store.ListIssues(in.ctx, in.user, IssueListQuery{
+		Statuses: []string{"open"}, Envs: []string{""}, Page: 99, PageSize: 25,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if clamped.Page != 2 || len(clamped.Items) != 5 {
 		t.Fatalf("past last page: page=%d n=%d", clamped.Page, len(clamped.Items))
 	}
+}
+
+func TestListIssuesSearch(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, nil))
+	in.ingest(eventJSON(t, map[string]any{
+		"exception": exceptionValues("TimeoutError", "slow"),
+	}))
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	byID := in.listQuery(IssueListQuery{Statuses: []string{"all"}, Envs: []string{"all"}, Q: "APP-2"})
+	if len(byID.Items) != 1 || byID.Items[0].PublicID != "APP-2" {
+		t.Fatalf("public_id: %+v", idsOf(byID.Items))
+	}
+	byTitle := in.listQuery(IssueListQuery{Statuses: []string{"all"}, Envs: []string{"all"}, Q: "timeout"})
+	if len(byTitle.Items) != 1 || byTitle.Items[0].PublicID != "APP-2" {
+		t.Fatalf("title: %+v", idsOf(byTitle.Items))
+	}
+	either := in.listQuery(IssueListQuery{Statuses: []string{"all"}, Envs: []string{"all"}, Q: "APP"})
+	if len(either.Items) != 2 {
+		t.Fatalf("or across id and title: %+v", idsOf(either.Items))
+	}
+	openOnly := in.listQuery(IssueListQuery{Statuses: []string{"open"}, Envs: []string{"all"}, Q: "APP-1"})
+	if len(openOnly.Items) != 0 {
+		t.Fatalf("search AND status: %+v", idsOf(openOnly.Items))
+	}
+	empty := in.listQuery(IssueListQuery{Statuses: []string{"all"}, Envs: []string{"all"}, Q: "   "})
+	if len(empty.Items) != 2 {
+		t.Fatalf("blank q: %d", len(empty.Items))
+	}
+	literal := in.listQuery(IssueListQuery{Statuses: []string{"all"}, Envs: []string{"all"}, Q: "%"})
+	if len(literal.Items) != 0 {
+		t.Fatalf("percent should be literal, got %+v", idsOf(literal.Items))
+	}
+	if _, err := in.store.ListIssues(in.ctx, in.user, IssueListQuery{Q: strings.Repeat("a", 201)}); !errors.Is(err, ErrBadRequest) {
+		t.Fatalf("long q: %v", err)
+	}
+}
+
+func TestListIssuesSort(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, map[string]any{"exception": exceptionValues("AlphaError", "a")}))
+	in.ingest(eventJSON(t, map[string]any{"exception": exceptionValues("BusyError", "b")}))
+	in.ingest(eventJSON(t, map[string]any{"exception": exceptionValues("BusyError", "b")}))
+	in.ingest(eventJSON(t, map[string]any{"exception": exceptionValues("ZedError", "z")}))
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil); err != nil {
+		t.Fatal(err)
+	}
+	until := time.Now().UTC().Add(time.Hour)
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-3", "mute", &until); err != nil {
+		t.Fatal(err)
+	}
+
+	def := in.listQuery(IssueListQuery{Statuses: []string{"all"}, Envs: []string{"all"}})
+	if def.Items[0].PublicID != "APP-3" {
+		t.Fatalf("default last_seen desc: %+v", idsOf(def.Items))
+	}
+
+	byCount := in.listQuery(IssueListQuery{Statuses: []string{"all"}, Envs: []string{"all"}, Sort: "count", Order: "desc"})
+	if byCount.Items[0].PublicID != "APP-2" || byCount.Items[0].Count < 2 {
+		t.Fatalf("count desc: %+v", countsOf(byCount.Items))
+	}
+
+	byTitle := in.listQuery(IssueListQuery{Statuses: []string{"all"}, Envs: []string{"all"}, Sort: "title", Order: "asc"})
+	if byTitle.Items[0].Title > byTitle.Items[1].Title || byTitle.Items[1].Title > byTitle.Items[2].Title {
+		t.Fatalf("title asc: %+v", titlesOf(byTitle.Items))
+	}
+
+	byStatus := in.listQuery(IssueListQuery{Statuses: []string{"all"}, Envs: []string{"all"}, Sort: "status", Order: "asc"})
+	if byStatus.Items[0].Status != "open" || byStatus.Items[1].Status != "muted" || byStatus.Items[2].Status != "resolved" {
+		t.Fatalf("status workflow: %+v", statusesOf(byStatus.Items))
+	}
+
+	for i := 4; i <= 12; i++ {
+		in.ingest(eventJSON(t, map[string]any{
+			"exception": exceptionValues(fmt.Sprintf("Err%d", i), "n"),
+		}))
+	}
+	byID := in.listQuery(IssueListQuery{Statuses: []string{"all"}, Envs: []string{"all"}, Sort: "id", Order: "asc", Page: 1, PageSize: 100})
+	if byID.Items[0].PublicID != "APP-1" || byID.Items[1].PublicID != "APP-2" || byID.Items[9].PublicID != "APP-10" {
+		t.Fatalf("natural id: %+v", idsOf(byID.Items))
+	}
+
+	ada := in.invite("ada-"+testEmail(t), "member", []string{in.team("Engineering").ID})
+	zed := in.invite("zed-"+testEmail(t), "member", []string{in.team("Engineering").ID})
+	if _, err := in.store.pool.Exec(in.ctx, `UPDATE users SET name = $1 WHERE id = $2`, "Ada", ada.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.store.pool.Exec(in.ctx, `UPDATE users SET name = $1 WHERE id = $2`, "Zed", zed.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", &zed.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := in.store.AssignIssue(in.ctx, in.user, "APP-2", &ada.ID); err != nil {
+		t.Fatal(err)
+	}
+	byAssignee := in.listQuery(IssueListQuery{Statuses: []string{"all"}, Envs: []string{"all"}, Sort: "assignee", Order: "asc", Page: 1, PageSize: 100})
+	if byAssignee.Items[0].PublicID != "APP-2" || byAssignee.Items[1].PublicID != "APP-1" {
+		t.Fatalf("assignee names first: %+v", idsOf(byAssignee.Items))
+	}
+	last := byAssignee.Items[len(byAssignee.Items)-1]
+	if last.AssigneeID != nil {
+		t.Fatalf("unassigned should be last, got %s", last.PublicID)
+	}
+
+	if _, err := in.store.ListIssues(in.ctx, in.user, IssueListQuery{Sort: "nope"}); !errors.Is(err, ErrBadRequest) {
+		t.Fatalf("bad sort: %v", err)
+	}
+	if _, err := in.store.ListIssues(in.ctx, in.user, IssueListQuery{Order: "up"}); !errors.Is(err, ErrBadRequest) {
+		t.Fatalf("bad order: %v", err)
+	}
+}
+
+func idsOf(items []Issue) []string {
+	out := make([]string, len(items))
+	for i, it := range items {
+		out[i] = it.PublicID
+	}
+	return out
+}
+
+func titlesOf(items []Issue) []string {
+	out := make([]string, len(items))
+	for i, it := range items {
+		out[i] = it.Title
+	}
+	return out
+}
+
+func statusesOf(items []Issue) []string {
+	out := make([]string, len(items))
+	for i, it := range items {
+		out[i] = it.Status
+	}
+	return out
+}
+
+func countsOf(items []Issue) []string {
+	out := make([]string, len(items))
+	for i, it := range items {
+		out[i] = fmt.Sprintf("%s:%d", it.PublicID, it.Count)
+	}
+	return out
 }
 
 func TestListIssuesAssigneeAndMemberVisibility(t *testing.T) {
@@ -129,7 +284,9 @@ func TestListIssuesAssigneeAndMemberVisibility(t *testing.T) {
 	if len(ownerSees) != 1 {
 		t.Fatalf("owner: %d", len(ownerSees))
 	}
-	memberList, err := in.store.ListIssues(in.ctx, member, []string{"open"}, []string{""}, nil, nil, 1, 100)
+	memberList, err := in.store.ListIssues(in.ctx, member, IssueListQuery{
+		Statuses: []string{"open"}, Envs: []string{""}, Page: 1, PageSize: 100,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +318,9 @@ func TestListIssuesAssigneeAndMemberVisibility(t *testing.T) {
 	if moved.PublicID != "PAY-1" {
 		t.Fatalf("moved id %s", moved.PublicID)
 	}
-	memberList, err = in.store.ListIssues(in.ctx, member, []string{"open"}, []string{""}, nil, nil, 1, 100)
+	memberList, err = in.store.ListIssues(in.ctx, member, IssueListQuery{
+		Statuses: []string{"open"}, Envs: []string{""}, Page: 1, PageSize: 100,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

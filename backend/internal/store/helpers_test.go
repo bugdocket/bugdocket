@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -55,6 +56,35 @@ func TestParseAssigneeFilter(t *testing.T) {
 	ids, unassigned = parseAssigneeFilter([]string{"unassigned,cccccccc-cccc-cccc-cccc-cccccccccccc"})
 	if !unassigned || len(ids) != 1 {
 		t.Fatalf("csv: %v unassigned=%v", ids, unassigned)
+	}
+}
+
+func TestParseIssueSort(t *testing.T) {
+	t.Parallel()
+	by, join, err := parseIssueSort("", "")
+	if err != nil || join || !strings.Contains(by, "i.last_seen DESC") {
+		t.Fatalf("default: %q join=%v err=%v", by, join, err)
+	}
+	by, join, err = parseIssueSort("COUNT", "ASC")
+	if err != nil || join || !strings.Contains(by, "i.count ASC") {
+		t.Fatalf("count: %q join=%v err=%v", by, join, err)
+	}
+	_, join, err = parseIssueSort("assignee", "desc")
+	if err != nil || !join {
+		t.Fatalf("assignee join: join=%v err=%v", join, err)
+	}
+	if _, _, err := parseIssueSort("nope", ""); !errors.Is(err, ErrBadRequest) {
+		t.Fatalf("bad sort: %v", err)
+	}
+	if _, _, err := parseIssueSort("", "sideways"); !errors.Is(err, ErrBadRequest) {
+		t.Fatalf("bad order: %v", err)
+	}
+}
+
+func TestLikeContains(t *testing.T) {
+	t.Parallel()
+	if got := likeContains(`a%b_c\d`); got != `%a\%b\_c\\d%` {
+		t.Fatalf("got %q", got)
 	}
 }
 

@@ -132,6 +132,19 @@ type TrendBucket struct {
 	Count int    `json:"count"`
 }
 
+// IssueListQuery is the filter, search, sort, and page for GET /api/issues.
+type IssueListQuery struct {
+	Statuses    []string
+	Envs        []string
+	ProjectKeys []string
+	Assignees   []string
+	Q           string
+	Sort        string
+	Order       string
+	Page        int
+	PageSize    int
+}
+
 // IssueList is API JSON for GET /api/issues.
 type IssueList struct {
 	Items    []Issue `json:"items"`

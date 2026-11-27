@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"bugdocket/internal/slack"
 	"bugdocket/migrations"
@@ -660,9 +661,54 @@ func clampIssuePage(page, pageSize int) (int, int) {
 	return page, pageSize
 }
 
-func issueListScope(user User, statuses, envs, projectKeys, assignees []string) (where string, args []any) {
-	statusList, allStatus := parseStatusFilter(statuses)
-	envNames, allEnv, prod := parseEnvFilter(envs)
+func likeContains(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `%`, `\%`)
+	s = strings.ReplaceAll(s, `_`, `\_`)
+	return "%" + s + "%"
+}
+
+func parseIssueSort(sort, order string) (orderBy string, joinUsers bool, err error) {
+	sort = strings.ToLower(strings.TrimSpace(sort))
+	order = strings.ToLower(strings.TrimSpace(order))
+	if sort == "" {
+		sort = "last_seen"
+	}
+	if order == "" {
+		order = "desc"
+	}
+	if order != "asc" && order != "desc" {
+		return "", false, badRequest("order must be asc or desc")
+	}
+	dir := "ASC"
+	if order == "desc" {
+		dir = "DESC"
+	}
+	switch sort {
+	case "id":
+		return "ORDER BY COALESCE(p.key, 'U') " + dir + ", i.short_id " + dir + ", i.id", false, nil
+	case "title":
+		return "ORDER BY LOWER(i.title) " + dir + ", i.id", false, nil
+	case "status":
+		return "ORDER BY CASE i.status WHEN 'open' THEN 0 WHEN 'muted' THEN 1 WHEN 'resolved' THEN 2 ELSE 3 END " + dir + ", i.id", false, nil
+	case "assignee":
+		return "ORDER BY NULLIF(LOWER(COALESCE(NULLIF(u.name, ''), u.email)), '') " + dir + " NULLS LAST, i.id", true, nil
+	case "count":
+		return "ORDER BY i.count " + dir + ", i.id", false, nil
+	case "last_seen":
+		return "ORDER BY i.last_seen " + dir + ", i.id", false, nil
+	default:
+		return "", false, badRequest("sort must be id, title, status, assignee, count, or last_seen")
+	}
+}
+
+func issueListScope(user User, query IssueListQuery) (where string, args []any, err error) {
+	q := strings.TrimSpace(query.Q)
+	if utf8.RuneCountInString(q) > 200 {
+		return "", nil, badRequest("q must be at most 200 characters")
+	}
+	statusList, allStatus := parseStatusFilter(query.Statuses)
+	envNames, allEnv, prod := parseEnvFilter(query.Envs)
 	where = `
 		WHERE i.organisation_id = $1`
 	args = []any{user.OrganisationID}
@@ -672,7 +718,7 @@ func issueListScope(user User, statuses, envs, projectKeys, assignees []string) 
 		args = append(args, user.ID)
 		n++
 	}
-	keys, includeUnassigned := parseProjectFilter(projectKeys)
+	keys, includeUnassigned := parseProjectFilter(query.ProjectKeys)
 	if includeUnassigned && len(keys) > 0 {
 		where += ` AND (i.project_id IS NULL OR p.key = ANY($` + itoa(n) + `))`
 		args = append(args, keys)
@@ -684,7 +730,7 @@ func issueListScope(user User, statuses, envs, projectKeys, assignees []string) 
 		args = append(args, keys)
 		n++
 	}
-	assigneeIDs, includeUnassignedPeople := parseAssigneeFilter(assignees)
+	assigneeIDs, includeUnassignedPeople := parseAssigneeFilter(query.Assignees)
 	if includeUnassignedPeople && len(assigneeIDs) > 0 {
 		where += ` AND (i.assignee_id IS NULL OR i.assignee_id::text = ANY($` + itoa(n) + `))`
 		args = append(args, assigneeIDs)
@@ -714,16 +760,27 @@ func issueListScope(user User, statuses, envs, projectKeys, assignees []string) 
 			n++
 		}
 	}
-	return where, args
+	if q != "" {
+		where += ` AND (i.public_id ILIKE $` + itoa(n) + ` ESCAPE '\' OR i.title ILIKE $` + itoa(n) + ` ESCAPE '\')`
+		args = append(args, likeContains(q))
+	}
+	return where, args, nil
 }
 
-func (s *Store) ListIssues(ctx context.Context, user User, statuses, envs, projectKeys, assignees []string, page, pageSize int) (IssueList, error) {
+func (s *Store) ListIssues(ctx context.Context, user User, query IssueListQuery) (IssueList, error) {
 	var out IssueList
 	if err := s.expireMutes(ctx, user.OrganisationID); err != nil {
 		return out, err
 	}
-	page, pageSize = clampIssuePage(page, pageSize)
-	where, args := issueListScope(user, statuses, envs, projectKeys, assignees)
+	orderBy, joinUsers, err := parseIssueSort(query.Sort, query.Order)
+	if err != nil {
+		return out, err
+	}
+	page, pageSize := clampIssuePage(query.Page, query.PageSize)
+	where, args, err := issueListScope(user, query)
+	if err != nil {
+		return out, err
+	}
 	countQ := `SELECT COUNT(*) FROM issues i
 		LEFT JOIN projects p ON p.id = i.project_id
 		LEFT JOIN teams t ON t.id = p.team_id` + where
@@ -739,8 +796,13 @@ func (s *Store) ListIssues(ctx context.Context, user User, statuses, envs, proje
 	}
 	out.Page = page
 	out.PageSize = pageSize
+	from := issueSelect
+	if joinUsers {
+		from += `
+		LEFT JOIN users u ON u.id = i.assignee_id`
+	}
 	n := len(args) + 1
-	q := issueSelect + where + ` ORDER BY i.last_seen DESC LIMIT $` + itoa(n) + ` OFFSET $` + itoa(n+1)
+	q := from + where + ` ` + orderBy + ` LIMIT $` + itoa(n) + ` OFFSET $` + itoa(n+1)
 	rows, err := s.pool.Query(ctx, q, append(args, pageSize, (page-1)*pageSize)...)
 	if err != nil {
 		return out, err

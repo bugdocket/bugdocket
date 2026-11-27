@@ -2252,6 +2252,12 @@ export interface operations {
                 page?: number;
                 /** @description Items per page. Defaults to 25. Max 100. */
                 page_size?: number;
+                /** @description Case-insensitive substring on public_id or title. Empty is ignored. Max 200 characters. */
+                q?: string;
+                /** @description Sort column. Defaults to last_seen. */
+                sort?: "id" | "title" | "status" | "assignee" | "count" | "last_seen";
+                /** @description Sort direction. Defaults to desc. */
+                order?: "asc" | "desc";
             };
             header?: never;
             path?: never;
@@ -2268,6 +2274,7 @@ export interface operations {
                     "application/json": components["schemas"]["IssueList"];
                 };
             };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
         };
     };

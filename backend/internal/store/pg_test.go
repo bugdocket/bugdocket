@@ -201,11 +201,26 @@ func (in *install) ingest(raw []byte) {
 
 func (in *install) list(status, env string, projects, assignees []string) []Issue {
 	in.t.Helper()
-	got, err := in.store.ListIssues(in.ctx, in.user, []string{status}, []string{env}, projects, assignees, 1, 100)
+	got, err := in.store.ListIssues(in.ctx, in.user, IssueListQuery{
+		Statuses: []string{status}, Envs: []string{env}, ProjectKeys: projects, Assignees: assignees,
+		Page: 1, PageSize: 100,
+	})
 	if err != nil {
 		in.t.Fatal(err)
 	}
 	return got.Items
+}
+
+func (in *install) listQuery(q IssueListQuery) IssueList {
+	in.t.Helper()
+	if q.Page == 0 && q.PageSize == 0 {
+		q.Page, q.PageSize = 1, 100
+	}
+	got, err := in.store.ListIssues(in.ctx, in.user, q)
+	if err != nil {
+		in.t.Fatal(err)
+	}
+	return got
 }
 
 func (in *install) issue(publicID string) Issue {
