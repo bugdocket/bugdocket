@@ -2,7 +2,7 @@
 
 Self-hosted error tracker. This tree is for your machine only. There is no GitHub remote, and nothing here should be pushed.
 
-`make dev` starts a loopback-only Postgres container when `DATABASE_URL` is unset. That container is a local helper, not how you run the app in production. Point `DATABASE_URL` at a database you already have if you do not want the helper (user and password in the URL, or `PGUSER` and `PGPASSWORD`).
+`make dev` starts a loopback-only Postgres container when `DATABASE_URL` is unset, and writes a local `SECRET_KEY` to `.local/secret_key` when that env is unset. Those are laptop helpers, not how you run the app in production. Point `DATABASE_URL` at a database you already have if you do not want the helper (user and password in the URL, or `PGUSER` and `PGPASSWORD`). Production must set `SECRET_KEY` (32+ characters). Losing it means re-entering Slack and Linear keys and rotating ingest DSNs.
 
 ## Run
 
@@ -27,11 +27,11 @@ Open http://localhost:5173 — sign in as `admin@bugdocket` with the password th
 
 ## Docker image
 
-The app image is a single static binary plus the UI. Postgres is not in the image. Pass `DATABASE_URL` when you run it.
+The app image is a single static binary plus the UI. Postgres is not in the image. Pass `DATABASE_URL` and `SECRET_KEY` when you run it.
 
 ```bash
 make image
-docker run --rm -p 8080:8080 -e DATABASE_URL -e PUBLIC_URL=http://127.0.0.1:8080 bugdocket:local
+docker run --rm -p 8080:8080 -e DATABASE_URL -e SECRET_KEY -e PUBLIC_URL=http://127.0.0.1:8080 bugdocket:local
 ```
 
 OpenAPI spec is `backend/docs/openapi.yaml`. After changing it: `make generate-api`.

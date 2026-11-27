@@ -22,7 +22,7 @@ erd:
 	. ./scripts/dev-postgres.sh && cd backend && go run ./cmd/erd
 
 help:
-	@echo "make dev           API (:8080) + UI (:5173); starts local Postgres if DATABASE_URL is unset"
+	@echo "make dev           API (:8080) + UI (:5173); local Postgres/SECRET_KEY if unset"
 	@echo "make stop          Stop API and UI (Postgres stays up)"
 	@echo "make image         Build the app image (no Postgres)"
 	@echo "make generate-api  Regenerate frontend/src/lib/api-schema.ts from OpenAPI"

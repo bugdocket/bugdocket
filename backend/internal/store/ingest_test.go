@@ -275,6 +275,9 @@ func TestIngestUnauthorized(t *testing.T) {
 	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, "wrong", raw); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("bad secret: %v", err)
 	}
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, "", raw); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("empty secret: %v", err)
+	}
 	if _, err := in.store.Ingest(in.ctx, 999999, in.pub, in.sec, raw); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("bad dsn: %v", err)
 	}

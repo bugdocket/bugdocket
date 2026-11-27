@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -100,10 +101,15 @@ func (s *Store) lookupIngestKey(ctx context.Context, dsnID int, publicKey, secre
 	if err != nil {
 		return key, err
 	}
+	plain, err := s.openSecret(key.SecretKey)
+	if err != nil {
+		return key, ErrUnauthorized
+	}
+	key.SecretKey = plain
 	if key.PublicKey != publicKey {
 		return key, ErrUnauthorized
 	}
-	if secretKey != "" && secretKey != key.SecretKey {
+	if subtle.ConstantTimeCompare([]byte(secretKey), []byte(key.SecretKey)) != 1 {
 		return key, ErrUnauthorized
 	}
 	return key, nil
@@ -327,7 +333,11 @@ func (s *Store) slackIssueDest(ctx context.Context, issueID string) (slackIssueD
 	if err != nil {
 		return d, err
 	}
-	d.Token = deref(token)
+	plain, err := s.openSecret(deref(token))
+	if err != nil {
+		return d, err
+	}
+	d.Token = plain
 	d.Channel = strings.TrimSpace(deref(orgChannel))
 	if override := strings.TrimSpace(deref(projectChannel)); override != "" {
 		d.Channel = override

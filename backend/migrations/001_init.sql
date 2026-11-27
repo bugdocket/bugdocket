@@ -6,6 +6,11 @@ CREATE TABLE organisations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name text NOT NULL,
   linear_api_key text,
+  slack_bot_token text,
+  slack_channel_id text,
+  slack_notify_resolved boolean NOT NULL DEFAULT false,
+  slack_notify_assigned boolean NOT NULL DEFAULT false,
+  slack_notify_muted boolean NOT NULL DEFAULT false,
   default_project_id uuid,
   next_unassigned_short_id integer NOT NULL DEFAULT 1,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -23,6 +28,7 @@ CREATE TABLE users (
   avatar bytea,
   avatar_type text,
   disabled_at timestamptz,
+  must_change_password boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (organisation_id, email),
@@ -43,7 +49,6 @@ CREATE TABLE teams (
   organisation_id uuid NOT NULL REFERENCES organisations (id),
   name text NOT NULL,
   slug text NOT NULL,
-  slack_webhook_url text,
   linear_team_id text,
   archived_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -96,6 +101,11 @@ CREATE TABLE projects (
   slug text NOT NULL,
   key text NOT NULL,
   next_short_id integer NOT NULL DEFAULT 1,
+  slack_channel_id text,
+  slack_quiet_environments text[] NOT NULL DEFAULT '{}',
+  slack_notify_resolved boolean,
+  slack_notify_assigned boolean,
+  slack_notify_muted boolean,
   archived_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -150,7 +160,10 @@ CREATE TABLE issues (
   linear_created_at timestamptz,
   resolved_at timestamptz,
   muted_at timestamptz,
+  muted_until timestamptz,
   last_regressed_at timestamptz,
+  slack_channel text,
+  slack_ts text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (organisation_id, public_id),
@@ -166,14 +179,19 @@ CREATE UNIQUE INDEX issues_unassigned_fingerprint_uidx
 CREATE INDEX issues_org_last_seen_idx ON issues (organisation_id, last_seen DESC);
 CREATE INDEX issues_project_last_seen_idx ON issues (project_id, last_seen DESC);
 CREATE INDEX issues_environments_gin ON issues USING gin (environments);
+CREATE INDEX issues_assignee_idx ON issues (assignee_id) WHERE assignee_id IS NOT NULL;
+CREATE INDEX issues_muted_until_idx ON issues (organisation_id, muted_until)
+  WHERE status = 'muted' AND muted_until IS NOT NULL;
 
 CREATE TABLE issue_history (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   issue_id uuid NOT NULL REFERENCES issues (id) ON DELETE CASCADE,
   kind text NOT NULL CHECK (kind IN (
-    'first_seen', 'resolved', 'unresolved', 'muted', 'unmuted', 'regression'
+    'first_seen', 'resolved', 'unresolved', 'muted', 'unmuted', 'regression',
+    'assigned', 'unassigned', 'moved'
   )),
   actor_id uuid REFERENCES users (id) ON DELETE SET NULL,
+  detail jsonb,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 

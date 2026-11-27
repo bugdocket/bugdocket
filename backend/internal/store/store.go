@@ -62,10 +62,19 @@ func wrap(op string, err error) error {
 }
 
 type Store struct {
-	pool *pgxpool.Pool
+	pool    *pgxpool.Pool
+	secrets *SecretBox
 }
 
 func Connect(ctx context.Context, url string) (*Store, error) {
+	secret, err := ResolveSecretKey()
+	if err != nil {
+		return nil, wrap("secret key", err)
+	}
+	box, err := NewSecretBox(secret)
+	if err != nil {
+		return nil, wrap("secret key", err)
+	}
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, wrap("parse database url", err)
@@ -78,7 +87,7 @@ func Connect(ctx context.Context, url string) (*Store, error) {
 		pool.Close()
 		return nil, wrap("ping database", err)
 	}
-	return &Store{pool: pool}, nil
+	return &Store{pool: pool, secrets: box}, nil
 }
 
 func (s *Store) Close() { s.pool.Close() }
@@ -253,10 +262,14 @@ func (s *Store) CompleteSetup(ctx context.Context, userID string, in SetupInput,
 	if _, err := tx.Exec(ctx, `UPDATE organisations SET default_project_id = $1 WHERE id = $2`, projectID, orgID); err != nil {
 		return out, u, err
 	}
+	sealed, err := s.sealSecret(sec)
+	if err != nil {
+		return out, u, err
+	}
 	var dsnID int
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO ingest_keys (organisation_id, name, public_key, secret_key)
-		VALUES ($1, 'Default', $2, $3) RETURNING dsn_id`, orgID, pub, sec).Scan(&dsnID); err != nil {
+		VALUES ($1, 'Default', $2, $3) RETURNING dsn_id`, orgID, pub, sealed).Scan(&dsnID); err != nil {
 		return out, u, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -565,7 +578,11 @@ func (s *Store) ListIngestKeys(ctx context.Context, orgID, publicURL string) ([]
 		if err := rows.Scan(&k.ID, &k.Name, &k.DSNID, &k.PublicKey, &secret); err != nil {
 			return nil, err
 		}
-		k.DSN = formatDSN(publicURL, k.PublicKey, secret, k.DSNID)
+		plain, err := s.openSecret(secret)
+		if err != nil {
+			return nil, err
+		}
+		k.DSN = formatDSN(publicURL, k.PublicKey, plain, k.DSNID)
 		out = append(out, k)
 	}
 	return out, rows.Err()
@@ -584,7 +601,11 @@ func (s *Store) GetIngestKey(ctx context.Context, orgID, keyID, publicURL string
 	if err != nil {
 		return k, err
 	}
-	k.DSN = formatDSN(publicURL, k.PublicKey, secret, k.DSNID)
+	plain, err := s.openSecret(secret)
+	if err != nil {
+		return k, err
+	}
+	k.DSN = formatDSN(publicURL, k.PublicKey, plain, k.DSNID)
 	return k, nil
 }
 

@@ -7,8 +7,6 @@ import (
 	"testing"
 
 	"bugdocket/migrations"
-
-	"github.com/pressly/goose/v3"
 )
 
 func TestMigrateAppliesAllAndIsIdempotent(t *testing.T) {
@@ -40,37 +38,26 @@ func TestMigrateAppliesAllAndIsIdempotent(t *testing.T) {
 	}
 }
 
-func TestMigrateUpgradeFromV1(t *testing.T) {
+func TestMigrateDay1HasCurrentSchema(t *testing.T) {
 	url := newDatabase(t)
 	ctx := context.Background()
-	db, err := sql.Open("pgx", url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.UpTo(ctx, 1); err != nil {
-		t.Fatal(err)
-	}
-	if hasColumn(t, url, "issues", "muted_until") {
-		t.Fatal("muted_until should not exist after 001")
-	}
-	if hasColumn(t, url, "issue_history", "detail") {
-		t.Fatal("issue_history.detail should not exist after 001")
-	}
 	if err := Migrate(ctx, url); err != nil {
-		t.Fatal("upgrade migrate:", err)
+		t.Fatal(err)
 	}
-	if !hasColumn(t, url, "issues", "muted_until") {
-		t.Fatal("expected issues.muted_until after upgrade")
+	for _, col := range [][2]string{
+		{"users", "must_change_password"},
+		{"issues", "muted_until"},
+		{"issues", "slack_ts"},
+		{"issue_history", "detail"},
+		{"organisations", "slack_bot_token"},
+		{"organisations", "slack_notify_muted"},
+		{"projects", "slack_quiet_environments"},
+	} {
+		if !hasColumn(t, url, col[0], col[1]) {
+			t.Fatalf("expected %s.%s in 001", col[0], col[1])
+		}
 	}
-	if !hasColumn(t, url, "issue_history", "detail") {
-		t.Fatal("expected issue_history.detail after upgrade")
-	}
-	if got, want := gooseVersion(t, url), int64(migrationCount(t)); got != want {
+	if got, want := gooseVersion(t, url), int64(1); got != want {
 		t.Fatalf("goose version %d, want %d", got, want)
 	}
 }

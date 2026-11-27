@@ -97,8 +97,8 @@ erDiagram
         uuid issue_id FK
         text kind
         uuid actor_id FK
-        timestamptz created_at
         jsonb detail
+        timestamptz created_at
     }
     issues {
         uuid id PK
@@ -127,26 +127,26 @@ erDiagram
         timestamptz linear_created_at
         timestamptz resolved_at
         timestamptz muted_at
-        timestamptz last_regressed_at
-        timestamptz created_at
-        timestamptz updated_at
         timestamptz muted_until
+        timestamptz last_regressed_at
         text slack_channel
         text slack_ts
+        timestamptz created_at
+        timestamptz updated_at
     }
     organisations {
         uuid id PK
         text name
         text linear_api_key
-        uuid default_project_id FK
-        integer next_unassigned_short_id
-        timestamptz created_at
-        timestamptz updated_at
         text slack_bot_token
         text slack_channel_id
         boolean slack_notify_resolved
         boolean slack_notify_assigned
         boolean slack_notify_muted
+        uuid default_project_id FK
+        integer next_unassigned_short_id
+        timestamptz created_at
+        timestamptz updated_at
     }
     projects {
         uuid id PK
@@ -156,14 +156,14 @@ erDiagram
         text slug
         text key
         integer next_short_id
-        timestamptz archived_at
-        timestamptz created_at
-        timestamptz updated_at
         text slack_channel_id
         text_array slack_quiet_environments
         boolean slack_notify_resolved
         boolean slack_notify_assigned
         boolean slack_notify_muted
+        timestamptz archived_at
+        timestamptz created_at
+        timestamptz updated_at
     }
     routing_rules {
         uuid id PK
@@ -210,9 +210,9 @@ erDiagram
         bytea avatar
         text avatar_type
         timestamptz disabled_at
+        boolean must_change_password
         timestamptz created_at
         timestamptz updated_at
-        boolean must_change_password
     }
     users ||--o{ api_tokens : user_id
     issues ||--o{ events : issue_id

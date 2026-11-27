@@ -21,6 +21,10 @@ func main() {
 		log.Error("database url", "err", err)
 		os.Exit(1)
 	}
+	if _, err := store.ResolveSecretKey(); err != nil {
+		log.Error("secret key", "err", err)
+		os.Exit(1)
+	}
 	publicURL := getenv("PUBLIC_URL", "http://127.0.0.1:8080")
 	listen := getenv("LISTEN", "127.0.0.1:8080")
 	frontend := getenv("FRONTEND_ORIGIN", "http://localhost:5173")

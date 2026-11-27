@@ -32,6 +32,9 @@ var (
 )
 
 func TestMain(m *testing.M) {
+	if os.Getenv("SECRET_KEY") == "" {
+		_ = os.Setenv("SECRET_KEY", "test-secret-key-not-for-production-use")
+	}
 	code := m.Run()
 	if pgStore != nil {
 		pgStore.Close()

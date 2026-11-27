@@ -39,7 +39,16 @@ func (s *Store) GetOrg(ctx context.Context, orgID string) (Organisation, error) 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, ErrNotFound
 	}
-	return o, err
+	if err != nil {
+		return o, err
+	}
+	if o.LinearAPIKey, err = s.openSecretPtr(o.LinearAPIKey); err != nil {
+		return o, err
+	}
+	if o.SlackBotToken, err = s.openSecretPtr(o.SlackBotToken); err != nil {
+		return o, err
+	}
+	return o, nil
 }
 
 func (s *Store) UpdateOrg(ctx context.Context, orgID, name string, defaultProjectID, linearAPIKey, slackBotToken, slackChannelID *string, slackNotifyResolved, slackNotifyAssigned, slackNotifyMuted bool) (Organisation, error) {
@@ -68,7 +77,15 @@ func (s *Store) UpdateOrg(ctx context.Context, orgID, name string, defaultProjec
 			return Organisation{}, badRequest("default project is archived")
 		}
 	}
-	_, err := s.pool.Exec(ctx, `
+	encLinear, err := s.sealSecretArg(linearAPIKey)
+	if err != nil {
+		return Organisation{}, err
+	}
+	encSlack, err := s.sealSecretArg(slackBotToken)
+	if err != nil {
+		return Organisation{}, err
+	}
+	_, err = s.pool.Exec(ctx, `
 		UPDATE organisations SET
 			name = $2,
 			default_project_id = $3,
@@ -80,7 +97,7 @@ func (s *Store) UpdateOrg(ctx context.Context, orgID, name string, defaultProjec
 			slack_notify_muted = $9,
 			updated_at = now()
 		WHERE id = $1`,
-		orgID, strings.TrimSpace(name), nilIfEmptyPtr(defaultProjectID), nilIfEmptyPtr(linearAPIKey), nilIfEmptyPtr(slackBotToken), nullIfEmpty(channel), slackNotifyResolved, slackNotifyAssigned, slackNotifyMuted)
+		orgID, strings.TrimSpace(name), nilIfEmptyPtr(defaultProjectID), encLinear, encSlack, nullIfEmpty(channel), slackNotifyResolved, slackNotifyAssigned, slackNotifyMuted)
 	if err != nil {
 		return Organisation{}, err
 	}
@@ -869,17 +886,20 @@ func (s *Store) CreateIngestKey(ctx context.Context, orgID, name, publicURL stri
 	if err != nil {
 		return IngestKey{}, err
 	}
-	var k IngestKey
-	var secret string
-	err = s.pool.QueryRow(ctx, `
-		INSERT INTO ingest_keys (organisation_id, name, public_key, secret_key)
-		VALUES ($1, $2, $3, $4)
-		RETURNING id, name, dsn_id, public_key, secret_key`,
-		orgID, name, pub, sec).Scan(&k.ID, &k.Name, &k.DSNID, &k.PublicKey, &secret)
+	sealed, err := s.sealSecret(sec)
 	if err != nil {
 		return IngestKey{}, err
 	}
-	k.DSN = formatDSN(publicURL, k.PublicKey, secret, k.DSNID)
+	var k IngestKey
+	err = s.pool.QueryRow(ctx, `
+		INSERT INTO ingest_keys (organisation_id, name, public_key, secret_key)
+		VALUES ($1, $2, $3, $4)
+		RETURNING id, name, dsn_id, public_key`,
+		orgID, name, pub, sealed).Scan(&k.ID, &k.Name, &k.DSNID, &k.PublicKey)
+	if err != nil {
+		return IngestKey{}, err
+	}
+	k.DSN = formatDSN(publicURL, k.PublicKey, sec, k.DSNID)
 	return k, nil
 }
 

@@ -8,6 +8,8 @@ cd "$ROOT"
 
 # shellcheck source=dev-postgres.sh
 . "$ROOT/scripts/dev-postgres.sh"
+# shellcheck source=dev-secret.sh
+. "$ROOT/scripts/dev-secret.sh"
 
 API_HOST=127.0.0.1
 API_PORT=8080
@@ -66,6 +68,7 @@ echo "API  http://127.0.0.1:8080  (Swagger /swagger/)"
 (
   cd "$ROOT/backend"
   export DATABASE_URL
+  export SECRET_KEY
   export PUBLIC_URL="${PUBLIC_URL:-http://127.0.0.1:8080}"
   export FRONTEND_ORIGIN="${FRONTEND_ORIGIN:-http://localhost:5173}"
   exec go run ./cmd/server
