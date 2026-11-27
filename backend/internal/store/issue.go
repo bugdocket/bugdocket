@@ -606,6 +606,17 @@ func (s *Store) AssignIssue(ctx context.Context, user User, publicID string, ass
 			return issue, nil, badRequest("person is not assignable on this project")
 		}
 	}
+	var prev Person
+	if person == nil && issue.AssigneeID != nil {
+		err := s.pool.QueryRow(ctx, `SELECT id, name, email FROM users WHERE organisation_id = $1 AND id = $2`,
+			user.OrganisationID, *issue.AssigneeID).Scan(&prev.ID, &prev.Name, &prev.Email)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return issue, nil, err
+		}
+		if err != nil {
+			prev.ID = *issue.AssigneeID
+		}
+	}
 	now := time.Now().UTC()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -622,7 +633,7 @@ func (s *Store) AssignIssue(ctx context.Context, user User, publicID string, ass
 		kind = "assigned"
 		detail = map[string]any{"assignee_id": person.ID, "assignee_name": person.Name, "assignee_email": person.Email}
 	} else if issue.AssigneeID != nil {
-		detail = map[string]any{"assignee_id": *issue.AssigneeID, "assignee_name": strVal(issue.AssigneeName), "assignee_email": strVal(issue.AssigneeEmail)}
+		detail = map[string]any{"assignee_id": prev.ID, "assignee_name": prev.Name, "assignee_email": prev.Email}
 	}
 	actor := user.ID
 	if err := insertHistoryDetail(ctx, tx, issue.ID, kind, &actor, now, detail); err != nil {
@@ -799,13 +810,6 @@ func sameOpt(a, b *string) bool {
 		return false
 	}
 	return *a == *b
-}
-
-func strVal(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
 }
 
 func uniquePublicIDs(ids []string) []string {

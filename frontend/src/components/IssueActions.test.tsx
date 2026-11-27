@@ -10,6 +10,7 @@ vi.mock('@/lib/api', () => ({
     issueAssignees: vi.fn(),
     projects: vi.fn(),
     patchIssue: vi.fn(),
+    users: vi.fn(),
   },
 }))
 
@@ -52,6 +53,7 @@ describe('IssueActions', () => {
     vi.mocked(api.issueAssignees).mockResolvedValue([{ id: 'p1', name: 'Nick', email: 'n@x' }])
     vi.mocked(api.projects).mockResolvedValue([])
     vi.mocked(api.patchIssue).mockResolvedValue(issue())
+    vi.mocked(api.users).mockResolvedValue([])
   })
 
   it('keeps resolve, mute, and assign behind Actions', async () => {

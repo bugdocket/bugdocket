@@ -1594,7 +1594,7 @@ components:
           type: boolean
     UserAdmin:
       type: object
-      required: [id, name, email, role, disabled, team_ids, team_names, created_at]
+      required: [id, name, email, role, disabled, has_avatar, team_ids, team_names, created_at]
       properties:
         id:
           type: string
@@ -1607,6 +1607,8 @@ components:
           type: string
           enum: [owner, member]
         disabled:
+          type: boolean
+        has_avatar:
           type: boolean
         team_ids:
           type: array
@@ -1979,14 +1981,6 @@ components:
         assignee_id:
           type: string
           nullable: true
-        assignee_name:
-          type: string
-          nullable: true
-        assignee_email:
-          type: string
-          nullable: true
-        assignee_has_avatar:
-          type: boolean
         fingerprint:
           type: string
         muted_until:

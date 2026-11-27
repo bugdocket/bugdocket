@@ -524,9 +524,6 @@ type Issue struct {
 	Environments          []string   `json:"environments"`
 	Handled               bool       `json:"handled"`
 	AssigneeID            *string    `json:"assignee_id"`
-	AssigneeName          *string    `json:"assignee_name"`
-	AssigneeEmail         *string    `json:"assignee_email"`
-	AssigneeHasAvatar     bool       `json:"assignee_has_avatar"`
 	Fingerprint           string     `json:"fingerprint"`
 	MutedUntil            *time.Time `json:"muted_until"`
 }
@@ -886,12 +883,10 @@ const issueSelect = `
 		SELECT i.id, i.public_id, i.project_id, p.name, p.key, t.name, i.status, i.title,
 		       i.exception_type, i.culprit, i.level, i.count, i.count_in_current_release,
 		       i.first_seen, i.last_seen, i.first_release, i.last_release, i.last_environment,
-		       i.environments, i.handled, i.assignee_id, au.name, au.email, au.avatar IS NOT NULL,
-		       i.fingerprint, i.muted_until
+		       i.environments, i.handled, i.assignee_id, i.fingerprint, i.muted_until
 		FROM issues i
 		LEFT JOIN projects p ON p.id = i.project_id
-		LEFT JOIN teams t ON t.id = p.team_id
-		LEFT JOIN users au ON au.id = i.assignee_id`
+		LEFT JOIN teams t ON t.id = p.team_id`
 
 func scanIssues(rows pgx.Rows) ([]Issue, error) {
 	var out []Issue
@@ -901,8 +896,7 @@ func scanIssues(rows pgx.Rows) ([]Issue, error) {
 			&i.ID, &i.PublicID, &i.ProjectID, &i.ProjectName, &i.ProjectKey, &i.TeamName, &i.Status, &i.Title,
 			&i.ExceptionType, &i.Culprit, &i.Level, &i.Count, &i.CountInCurrentRelease,
 			&i.FirstSeen, &i.LastSeen, &i.FirstRelease, &i.LastRelease, &i.LastEnvironment,
-			&i.Environments, &i.Handled, &i.AssigneeID, &i.AssigneeName, &i.AssigneeEmail, &i.AssigneeHasAvatar,
-			&i.Fingerprint, &i.MutedUntil,
+			&i.Environments, &i.Handled, &i.AssigneeID, &i.Fingerprint, &i.MutedUntil,
 		); err != nil {
 			return nil, err
 		}

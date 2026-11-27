@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -10,7 +11,7 @@ import { IssueInspector } from '@/components/IssueInspector'
 import { StatusPill } from '@/components/StatusPill'
 import { UserAvatar } from '@/components/UserAvatar'
 import { useIsMobile } from '@/hooks/use-mobile'
-import type { Issue, IssueBulkActionResult } from '@/lib/api'
+import { api, type Issue, type IssueBulkActionResult } from '@/lib/api'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatCompactWhen, formatWhen } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -58,6 +59,8 @@ export function IssueList({
   const [selected, setSelected] = useState<Map<string, Issue>>(() => new Map())
   const [bulkMessage, setBulkMessage] = useState<string | null>(null)
 
+  const people = useQuery({ queryKey: ['users'], queryFn: api.users })
+  const peopleById = useMemo(() => new Map((people.data ?? []).map((u) => [u.id, u])), [people.data])
   const rows = issues ?? EMPTY_ISSUES
   const pageIds = useMemo(() => rows.map((i) => i.public_id), [rows])
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
@@ -165,6 +168,7 @@ export function IssueList({
           </div>
           {rows.map((issue) => {
             const active = !mobile && preview?.id === issue.id
+            const person = issue.assignee_id ? peopleById.get(issue.assignee_id) : undefined
             return (
               <div
                 key={issue.id}
@@ -201,9 +205,9 @@ export function IssueList({
                 <span className="hidden md:flex md:justify-end">
                   {issue.assignee_id ? (
                     <UserAvatar
-                      name={issue.assignee_name ?? undefined}
-                      email={issue.assignee_email ?? undefined}
-                      hasAvatar={issue.assignee_has_avatar}
+                      name={person?.name}
+                      email={person?.email}
+                      hasAvatar={person?.has_avatar}
                       src={`/api/users/${issue.assignee_id}/avatar`}
                       tone="page"
                       className="size-6 text-[10px]"

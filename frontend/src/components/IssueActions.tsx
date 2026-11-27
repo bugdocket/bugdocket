@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { api, type Issue, type IssuePatch, type Person } from '@/lib/api'
+import { api, type Issue, type IssuePatch, type Person, type UserAdmin } from '@/lib/api'
 import { muteChoices, mutedUntilISO, type MuteChoice, type MuteUnit } from '@/lib/mute'
 
 type DialogKind = 'assign' | 'move' | 'mute' | null
@@ -23,16 +23,18 @@ function personLabel(name: string, email: string) {
   return n || email
 }
 
-function assigneeOptions(issues: Issue[], people: Person[] | undefined) {
+function assigneeOptions(issues: Issue[], people: Person[] | undefined, users: UserAdmin[] | undefined) {
   const opts = [
     { value: '', label: 'Unassigned' },
     ...(people ?? []).map((p) => ({ value: p.id, label: personLabel(p.name, p.email) })),
   ]
+  const byId = new Map((users ?? []).map((u) => [u.id, u]))
   for (const issue of issues) {
     if (issue.assignee_id && !opts.some((o) => o.value === issue.assignee_id)) {
+      const u = byId.get(issue.assignee_id)
       opts.push({
         value: issue.assignee_id,
-        label: personLabel(issue.assignee_name ?? '', issue.assignee_email ?? '') || 'Assigned',
+        label: personLabel(u?.name ?? '', u?.email ?? '') || 'Assigned',
       })
     }
   }
@@ -185,6 +187,7 @@ export function AssignPersonDialog({
     queryFn: () => intersectAssignees(issues),
     enabled: open && issues.length > 0,
   })
+  const users = useQuery({ queryKey: ['users'], queryFn: api.users, enabled: open && issues.length > 0 })
   const initialAssignee = sharedAssigneeId(issues)
   const [assigneeId, setAssigneeId] = useState(initialAssignee)
   useEffect(() => {
@@ -209,7 +212,7 @@ export function AssignPersonDialog({
               aria-label="Person"
               value={assigneeId}
               onValueChange={setAssigneeId}
-              options={assigneeOptions(issues, people.data)}
+              options={assigneeOptions(issues, people.data, users.data)}
             />
           </Field>
           {error ? <p className="text-sm text-destructive">{error}</p> : null}

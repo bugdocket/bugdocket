@@ -93,6 +93,7 @@ type UserAdmin struct {
 	Email     string    `json:"email"`
 	Role      string    `json:"role"`
 	Disabled  bool      `json:"disabled"`
+	HasAvatar bool      `json:"has_avatar"`
 	TeamIDs   []string  `json:"team_ids"`
 	TeamNames []string  `json:"team_names"`
 	CreatedAt time.Time `json:"created_at"`
@@ -100,7 +101,7 @@ type UserAdmin struct {
 
 func (s *Store) ListUsers(ctx context.Context, orgID string) ([]UserAdmin, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT u.id, u.name, u.email, u.role, u.disabled_at IS NOT NULL, u.created_at,
+		SELECT u.id, u.name, u.email, u.role, u.disabled_at IS NOT NULL, u.avatar IS NOT NULL, u.created_at,
 			coalesce(array_agg(t.id::text) FILTER (WHERE t.id IS NOT NULL), '{}'),
 			coalesce(array_agg(t.name) FILTER (WHERE t.id IS NOT NULL), '{}')
 		FROM users u
@@ -116,7 +117,7 @@ func (s *Store) ListUsers(ctx context.Context, orgID string) ([]UserAdmin, error
 	out := []UserAdmin{}
 	for rows.Next() {
 		var u UserAdmin
-		if err := rows.Scan(&u.ID, &u.Name, &u.Email, &u.Role, &u.Disabled, &u.CreatedAt, &u.TeamIDs, &u.TeamNames); err != nil {
+		if err := rows.Scan(&u.ID, &u.Name, &u.Email, &u.Role, &u.Disabled, &u.HasAvatar, &u.CreatedAt, &u.TeamIDs, &u.TeamNames); err != nil {
 			return nil, err
 		}
 		out = append(out, u)

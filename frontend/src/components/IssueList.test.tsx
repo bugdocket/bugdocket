@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Issue } from '@/lib/api'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { IssueList, projectKeyFromPath } from './IssueList'
@@ -25,12 +25,13 @@ vi.mock('@/lib/api', () => ({
     patchIssues: vi.fn(),
     issueAssignees: vi.fn(),
     projects: vi.fn(),
+    users: vi.fn(),
   },
 }))
 
 import { api } from '@/lib/api'
 
-function issue(n: number): Issue {
+function issue(n: number, over: Partial<Issue> = {}): Issue {
   return {
     id: `i${n}`,
     public_id: `APP-${n}`,
@@ -43,6 +44,7 @@ function issue(n: number): Issue {
     environments: ['production'],
     handled: false,
     fingerprint: `fp${n}`,
+    ...over,
   }
 }
 
@@ -103,6 +105,10 @@ function renderList(
 }
 
 afterEach(cleanup)
+
+beforeEach(() => {
+  vi.mocked(api.users).mockResolvedValue([])
+})
 
 describe('projectKeyFromPath', () => {
   it('reads the project key from a project issues URL', () => {
@@ -208,6 +214,26 @@ describe('IssueList bulk selection', () => {
       ids: ['APP-1', 'APP-3'],
       status: 'resolved',
     })
+  })
+})
+
+describe('IssueList assignee', () => {
+  it('shows the assignee from the users directory', async () => {
+    vi.mocked(api.users).mockResolvedValue([
+      {
+        id: 'u1',
+        name: 'Jane Doe',
+        email: 'jane@example.com',
+        role: 'member',
+        disabled: false,
+        has_avatar: false,
+        team_ids: [],
+        team_names: [],
+        created_at: '2026-01-01T00:00:00Z',
+      },
+    ])
+    renderList({ issues: [issue(1, { assignee_id: 'u1' })] })
+    expect(await screen.findByTitle('Jane Doe')).toBeInTheDocument()
   })
 })
 

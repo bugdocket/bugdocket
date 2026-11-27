@@ -10,6 +10,7 @@ vi.mock('@/lib/api', () => ({
     issueAssignees: vi.fn(),
     projects: vi.fn(),
     patchIssues: vi.fn(),
+    users: vi.fn(),
   },
 }))
 
@@ -55,6 +56,7 @@ describe('IssueBulkActions', () => {
     vi.mocked(api.issueAssignees).mockResolvedValue([{ id: 'p1', name: 'Nick', email: 'n@x' }])
     vi.mocked(api.projects).mockResolvedValue([])
     vi.mocked(api.patchIssues).mockResolvedValue({ updated: 2, skipped: [], errors: [] })
+    vi.mocked(api.users).mockResolvedValue([])
   })
 
   it('lists resolve and unmute when the selection is mixed', async () => {

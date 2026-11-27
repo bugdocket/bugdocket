@@ -741,6 +741,7 @@ export interface components {
             /** @enum {string} */
             role: "owner" | "member";
             disabled: boolean;
+            has_avatar: boolean;
             team_ids: string[];
             team_names: string[];
             /** Format: date-time */
@@ -914,9 +915,6 @@ export interface components {
             environments: string[];
             handled: boolean;
             assignee_id?: string | null;
-            assignee_name?: string | null;
-            assignee_email?: string | null;
-            assignee_has_avatar?: boolean;
             fingerprint: string;
             /** Format: date-time */
             muted_until?: string | null;

@@ -259,8 +259,8 @@ func TestAssignAndMoveIssue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.AssigneeEmail == nil || *got.AssigneeEmail != eng.Email {
-		t.Fatalf("assigned email %#v", got.AssigneeEmail)
+	if got.AssigneeID == nil || *got.AssigneeID != eng.ID {
+		t.Fatalf("assignee %#v", got.AssigneeID)
 	}
 	again, _, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", &eng.ID)
 	if err != nil || again.AssigneeID == nil || *again.AssigneeID != eng.ID {
@@ -269,6 +269,21 @@ func TestAssignAndMoveIssue(t *testing.T) {
 	cleared, _, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", nil)
 	if err != nil || cleared.AssigneeID != nil {
 		t.Fatalf("unassign: %v %#v", err, cleared.AssigneeID)
+	}
+	unassign := in.detail("APP-1").History[0]
+	if unassign.Kind != "unassigned" {
+		t.Fatalf("unassign history %s", unassign.Kind)
+	}
+	var who struct {
+		AssigneeID    string `json:"assignee_id"`
+		AssigneeName  string `json:"assignee_name"`
+		AssigneeEmail string `json:"assignee_email"`
+	}
+	if err := json.Unmarshal(unassign.Detail, &who); err != nil {
+		t.Fatal(err)
+	}
+	if who.AssigneeID != eng.ID || who.AssigneeEmail != eng.Email {
+		t.Fatalf("unassign detail %+v", who)
 	}
 	bogus := "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 	if _, _, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", &bogus); !errors.Is(err, ErrBadRequest) {
