@@ -1,7 +1,7 @@
 # App image only. Postgres is a separate container.
 # Runtime is scratch: one static binary + UI files + CA certs.
 
-FROM node:22-alpine AS ui
+FROM node:26-alpine AS ui
 WORKDIR /ui
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
