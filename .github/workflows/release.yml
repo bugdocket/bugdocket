@@ -1,8 +1,12 @@
 name: Release
 
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version without a leading v (for example 0.2.0)
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -27,8 +31,9 @@ jobs:
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
         run: |
-          version="0.1.${GITHUB_RUN_NUMBER}"
+          version="${VERSION#v}"
           gh release create "v${version}" --title "v${version}" --generate-notes
 
   image:
@@ -42,9 +47,10 @@ jobs:
       - name: Publish image
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          version="v0.1.${GITHUB_RUN_NUMBER}"
+          version="v${VERSION#v}"
           short="sha-${GITHUB_SHA:0:12}"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker build \
