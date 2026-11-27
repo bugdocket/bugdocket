@@ -12,11 +12,11 @@ make dev
 
 From the workspace root: `make -C bugdocket dev`. Ctrl+C or `make stop` stops the API and UI; local Postgres stays up.
 
-To use your own database instead:
+To pin `DATABASE_URL` and `SECRET_KEY` without exporting them in the shell, put them in `bugdocket/.env` or the workspace parent `.env` (both gitignored). `bugdocket/.env` wins over the parent file; variables already in the environment win over both.
 
-```bash
-export DATABASE_URL='postgres://USER:PASSWORD@127.0.0.1:5432/bugdocket'
-make dev
+```
+DATABASE_URL='postgres://USER:PASSWORD@127.0.0.1:5432/bugdocket?sslmode=disable'
+SECRET_KEY='at-least-32-characters-long-secret'
 ```
 
 - UI: http://localhost:5173

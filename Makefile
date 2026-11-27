@@ -19,7 +19,7 @@ generate-api:
 	cd frontend && npm run generate:api
 
 erd:
-	. ./scripts/dev-postgres.sh && cd backend && go run ./cmd/erd
+	. ./scripts/dev-env.sh && . ./scripts/dev-postgres.sh && cd backend && go run ./cmd/erd
 
 help:
 	@echo "make dev           API (:8080) + UI (:5173); local Postgres/SECRET_KEY if unset"

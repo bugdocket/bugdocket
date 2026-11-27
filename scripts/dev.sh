@@ -6,6 +6,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+# shellcheck source=dev-env.sh
+. "$ROOT/scripts/dev-env.sh"
 # shellcheck source=dev-postgres.sh
 . "$ROOT/scripts/dev-postgres.sh"
 # shellcheck source=dev-secret.sh
