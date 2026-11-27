@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IssuesPage } from './IssuesPage'
@@ -11,6 +11,8 @@ vi.mock('@/components/Shell', () => ({
 vi.mock('@/components/IssueList', () => ({
   IssueList: () => <div>list</div>,
   DEFAULT_PAGE_SIZE: 25,
+  DEFAULT_SORT: 'last_seen',
+  DEFAULT_ORDER: 'desc',
 }))
 
 vi.mock('@/lib/api', () => ({
@@ -54,7 +56,47 @@ describe('IssuesPage filters', () => {
     const project = await screen.findByRole('button', { name: 'Project' })
     expect(project).toHaveTextContent('Unassigned')
     expect(screen.getByRole('button', { name: 'Assignee' })).toHaveTextContent('Unassigned')
-    expect(api.issues).toHaveBeenCalledWith(['open'], ['production'], ['unassigned'], ['unassigned'], 1, 25)
+    expect(api.issues).toHaveBeenCalledWith(
+      ['open'],
+      ['production'],
+      ['unassigned'],
+      ['unassigned'],
+      1,
+      25,
+      '',
+      'last_seen',
+      'desc',
+    )
+  })
+
+  it('sends q after the search box debounce', async () => {
+    renderPage()
+    const input = await screen.findByRole('textbox', { name: 'Search issues' })
+    fireEvent.change(input, { target: { value: 'APP-1' } })
+    expect(api.issues).not.toHaveBeenCalledWith(
+      ['open'],
+      ['production'],
+      [],
+      [],
+      1,
+      25,
+      'APP-1',
+      'last_seen',
+      'desc',
+    )
+    await waitFor(() =>
+      expect(api.issues).toHaveBeenCalledWith(
+        ['open'],
+        ['production'],
+        [],
+        [],
+        1,
+        25,
+        'APP-1',
+        'last_seen',
+        'desc',
+      ),
+    )
   })
 })
 

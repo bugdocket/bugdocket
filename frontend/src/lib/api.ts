@@ -105,16 +105,23 @@ export const api = {
     assignee?: string | string[],
     page = 1,
     pageSize = 25,
+    q = '',
+    sort = 'last_seen',
+    order = 'desc',
   ) => {
-    const q = new URLSearchParams({
+    const params = new URLSearchParams({
       page: String(page),
       page_size: String(pageSize),
+      sort,
+      order,
     })
-    for (const s of asQueryList(status)) q.append('status', s)
-    for (const e of asQueryList(env)) q.append('env', e)
-    for (const key of asQueryList(project)) q.append('project', key)
-    for (const id of asQueryList(assignee)) q.append('assignee', id)
-    return req<IssueList>(`/api/issues?${q}`)
+    for (const s of asQueryList(status)) params.append('status', s)
+    for (const e of asQueryList(env)) params.append('env', e)
+    for (const key of asQueryList(project)) params.append('project', key)
+    for (const id of asQueryList(assignee)) params.append('assignee', id)
+    const trimmed = q.trim()
+    if (trimmed) params.set('q', trimmed)
+    return req<IssueList>(`/api/issues?${params}`)
   },
   issue: (id: string) => req<Issue>(`/api/issues/${id}`),
   issueDetail: (id: string, event?: string) => {

@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { SelectBox } from '@/components/Field'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { IssueBulkActions, bulkError } from '@/components/IssueBulkActions'
 import { IssueInspector } from '@/components/IssueInspector'
 import { StatusPill } from '@/components/StatusPill'
@@ -17,10 +18,11 @@ import { formatCompactWhen, formatWhen } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
 export const DEFAULT_PAGE_SIZE = 25
+export const DEFAULT_SORT = 'last_seen'
+export const DEFAULT_ORDER = 'desc'
 const PAGE_SIZE_OPTIONS = [10, 25, 50]
 const EMPTY_ISSUES: Issue[] = []
-const rowCols =
-  'grid-cols-[1.75rem_4.5rem_minmax(0,1fr)_auto] md:grid-cols-[1.75rem_4.5rem_minmax(0,1fr)_auto_1.75rem_2.75rem_3.25rem]'
+const DESC_FIRST = new Set(['last_seen', 'count'])
 
 export function projectKeyFromPath(pathname: string): string | undefined {
   const match = /^\/projects\/([^/]+)$/.exec(pathname)
@@ -31,13 +33,59 @@ function stopRow(e: { stopPropagation: () => void }) {
   e.stopPropagation()
 }
 
+function SortHead({
+  field,
+  label,
+  sort,
+  order,
+  onSortChange,
+  className,
+  align = 'left',
+}: {
+  field: string
+  label: string
+  sort: string
+  order: string
+  onSortChange?: (sort: string, order: string) => void
+  className?: string
+  align?: 'left' | 'right'
+}) {
+  const active = sort === field
+  const ariaSort = active ? (order === 'asc' ? 'ascending' : 'descending') : 'none'
+  return (
+    <TableHead className={className} aria-sort={ariaSort}>
+      <button
+        type="button"
+        className={cn('inline-flex items-center gap-1', align === 'right' && 'w-full justify-end')}
+        onClick={() => {
+          const fallback = DESC_FIRST.has(field) ? 'desc' : 'asc'
+          const nextOrder = !active ? fallback : order === 'asc' ? 'desc' : 'asc'
+          onSortChange?.(field, nextOrder)
+        }}
+      >
+        {label}
+        {active ? (
+          order === 'asc' ? (
+            <ChevronUp className="size-3.5" />
+          ) : (
+            <ChevronDown className="size-3.5" />
+          )
+        ) : null}
+      </button>
+    </TableHead>
+  )
+}
+
 export function IssueList({
   issues,
   total = 0,
   page = 1,
   pageSize = DEFAULT_PAGE_SIZE,
+  sort = DEFAULT_SORT,
+  order = DEFAULT_ORDER,
   onPageChange,
   onPageSizeChange,
+  onSortChange,
   loading,
   empty,
   hideProject,
@@ -46,8 +94,11 @@ export function IssueList({
   total?: number
   page?: number
   pageSize?: number
+  sort?: string
+  order?: string
   onPageChange?: (page: number) => void
   onPageSizeChange?: (pageSize: number) => void
+  onSortChange?: (sort: string, order: string) => void
   loading?: boolean
   empty: string
   hideProject?: boolean
@@ -156,85 +207,118 @@ export function IssueList({
       ) : null}
       <div className="flex min-w-0 items-start gap-3">
         <div className="min-w-0 flex-1 overflow-hidden rounded-lg border border-border bg-card">
-          <div className={cn('grid items-center gap-3 border-b border-border bg-background px-3 py-1.5', rowCols)}>
-            <span className="flex justify-center" onClick={stopRow} onPointerDown={stopRow}>
-              <Checkbox
-                checked={allChecked ? true : someChecked ? 'indeterminate' : false}
-                onCheckedChange={(value) => toggleAll(value === true)}
-                aria-label="Select all on this page"
-              />
-            </span>
-            <span className="col-span-3 text-xs text-muted-foreground md:col-span-6">Select all on this page</span>
-          </div>
-          {rows.map((issue) => {
-            const active = !mobile && preview?.id === issue.id
-            const person = issue.assignee_id ? peopleById.get(issue.assignee_id) : undefined
-            return (
-              <div
-                key={issue.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => onRow(issue)}
-                onDoubleClick={() => open(issue)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') open(issue)
-                }}
-                className={cn(
-                  'grid cursor-pointer items-center gap-3 border-b border-border px-3 py-2.5 last:border-b-0',
-                  rowCols,
-                  active && 'bg-navy-wash',
-                )}
-              >
-                <span className="flex justify-center" onClick={stopRow} onPointerDown={stopRow}>
-                  <Checkbox
-                    checked={selected.has(issue.public_id)}
-                    onCheckedChange={(value) => toggleOne(issue, value === true)}
-                    aria-label={`Select ${issue.public_id}`}
-                  />
-                </span>
-                <span className="font-mono text-xs text-primary">{issue.public_id}</span>
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium">{issue.title}</span>
-                  {hideProject ? null : (
-                    <Badge className="mt-0.5 max-w-full">
-                      <span className="truncate">{issue.project_name ?? 'Unassigned'}</span>
-                    </Badge>
-                  )}
-                </span>
-                <StatusPill status={issue.status} />
-                <span className="hidden md:flex md:justify-end">
-                  {issue.assignee_id ? (
-                    <UserAvatar
-                      name={person?.name}
-                      email={person?.email}
-                      hasAvatar={person?.has_avatar}
-                      src={`/api/users/${issue.assignee_id}/avatar`}
-                      tone="page"
-                      className="size-6 text-[10px]"
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="w-10">
+                  <span className="flex justify-center" onClick={stopRow} onPointerDown={stopRow}>
+                    <Checkbox
+                      checked={allChecked ? true : someChecked ? 'indeterminate' : false}
+                      onCheckedChange={(value) => toggleAll(value === true)}
+                      aria-label="Select all on this page"
                     />
-                  ) : (
-                    <span className="size-6" />
-                  )}
-                </span>
-                <span
-                  className={cn(
-                    'hidden text-right text-xs tabular-nums md:block',
-                    issue.status === 'open' ? 'font-medium text-accent' : 'text-muted-foreground',
-                  )}
-                >
-                  {issue.count}×
-                </span>
-                <span className="hidden text-right text-xs text-muted-foreground md:block">
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span>{formatCompactWhen(issue.last_seen)}</span>
-                    </TooltipTrigger>
-                    <TooltipContent>{formatWhen(issue.last_seen)}</TooltipContent>
-                  </Tooltip>
-                </span>
-              </div>
-            )
-          })}
+                  </span>
+                </TableHead>
+                <SortHead field="id" label="ID" sort={sort} order={order} onSortChange={onSortChange} />
+                <SortHead field="title" label="Title" sort={sort} order={order} onSortChange={onSortChange} />
+                <SortHead field="status" label="Status" sort={sort} order={order} onSortChange={onSortChange} />
+                <SortHead
+                  field="assignee"
+                  label="Assignee"
+                  sort={sort}
+                  order={order}
+                  onSortChange={onSortChange}
+                  className="hidden md:table-cell"
+                />
+                <SortHead
+                  field="count"
+                  label="Count"
+                  sort={sort}
+                  order={order}
+                  onSortChange={onSortChange}
+                  className="hidden md:table-cell"
+                  align="right"
+                />
+                <SortHead
+                  field="last_seen"
+                  label="Last seen"
+                  sort={sort}
+                  order={order}
+                  onSortChange={onSortChange}
+                  className="hidden md:table-cell"
+                  align="right"
+                />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((issue) => {
+                const active = !mobile && preview?.id === issue.id
+                const person = issue.assignee_id ? peopleById.get(issue.assignee_id) : undefined
+                return (
+                  <TableRow
+                    key={issue.id}
+                    tabIndex={0}
+                    onClick={() => onRow(issue)}
+                    onDoubleClick={() => open(issue)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') open(issue)
+                    }}
+                    className={cn('cursor-pointer', active && 'bg-navy-wash hover:bg-navy-wash')}
+                  >
+                    <TableCell>
+                      <span className="flex justify-center" onClick={stopRow} onPointerDown={stopRow}>
+                        <Checkbox
+                          checked={selected.has(issue.public_id)}
+                          onCheckedChange={(value) => toggleOne(issue, value === true)}
+                          aria-label={`Select ${issue.public_id}`}
+                        />
+                      </span>
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-primary">{issue.public_id}</TableCell>
+                    <TableCell className="max-w-0 min-w-40 whitespace-normal">
+                      <span className="block truncate text-sm font-medium">{issue.title}</span>
+                      {hideProject ? null : (
+                        <Badge className="mt-0.5 max-w-full">
+                          <span className="truncate">{issue.project_name ?? 'Unassigned'}</span>
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <StatusPill status={issue.status} />
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      {issue.assignee_id ? (
+                        <UserAvatar
+                          name={person?.name}
+                          email={person?.email}
+                          hasAvatar={person?.has_avatar}
+                          src={`/api/users/${issue.assignee_id}/avatar`}
+                          tone="page"
+                          className="size-6 text-[10px]"
+                        />
+                      ) : null}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        'hidden text-right text-xs tabular-nums md:table-cell',
+                        issue.status === 'open' ? 'font-medium text-accent' : 'text-muted-foreground',
+                      )}
+                    >
+                      {issue.count}×
+                    </TableCell>
+                    <TableCell className="hidden text-right text-xs text-muted-foreground md:table-cell">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span>{formatCompactWhen(issue.last_seen)}</span>
+                        </TooltipTrigger>
+                        <TooltipContent>{formatWhen(issue.last_seen)}</TooltipContent>
+                      </Tooltip>
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
         </div>
         {preview && !mobile ? <IssueInspector issue={preview} fromProject={fromProject} /> : null}
       </div>

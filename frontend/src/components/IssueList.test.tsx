@@ -53,8 +53,11 @@ function List(over: {
   total?: number
   page?: number
   pageSize?: number
+  sort?: string
+  order?: string
   onPageChange?: (page: number) => void
   onPageSizeChange?: (pageSize: number) => void
+  onSortChange?: (sort: string, order: string) => void
 }) {
   return (
     <IssueList
@@ -62,8 +65,11 @@ function List(over: {
       total={over.total ?? over.issues?.length ?? 1}
       page={over.page ?? 1}
       pageSize={over.pageSize ?? 25}
+      sort={over.sort}
+      order={over.order}
       onPageChange={over.onPageChange}
       onPageSizeChange={over.onPageSizeChange}
+      onSortChange={over.onSortChange}
       empty="none"
     />
   )
@@ -75,14 +81,18 @@ function renderList(
     total?: number
     page?: number
     pageSize?: number
+    sort?: string
+    order?: string
     onPageChange?: (page: number) => void
     onPageSizeChange?: (pageSize: number) => void
+    onSortChange?: (sort: string, order: string) => void
   } = {},
 ) {
   const onPageChange = over.onPageChange ?? vi.fn()
   const onPageSizeChange = over.onPageSizeChange ?? vi.fn()
+  const onSortChange = over.onSortChange ?? vi.fn()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const props = { ...over, onPageChange, onPageSizeChange }
+  const props = { ...over, onPageChange, onPageSizeChange, onSortChange }
   const view = render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
@@ -93,11 +103,18 @@ function renderList(
   return {
     onPageChange,
     onPageSizeChange,
+    onSortChange,
     rerender: (next: typeof over) =>
       view.rerender(
         <QueryClientProvider client={client}>
           <TooltipProvider>
-            <List {...props} {...next} onPageChange={onPageChange} onPageSizeChange={onPageSizeChange} />
+            <List
+              {...props}
+              {...next}
+              onPageChange={onPageChange}
+              onPageSizeChange={onPageSizeChange}
+              onSortChange={onSortChange}
+            />
           </TooltipProvider>
         </QueryClientProvider>,
       ),
@@ -234,6 +251,29 @@ describe('IssueList assignee', () => {
     ])
     renderList({ issues: [issue(1, { assignee_id: 'u1' })] })
     expect(await screen.findByTitle('Jane Doe')).toBeInTheDocument()
+  })
+})
+
+describe('IssueList headers', () => {
+  it('renders sortable column headers', () => {
+    renderList()
+    expect(screen.getByRole('columnheader', { name: 'ID' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Title' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Status' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Count' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Last seen' })).toHaveAttribute('aria-sort', 'descending')
+  })
+
+  it('asks to sort by count descending on the first click', () => {
+    const { onSortChange } = renderList()
+    fireEvent.click(screen.getByRole('button', { name: 'Count' }))
+    expect(onSortChange).toHaveBeenCalledWith('count', 'desc')
+  })
+
+  it('toggles the active column from desc to asc', () => {
+    const { onSortChange } = renderList({ sort: 'count', order: 'desc' })
+    fireEvent.click(screen.getByRole('button', { name: 'Count' }))
+    expect(onSortChange).toHaveBeenCalledWith('count', 'asc')
   })
 })
 

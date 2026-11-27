@@ -16,6 +16,8 @@ vi.mock('@/components/Shell', () => ({
 vi.mock('@/components/IssueList', () => ({
   IssueList: () => <div>list</div>,
   DEFAULT_PAGE_SIZE: 25,
+  DEFAULT_SORT: 'last_seen',
+  DEFAULT_ORDER: 'desc',
 }))
 
 vi.mock('@/lib/api', () => ({

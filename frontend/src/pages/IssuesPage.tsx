@@ -1,11 +1,12 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { FunnelX } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { DEFAULT_PAGE_SIZE, IssueList } from '@/components/IssueList'
+import { DEFAULT_ORDER, DEFAULT_PAGE_SIZE, DEFAULT_SORT, IssueList } from '@/components/IssueList'
 import { MultiSelect } from '@/components/MultiSelect'
 import { PageToolbar } from '@/components/PageToolbar'
 import { Shell } from '@/components/Shell'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { PersonLabel } from '@/components/UserAvatar'
 import { api } from '@/lib/api'
 
@@ -34,20 +35,30 @@ export function IssuesPage({
   const [assigneeFilter, setAssigneeFilter] = useState<string[]>(assignee ? [assignee] : [])
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+  const [search, setSearch] = useState('')
+  const [q, setQ] = useState('')
+  const [sort, setSort] = useState(DEFAULT_SORT)
+  const [order, setOrder] = useState(DEFAULT_ORDER)
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
   const people = useQuery({ queryKey: ['users'], queryFn: api.users })
   const issues = useQuery({
-    queryKey: ['issues', status, env, projectsFilter, assigneeFilter, page, pageSize],
-    queryFn: () => api.issues(orAll(status), orAll(env), projectsFilter, assigneeFilter, page, pageSize),
+    queryKey: ['issues', status, env, projectsFilter, assigneeFilter, page, pageSize, q, sort, order],
+    queryFn: () =>
+      api.issues(orAll(status), orAll(env), projectsFilter, assigneeFilter, page, pageSize, q, sort, order),
     placeholderData: keepPreviousData,
   })
   useEffect(() => {
+    const t = window.setTimeout(() => setQ(search.trim()), 300)
+    return () => window.clearTimeout(t)
+  }, [search])
+  useEffect(() => {
     setPage(1)
-  }, [status, env, projectsFilter, assigneeFilter])
+  }, [status, env, projectsFilter, assigneeFilter, q, sort, order])
   const oneProject = projectsFilter.length === 1 && projectsFilter[0] !== 'unassigned'
   const defaultFilters =
     status.length === 1 && status[0] === 'open' && env.length === 1 && env[0] === 'production'
-  const hasFilters = status.length > 0 || env.length > 0 || projectsFilter.length > 0 || assigneeFilter.length > 0
+  const hasFilters =
+    status.length > 0 || env.length > 0 || projectsFilter.length > 0 || assigneeFilter.length > 0 || search.length > 0
 
   return (
     <Shell>
@@ -57,6 +68,13 @@ export function IssuesPage({
         refreshing={issues.isFetching}
         filters={
           <div className="flex flex-wrap gap-2">
+            <Input
+              aria-label="Search issues"
+              className="h-8 w-56 rounded-lg"
+              placeholder="Search ID or title"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
             <MultiSelect
               aria-label="Status"
               className={filterClass}
@@ -113,6 +131,8 @@ export function IssuesPage({
                   setEnv([])
                   setProjectsFilter([])
                   setAssigneeFilter([])
+                  setSearch('')
+                  setQ('')
                 }}
               >
                 <FunnelX />
@@ -123,19 +143,25 @@ export function IssuesPage({
         }
       />
       <IssueList
-        key={`${status.join(',')}-${env.join(',')}-${projectsFilter.join(',')}-${assigneeFilter.join(',')}`}
+        key={`${status.join(',')}-${env.join(',')}-${projectsFilter.join(',')}-${assigneeFilter.join(',')}-${q}-${sort}-${order}`}
         issues={issues.data?.items}
         total={issues.data?.total}
         page={issues.data?.page ?? page}
         pageSize={issues.data?.page_size ?? pageSize}
+        sort={sort}
+        order={order}
         onPageChange={setPage}
         onPageSizeChange={(size) => {
           setPageSize(size)
           setPage(1)
         }}
+        onSortChange={(nextSort, nextOrder) => {
+          setSort(nextSort)
+          setOrder(nextOrder)
+        }}
         loading={issues.isLoading}
         empty={
-          defaultFilters && projectsFilter.length === 0 && assigneeFilter.length === 0
+          defaultFilters && projectsFilter.length === 0 && assigneeFilter.length === 0 && !q
             ? 'No issues yet. Paste the org DSN into a Sentry SDK and throw.'
             : 'No issues match these filters.'
         }

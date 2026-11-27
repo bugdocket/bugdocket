@@ -2,12 +2,13 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { FolderKanban } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { DEFAULT_PAGE_SIZE, IssueList } from '@/components/IssueList'
+import { DEFAULT_ORDER, DEFAULT_PAGE_SIZE, DEFAULT_SORT, IssueList } from '@/components/IssueList'
 import { MultiSelect } from '@/components/MultiSelect'
 import { PageToolbar } from '@/components/PageToolbar'
 import { Shell } from '@/components/Shell'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
 import { PersonLabel } from '@/components/UserAvatar'
 import { api } from '@/lib/api'
 
@@ -18,17 +19,35 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
   const [assigneeFilter, setAssigneeFilter] = useState<string[]>([])
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+  const [search, setSearch] = useState('')
+  const [q, setQ] = useState('')
+  const [sort, setSort] = useState(DEFAULT_SORT)
+  const [order, setOrder] = useState(DEFAULT_ORDER)
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
   const people = useQuery({ queryKey: ['users'], queryFn: api.users })
   const issues = useQuery({
-    queryKey: ['issues', status, env, projectKey, assigneeFilter, page, pageSize],
+    queryKey: ['issues', status, env, projectKey, assigneeFilter, page, pageSize, q, sort, order],
     queryFn: () =>
-      api.issues(status.length ? status : ['all'], env.length ? env : ['all'], projectKey, assigneeFilter, page, pageSize),
+      api.issues(
+        status.length ? status : ['all'],
+        env.length ? env : ['all'],
+        projectKey,
+        assigneeFilter,
+        page,
+        pageSize,
+        q,
+        sort,
+        order,
+      ),
     placeholderData: keepPreviousData,
   })
   useEffect(() => {
+    const t = window.setTimeout(() => setQ(search.trim()), 300)
+    return () => window.clearTimeout(t)
+  }, [search])
+  useEffect(() => {
     setPage(1)
-  }, [status, env, projectKey, assigneeFilter])
+  }, [status, env, projectKey, assigneeFilter, q, sort, order])
   const project = projects.data?.find((p) => p.key === projectKey)
 
   return (
@@ -60,6 +79,13 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
         }
         filters={
           <div className="flex flex-wrap gap-2">
+            <Input
+              aria-label="Search issues"
+              className="h-8 w-56 rounded-lg"
+              placeholder="Search ID or title"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
             <MultiSelect
               aria-label="Status"
               className="w-44"
@@ -106,18 +132,24 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
         <p className="text-sm text-destructive">Project not found.</p>
       ) : (
         <IssueList
-          key={`${status.join(',')}-${env.join(',')}-${projectKey}-${assigneeFilter.join(',')}`}
+          key={`${status.join(',')}-${env.join(',')}-${projectKey}-${assigneeFilter.join(',')}-${q}-${sort}-${order}`}
           issues={issues.data?.items}
           total={issues.data?.total}
           page={issues.data?.page ?? page}
           pageSize={issues.data?.page_size ?? pageSize}
+          sort={sort}
+          order={order}
           onPageChange={setPage}
           onPageSizeChange={(size) => {
             setPageSize(size)
             setPage(1)
           }}
+          onSortChange={(nextSort, nextOrder) => {
+            setSort(nextSort)
+            setOrder(nextOrder)
+          }}
           loading={issues.isLoading}
-          empty="No issues on this project."
+          empty={q ? 'No issues match these filters.' : 'No issues on this project.'}
           hideProject
         />
       )}
