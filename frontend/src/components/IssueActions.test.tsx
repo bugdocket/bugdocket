@@ -75,6 +75,31 @@ describe('IssueActions', () => {
     expect(screen.getByRole('combobox', { name: 'Person' })).toBeInTheDocument()
   })
 
+  it('lists people with name, email, and avatar in the assign picker', async () => {
+    HTMLElement.prototype.scrollIntoView = vi.fn()
+    vi.mocked(api.issueAssignees).mockResolvedValue([{ id: 'p1', name: 'Jane Doe', email: 'jane@x' }])
+    vi.mocked(api.users).mockResolvedValue([
+      {
+        id: 'p1',
+        name: 'Jane Doe',
+        email: 'jane@x',
+        role: 'member',
+        disabled: false,
+        has_avatar: false,
+        team_ids: [],
+        team_names: [],
+        created_at: '2026-01-01T00:00:00Z',
+      },
+    ])
+    renderActions(issue())
+    await openActions()
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Assign to person' }))
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Person' }))
+    expect(await screen.findByRole('option', { name: 'Jane Doe' })).toBeInTheDocument()
+    expect(screen.getByText('jane@x')).toBeInTheDocument()
+    expect(screen.getByTitle('Jane Doe')).toHaveTextContent('JD')
+  })
+
   it('opens a project picker from Move to project', async () => {
     renderActions(issue())
     await openActions()

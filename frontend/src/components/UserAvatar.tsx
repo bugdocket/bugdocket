@@ -1,3 +1,4 @@
+import { User } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 export function initials(name?: string, email?: string) {
@@ -46,6 +47,47 @@ export function UserAvatar({
       )}
     >
       {initials(name, email)}
+    </span>
+  )
+}
+
+export function PersonLabel({
+  id,
+  name,
+  email,
+  hasAvatar,
+}: {
+  id?: string
+  name?: string
+  email?: string
+  hasAvatar?: boolean
+}) {
+  const title = name?.trim() || email || (id ? 'Assigned' : 'Unassigned')
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      {id ? (
+        <UserAvatar
+          name={name}
+          email={email}
+          hasAvatar={hasAvatar}
+          src={`/api/users/${id}/avatar`}
+          tone="page"
+          className="size-5 text-[9px]"
+        />
+      ) : (
+        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          <User className="size-3" />
+        </span>
+      )}
+      <span className="min-w-0 truncate">
+        <span>{title}</span>
+        {name?.trim() && email ? (
+          <span className="text-muted-foreground" aria-hidden="true">
+            {' '}
+            {email}
+          </span>
+        ) : null}
+      </span>
     </span>
   )
 }

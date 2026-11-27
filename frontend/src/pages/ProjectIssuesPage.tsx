@@ -8,6 +8,7 @@ import { PageToolbar } from '@/components/PageToolbar'
 import { Shell } from '@/components/Shell'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { PersonLabel } from '@/components/UserAvatar'
 import { api } from '@/lib/api'
 
 export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
@@ -86,12 +87,15 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
               value={assigneeFilter}
               onChange={setAssigneeFilter}
               options={[
-                { value: 'unassigned', label: 'Unassigned' },
+                { value: 'unassigned', label: 'Unassigned', content: <PersonLabel /> },
                 ...(people.data ?? [])
                   .filter((p) => !p.disabled)
                   .map((p) => ({
                     value: p.id,
                     label: p.name.trim() || p.email,
+                    content: (
+                      <PersonLabel id={p.id} name={p.name} email={p.email} hasAvatar={p.has_avatar} />
+                    ),
                   })),
               ]}
             />

@@ -6,6 +6,7 @@ import { MultiSelect } from '@/components/MultiSelect'
 import { PageToolbar } from '@/components/PageToolbar'
 import { Shell } from '@/components/Shell'
 import { Button } from '@/components/ui/button'
+import { PersonLabel } from '@/components/UserAvatar'
 import { api } from '@/lib/api'
 
 const statusOptions = [
@@ -90,12 +91,15 @@ export function IssuesPage({
               value={assigneeFilter}
               onChange={setAssigneeFilter}
               options={[
-                { value: 'unassigned', label: 'Unassigned' },
+                { value: 'unassigned', label: 'Unassigned', content: <PersonLabel /> },
                 ...(people.data ?? [])
                   .filter((p) => !p.disabled)
                   .map((p) => ({
                     value: p.id,
                     label: p.name.trim() || p.email,
+                    content: (
+                      <PersonLabel id={p.id} name={p.name} email={p.email} hasAvatar={p.has_avatar} />
+                    ),
                   })),
               ]}
             />

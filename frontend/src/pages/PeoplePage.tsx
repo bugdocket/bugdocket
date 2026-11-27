@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
+import { UserAvatar } from '@/components/UserAvatar'
 import { api, type Invite, type User, type UserAdmin } from '@/lib/api'
 
 export function PeoplePage() {
@@ -87,14 +88,23 @@ function PersonRow({ user }: { user: UserAdmin }) {
         </ActionsMenu>
       }
     >
+      <UserAvatar
+        name={user.name}
+        email={user.email}
+        hasAvatar={user.has_avatar}
+        src={`/api/users/${user.id}/avatar`}
+        tone="page"
+        className="size-7 text-[10px]"
+      />
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-sm font-medium">{user.email}</span>
+          <span className="truncate text-sm font-medium">{user.name.trim() || user.email}</span>
           {user.disabled ? <Badge>disabled</Badge> : null}
         </span>
         <span className="block truncate text-xs text-muted-foreground">
-          {user.role}
-          {user.team_names.length ? ` · ${user.team_names.join(', ')}` : ''}
+          {[user.name.trim() ? user.email : null, user.role, user.team_names.join(', ') || null]
+            .filter(Boolean)
+            .join(' · ')}
         </span>
       </span>
     </ListRow>

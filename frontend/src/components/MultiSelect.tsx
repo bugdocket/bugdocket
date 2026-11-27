@@ -1,4 +1,5 @@
 import { ChevronDownIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -9,7 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 
-export type SelectOption = { value: string; label: string }
+export type SelectOption = { value: string; label: string; content?: ReactNode }
 
 export const selectTriggerClass =
   'flex h-8 w-full items-center justify-between gap-1.5 rounded-lg border border-input bg-card py-2 pr-2 pl-2.5 text-left text-sm whitespace-nowrap outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
@@ -61,18 +62,19 @@ export function MultiSelect({
       <SelectTrigger muted={selected === 0} className={className} aria-label={ariaLabel}>
         {triggerText}
       </SelectTrigger>
-      <DropdownMenuContent align="start" className="z-[60]">
+      <DropdownMenuContent align="start" className="z-[60] w-max min-w-(--radix-dropdown-menu-trigger-width)">
         {options.length === 0 ? (
           <p className="px-1.5 py-1 text-sm text-muted-foreground">None yet</p>
         ) : (
           options.map((opt) => (
             <DropdownMenuCheckboxItem
               key={opt.value}
+              aria-label={opt.label}
               checked={value.includes(opt.value)}
               onCheckedChange={() => toggle(opt.value)}
               onSelect={(e) => e.preventDefault()}
             >
-              {opt.label}
+              {opt.content ?? opt.label}
             </DropdownMenuCheckboxItem>
           ))
         )}

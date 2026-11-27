@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, BellOff, CircleCheck, FolderKanban, RotateCcw, User } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Field, SelectBox } from '@/components/Field'
+import { PersonLabel } from '@/components/UserAvatar'
 import { ActionsMenu } from '@/components/PageToolbar'
 import { Button } from '@/components/ui/button'
 import {
@@ -23,19 +24,24 @@ function personLabel(name: string, email: string) {
   return n || email
 }
 
+function personChoice(id: string, name: string, email: string, hasAvatar?: boolean) {
+  return {
+    value: id,
+    label: personLabel(name, email) || 'Assigned',
+    content: <PersonLabel id={id} name={name} email={email} hasAvatar={hasAvatar} />,
+  }
+}
+
 function assigneeOptions(issues: Issue[], people: Person[] | undefined, users: UserAdmin[] | undefined) {
-  const opts = [
-    { value: '', label: 'Unassigned' },
-    ...(people ?? []).map((p) => ({ value: p.id, label: personLabel(p.name, p.email) })),
-  ]
   const byId = new Map((users ?? []).map((u) => [u.id, u]))
+  const opts = [
+    { value: '', label: 'Unassigned', content: <PersonLabel /> },
+    ...(people ?? []).map((p) => personChoice(p.id, p.name, p.email, byId.get(p.id)?.has_avatar)),
+  ]
   for (const issue of issues) {
     if (issue.assignee_id && !opts.some((o) => o.value === issue.assignee_id)) {
       const u = byId.get(issue.assignee_id)
-      opts.push({
-        value: issue.assignee_id,
-        label: personLabel(u?.name ?? '', u?.email ?? '') || 'Assigned',
-      })
+      opts.push(personChoice(issue.assignee_id, u?.name ?? '', u?.email ?? '', u?.has_avatar))
     }
   }
   return opts

@@ -71,7 +71,7 @@ export function SelectBox({
 }: {
   value: string
   onValueChange: (value: string) => void
-  options: { value: string; label: string }[]
+  options: { value: string; label: string; content?: ReactNode }[]
   placeholder?: string
   className?: string
   'aria-label'?: string
@@ -82,10 +82,14 @@ export function SelectBox({
       <SelectTrigger aria-label={ariaLabel} size="default" className={cn('w-full bg-card', className)}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
-      <SelectContent position="popper" align="start">
+      <SelectContent position="popper" align="start" className="z-[60]">
         {options.map((o) => (
-          <SelectItem key={o.value === '' ? none : o.value} value={o.value === '' ? none : o.value}>
-            {o.label}
+          <SelectItem
+            key={o.value === '' ? none : o.value}
+            value={o.value === '' ? none : o.value}
+            aria-label={o.label}
+          >
+            {o.content ?? o.label}
           </SelectItem>
         ))}
       </SelectContent>
