@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stop API and UI started by scripts/dev.sh. Leaves Postgres running.
+# Stop API and UI started by scripts/dev.sh.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

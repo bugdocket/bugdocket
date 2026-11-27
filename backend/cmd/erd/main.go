@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strings"
 
+	"bugdocket/internal/store"
+
 	"github.com/jackc/pgx/v5"
 )
 
@@ -21,9 +23,9 @@ func main() {
 
 func run() error {
 	ctx := context.Background()
-	url := os.Getenv("DATABASE_URL")
-	if url == "" {
-		url = "postgres://bugdocket:bugdocket@127.0.0.1:5432/bugdocket?sslmode=disable"
+	url, err := store.ResolveDatabaseURL()
+	if err != nil {
+		return err
 	}
 	conn, err := pgx.Connect(ctx, url)
 	if err != nil {

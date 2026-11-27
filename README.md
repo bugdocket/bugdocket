@@ -2,15 +2,16 @@
 
 Self-hosted error tracker. This tree is for your machine only. There is no GitHub remote, and nothing here should be pushed.
 
+The app does not start Postgres. Point `DATABASE_URL` at a database you already have (user and password in the URL, or `PGUSER` and `PGPASSWORD`).
+
 ## Run
 
-From this directory (or `make -C bugdocket dev` from the workspace root):
-
 ```bash
+export DATABASE_URL='postgres://USER:PASSWORD@127.0.0.1:5432/bugdocket'
 make dev
 ```
 
-That starts Postgres (Docker), the Go API, and the Vite UI. Ctrl+C or `make stop` stops the API and UI; Postgres stays up.
+From the workspace root: `make -C bugdocket dev`. Ctrl+C or `make stop` stops the API and UI.
 
 - UI: http://localhost:5173
 - API: http://127.0.0.1:8080
@@ -20,20 +21,13 @@ Open http://localhost:5173 — sign in as `admin@bugdocket` with the password th
 
 ## Docker image
 
-The app image is a single static binary plus the UI. Postgres is not in the image.
+The app image is a single static binary plus the UI. Postgres is not in the image. Pass `DATABASE_URL` when you run it.
 
 ```bash
 make image
+docker run --rm -p 8080:8080 -e DATABASE_URL -e PUBLIC_URL=http://127.0.0.1:8080 bugdocket:local
 ```
-
-That builds `bugdocket:local` from `scratch`. To run it against Compose Postgres:
-
-```bash
-make image-up
-```
-
-Then the UI and API are both on http://127.0.0.1:8080. `DATABASE_URL` must point at a running Postgres; the image will not start one.
 
 OpenAPI spec is `backend/docs/openapi.yaml`. After changing it: `make generate-api`.
 
-Schema ER diagram is `docs/schema.md` (Mermaid). After a migration: `make erd`.
+Schema ER diagram is `docs/schema.md` (Mermaid). After a migration: `make erd` (also needs `DATABASE_URL`).

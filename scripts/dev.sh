@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
-# Start Postgres, the Go API, and the Vite UI together. Ctrl+C (or make stop) kills API + UI.
+# Start the Go API and the Vite UI. Ctrl+C (or make stop) kills both.
+# Requires DATABASE_URL pointing at an existing Postgres.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+
+if [ -z "${DATABASE_URL:-}" ]; then
+  echo "DATABASE_URL is required. Point it at an existing Postgres (user and password in the URL, or PGUSER and PGPASSWORD)." >&2
+  exit 1
+fi
 
 API_HOST=127.0.0.1
 API_PORT=8080
@@ -42,18 +48,6 @@ mkdir -p "$STATE_DIR"
 die_if_port "$API_HOST" "$API_PORT" "API"
 die_if_port "$UI_HOST" "$UI_PORT" "UI"
 
-echo "Postgres…"
-docker compose up -d
-i=0
-until docker compose exec -T postgres pg_isready -U bugdocket -d bugdocket >/dev/null 2>&1; do
-  i=$((i + 1))
-  if [ "$i" -gt 40 ]; then
-    echo "timed out waiting for Postgres" >&2
-    exit 1
-  fi
-  sleep 0.5
-done
-
 if [ ! -d "$ROOT/frontend/node_modules" ]; then
   echo "npm install…"
   (cd "$ROOT/frontend" && npm install)
@@ -73,7 +67,7 @@ trap cleanup EXIT INT TERM
 echo "API  http://127.0.0.1:8080  (Swagger /swagger/)"
 (
   cd "$ROOT/backend"
-  export DATABASE_URL="${DATABASE_URL:-postgres://bugdocket:bugdocket@127.0.0.1:5432/bugdocket?sslmode=disable}"
+  export DATABASE_URL
   export PUBLIC_URL="${PUBLIC_URL:-http://127.0.0.1:8080}"
   export FRONTEND_ORIGIN="${FRONTEND_ORIGIN:-http://localhost:5173}"
   exec go run ./cmd/server
@@ -91,5 +85,5 @@ ui_pid=$!
 echo "$ui_pid" >"$STATE_DIR/ui.pid"
 wait_for "$UI_HOST" "$UI_PORT" "UI"
 
-echo "Ready. Ctrl+C stops API and UI; Postgres stays up."
+echo "Ready. Ctrl+C stops API and UI."
 wait

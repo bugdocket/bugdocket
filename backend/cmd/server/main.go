@@ -16,7 +16,11 @@ func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	slog.SetDefault(log)
 
-	dbURL := getenv("DATABASE_URL", "postgres://bugdocket:bugdocket@127.0.0.1:5432/bugdocket?sslmode=disable")
+	dbURL, err := store.ResolveDatabaseURL()
+	if err != nil {
+		log.Error("database url", "err", err)
+		os.Exit(1)
+	}
 	publicURL := getenv("PUBLIC_URL", "http://127.0.0.1:8080")
 	listen := getenv("LISTEN", "127.0.0.1:8080")
 	frontend := getenv("FRONTEND_ORIGIN", "http://localhost:5173")
