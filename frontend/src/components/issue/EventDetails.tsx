@@ -95,18 +95,20 @@ export function EventDetails({
               : null}
           </MetaCard>
         ) : null}
-        {tagEntries.length ? (
-          <MetaCard title="Tags">
-            <div className="flex flex-wrap gap-1.5">
-              {tagEntries.map(([k, v]) => (
-                <Badge key={k}>
-                  <span className="font-bold">{k}</span>={v}
-                </Badge>
-              ))}
-            </div>
-          </MetaCard>
-        ) : null}
       </div>
+
+      {tagEntries.length ? (
+        <Card className="min-w-0">
+          <h2 className="mb-2 text-sm font-medium">Tags</h2>
+          <div className="flex flex-wrap gap-1.5">
+            {tagEntries.map(([k, v]) => (
+              <Badge key={k} className="max-w-full min-w-0 whitespace-normal break-all">
+                <span className="font-bold">{k}</span>={v}
+              </Badge>
+            ))}
+          </div>
+        </Card>
+      ) : null}
 
       {event.contexts && Object.keys(event.contexts).length > 0 ? (
         <Card className="min-w-0">
@@ -147,10 +149,12 @@ export function EventDetails({
       ) : null}
 
       {event.exceptions?.length ? (
-        <Card className="min-w-0">
-          <h2 className="mb-2 text-sm font-medium">Stack trace</h2>
-          <Stack exceptions={event.exceptions} />
-        </Card>
+        <details className="min-w-0 rounded-lg border border-border bg-card p-4">
+          <summary className="cursor-pointer text-sm font-medium">Stack trace</summary>
+          <div className="mt-3">
+            <Stack exceptions={event.exceptions} />
+          </div>
+        </details>
       ) : null}
 
       <details className="min-w-0 rounded-lg border border-border bg-card p-4">

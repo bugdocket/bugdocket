@@ -63,9 +63,31 @@ describe('EventDetails', () => {
       />,
     )
     const contexts = screen.getByRole('heading', { name: 'Contexts' })
-    const stack = screen.getByRole('heading', { name: 'Stack trace' })
+    const stack = screen.getByText('Stack trace')
     const raw = screen.getByText('Raw event')
     expect(contexts.compareDocumentPosition(stack) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(stack.compareDocumentPosition(raw) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('keeps the stack trace collapsed by default', () => {
+    render(
+      <EventDetails
+        event={{
+          ...event,
+          exceptions: [
+            {
+              type: 'System.NullReferenceException',
+              value: 'boom',
+              frames: [{ filename: 'Index.cshtml.cs', function: 'OnGet', lineno: 22, in_app: true }],
+            },
+          ],
+        }}
+        events={[]}
+        trend={[]}
+        onSelectEvent={() => {}}
+        onSelectDate={() => {}}
+      />,
+    )
+    expect(screen.getByText('Stack trace').closest('details')).not.toHaveAttribute('open')
   })
 })

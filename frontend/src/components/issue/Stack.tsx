@@ -29,9 +29,9 @@ function ExceptionStack({ ex }: { ex: DisplayException }) {
         {ex.value ? <span className="font-normal text-muted-foreground">: {ex.value}</span> : null}
       </h2>
       {ex.module ? <p className="mt-0.5 font-mono text-xs text-muted-foreground">{shortModule(ex.module)}</p> : null}
-      <ol className="mt-3 grid gap-1">
+      <ol className="mt-3 divide-y divide-border">
         {visible.map((frame, j) => (
-          <FrameRow key={j} frame={frame} crashing={frame === frames[0]} />
+          <FrameRow key={j} frame={frame} />
         ))}
       </ol>
       {canHideLibrary ? (
@@ -43,20 +43,14 @@ function ExceptionStack({ ex }: { ex: DisplayException }) {
   )
 }
 
-function FrameRow({ frame, crashing }: { frame: DisplayFrame; crashing: boolean }) {
+function FrameRow({ frame }: { frame: DisplayFrame }) {
   const inApp = frame.in_app !== false
   const file = frame.filename || frame.abs_path
   const fileLabel = file ? basename(file) : null
   const loc = fileLabel && frame.lineno != null ? `${fileLabel}:${frame.lineno}` : fileLabel
   const module = shortModule(frame.module)
   return (
-    <li
-      className={cn(
-        'min-w-0 rounded-md border px-3 py-2 font-mono text-xs',
-        crashing ? 'border-primary/40 bg-muted' : 'border-transparent',
-        inApp ? 'text-foreground' : 'text-muted-foreground',
-      )}
-    >
+    <li className={cn('min-w-0 px-0 py-2 font-mono text-xs', inApp ? 'text-foreground' : 'text-muted-foreground')}>
       <div className="flex flex-wrap items-baseline gap-2">
         <span className="font-medium">{frame.function || '<unknown>'}</span>
         {inApp ? <Badge>in-app</Badge> : null}
