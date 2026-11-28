@@ -1,11 +1,11 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EventDetails } from './EventDetails'
 import type { IssueEventDetail } from '@/lib/api'
 
-function rawEventDetails() {
-  return screen.getByText('Raw event').closest('details')
+function rawEventTrigger() {
+  return screen.getByRole('button', { name: 'Raw event' })
 }
 
 const event: IssueEventDetail = {
@@ -44,9 +44,9 @@ describe('EventDetails', () => {
     render(
       <EventDetails event={event} events={[]} trend={[]} onSelectEvent={() => {}} onSelectDate={() => {}} />,
     )
-    expect(rawEventDetails()).not.toHaveAttribute('open')
-    await user.click(screen.getByText('Raw event'))
-    expect(rawEventDetails()).toHaveAttribute('open')
+    expect(rawEventTrigger()).toHaveAttribute('aria-expanded', 'false')
+    await user.click(rawEventTrigger())
+    expect(rawEventTrigger()).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('sku:')).toBeInTheDocument()
     expect(screen.queryByText('deep:')).not.toBeInTheDocument()
   })
@@ -56,13 +56,13 @@ describe('EventDetails', () => {
     render(
       <EventDetails event={event} events={[]} trend={[]} onSelectEvent={() => {}} onSelectDate={() => {}} />,
     )
-    await user.click(screen.getByText('Raw event'))
-    expect(rawEventDetails()).toHaveAttribute('open')
+    await user.click(rawEventTrigger())
+    expect(rawEventTrigger()).toHaveAttribute('aria-expanded', 'true')
     await user.click(screen.getByText('nested:'))
-    expect(rawEventDetails()).toHaveAttribute('open')
+    expect(rawEventTrigger()).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('deep:')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Collapse all' }))
-    expect(rawEventDetails()).toHaveAttribute('open')
+    expect(rawEventTrigger()).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('puts the stack trace between contexts and the raw event', () => {
@@ -104,7 +104,7 @@ describe('EventDetails', () => {
         onSelectDate={() => {}}
       />,
     )
-    expect(screen.getByText('Breadcrumbs').closest('details')).not.toHaveAttribute('open')
+    expect(screen.getByRole('button', { name: 'Breadcrumbs' })).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('packs Extra into the same grid as Event, before Tags', () => {
@@ -221,7 +221,34 @@ describe('EventDetails', () => {
         onSelectDate={() => {}}
       />,
     )
-    expect(screen.getByText('Stack trace').closest('details')).toHaveAttribute('open')
+    expect(screen.getByRole('button', { name: 'Stack trace' })).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('OnGet')).toBeInTheDocument()
+  })
+
+  it('navigates events with first, newer, older, and last buttons', async () => {
+    const user = userEvent.setup()
+    const onSelectEvent = vi.fn()
+    render(
+      <EventDetails
+        event={event}
+        events={[
+          { event_id: 'newer', timestamp: '2026-11-26T00:00:00Z', tags: {} },
+          { event_id: 'abc', timestamp: '2026-11-25T15:38:29Z', tags: {} },
+          { event_id: 'older', timestamp: '2026-11-24T00:00:00Z', tags: {} },
+        ]}
+        trend={[]}
+        onSelectEvent={onSelectEvent}
+        onSelectDate={() => {}}
+      />,
+    )
+    expect(screen.getByText('2 of 3')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Last' }))
+    expect(onSelectEvent).toHaveBeenCalledWith('older')
+    await user.click(screen.getByRole('button', { name: 'First' }))
+    expect(onSelectEvent).toHaveBeenCalledWith('newer')
+    await user.click(screen.getByRole('button', { name: 'Older' }))
+    expect(onSelectEvent).toHaveBeenCalledWith('older')
+    await user.click(screen.getByRole('button', { name: 'Newer' }))
+    expect(onSelectEvent).toHaveBeenCalledWith('newer')
   })
 })
