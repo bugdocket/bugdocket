@@ -1,26 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Pencil, Plus, ShieldOff } from 'lucide-react'
-import { useState } from 'react'
 import { CardList, ListRow } from '@/components/CardList'
-import { Field } from '@/components/Field'
 import { ActionsMenu, PageToolbar } from '@/components/PageToolbar'
 import { SettingsBreadcrumb } from '@/components/SettingsBreadcrumb'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { api, type IngestKey } from '@/lib/api'
 
 export function IngestKeysPage() {
+  const navigate = useNavigate()
   const keys = useQuery({ queryKey: ['ingest-keys'], queryFn: api.ingestKeys })
-  const [addOpen, setAddOpen] = useState(false)
 
   return (
     <>
@@ -29,7 +18,7 @@ export function IngestKeysPage() {
         title="Ingest keys"
         description="Organisation DSNs. Paste into a Sentry SDK. Routing to projects is by rules; unmatched events land on the default project, or stay unassigned if none is set."
         actions={
-          <DropdownMenuItem onSelect={() => setAddOpen(true)}>
+          <DropdownMenuItem onSelect={() => navigate({ to: '/settings/ingest/new' })}>
             <Plus />
             Add key
           </DropdownMenuItem>
@@ -42,7 +31,6 @@ export function IngestKeysPage() {
         rowKey={(k) => k.id}
         render={(k) => <KeyRow keyRow={k} last={(keys.data?.length ?? 0) <= 1} />}
       />
-      <AddKeyDialog open={addOpen} onOpenChange={setAddOpen} />
     </>
   )
 }
@@ -92,48 +80,5 @@ function KeyRow({ keyRow, last }: { keyRow: IngestKey; last: boolean }) {
         </span>
       </span>
     </ListRow>
-  )
-}
-
-function AddKeyDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const qc = useQueryClient()
-  const [name, setName] = useState('')
-  const create = useMutation({
-    mutationFn: () => api.createIngestKey(name),
-    onSuccess: () => {
-      setName('')
-      qc.invalidateQueries({ queryKey: ['ingest-keys'] })
-      onOpenChange(false)
-    },
-  })
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <form
-          className="grid gap-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            create.mutate()
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>Add ingest key</DialogTitle>
-          </DialogHeader>
-          <Field label="Name">
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Browser" required />
-          </Field>
-          {create.error ? <p className="text-sm text-destructive">{create.error.message}</p> : null}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={create.isPending}>
-              Add
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   )
 }
