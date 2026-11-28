@@ -132,9 +132,9 @@ export function EventDetails({
         </Card>
       ) : null}
       {event.breadcrumbs?.length ? (
-        <Card className="min-w-0">
-          <h2 className="mb-3 text-sm font-medium">Breadcrumbs</h2>
-          <ol className="grid gap-2">
+        <details className="min-w-0 rounded-lg border border-border bg-card p-4">
+          <summary className="cursor-pointer text-sm font-medium">Breadcrumbs</summary>
+          <ol className="mt-3 grid gap-2">
             {event.breadcrumbs.map((b, i) => (
               <li key={i} className="border-l-2 border-border pl-3 font-mono text-xs">
                 <span className="text-muted-foreground">
@@ -145,7 +145,7 @@ export function EventDetails({
               </li>
             ))}
           </ol>
-        </Card>
+        </details>
       ) : null}
 
       {event.exceptions?.length ? (

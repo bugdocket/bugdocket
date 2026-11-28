@@ -91,6 +91,22 @@ describe('EventDetails', () => {
     expect(stack.compareDocumentPosition(raw) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  it('keeps breadcrumbs collapsed by default', () => {
+    render(
+      <EventDetails
+        event={{
+          ...event,
+          breadcrumbs: [{ category: 'http', message: 'GET /api' }],
+        }}
+        events={[]}
+        trend={[]}
+        onSelectEvent={() => {}}
+        onSelectDate={() => {}}
+      />,
+    )
+    expect(screen.getByText('Breadcrumbs').closest('details')).not.toHaveAttribute('open')
+  })
+
   it('keeps the stack trace collapsed by default', () => {
     render(
       <EventDetails
