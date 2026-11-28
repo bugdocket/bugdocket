@@ -29,7 +29,9 @@ export function SettingsBreadcrumb({ crumbs }: { crumbs: Crumb[] }) {
                   <BreadcrumbPage>{item.label}</BreadcrumbPage>
                 ) : (
                   <BreadcrumbLink asChild>
-                    <Link to={item.to}>{item.label}</Link>
+                    <Link to={item.to} activeOptions={{ exact: true }}>
+                      {item.label}
+                    </Link>
                   </BreadcrumbLink>
                 )}
               </BreadcrumbItem>
