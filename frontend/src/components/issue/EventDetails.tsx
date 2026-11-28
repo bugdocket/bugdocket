@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { JsonTree } from '@/components/issue/JsonTree'
 import { Stack } from '@/components/issue/Stack'
 import { TrendChart } from '@/components/issue/TrendChart'
 import type { IssueEventDetail, IssueEventSummary, TrendBucket } from '@/lib/api'
@@ -59,9 +60,7 @@ export function EventDetails({
         </div>
       </div>
 
-      {event.exceptions?.length ? (
-        <Stack exceptions={event.exceptions} />
-      ) : event.message ? (
+      {event.exceptions?.length ? null : event.message ? (
         <Dump className="rounded-lg border border-border bg-card p-4 text-sm">{event.message}</Dump>
       ) : (
         <p className="text-sm text-muted-foreground">No stacktrace on this event.</p>
@@ -96,23 +95,32 @@ export function EventDetails({
               : null}
           </MetaCard>
         ) : null}
-        {tagEntries.length ? (
-          <MetaCard title="Tags">
-            <div className="flex flex-wrap gap-1.5">
-              {tagEntries.map(([k, v]) => (
-                <Badge key={k}>
-                  <span className="font-bold">{k}</span>={v}
-                </Badge>
-              ))}
-            </div>
-          </MetaCard>
-        ) : null}
       </div>
+
+      {tagEntries.length ? (
+        <Card className="min-w-0">
+          <h2 className="mb-2 text-sm font-medium">Tags</h2>
+          <div className="flex flex-wrap gap-1.5">
+            {tagEntries.map(([k, v]) => (
+              <Badge key={k} className="max-w-full min-w-0 whitespace-normal break-all">
+                <span className="font-bold">{k}</span>={v}
+              </Badge>
+            ))}
+          </div>
+        </Card>
+      ) : null}
 
       {event.contexts && Object.keys(event.contexts).length > 0 ? (
         <Card className="min-w-0">
           <h2 className="mb-2 text-sm font-medium">Contexts</h2>
-          <Dump>{JSON.stringify(event.contexts, null, 2)}</Dump>
+          <div className="grid gap-4">
+            {Object.entries(event.contexts).map(([name, ctx]) => (
+              <section key={name}>
+                <h3 className="mb-1.5 text-sm font-medium">{name}</h3>
+                <ContextFields value={ctx} />
+              </section>
+            ))}
+          </div>
         </Card>
       ) : null}
       {event.extra && Object.keys(event.extra).length > 0 ? (
@@ -124,9 +132,9 @@ export function EventDetails({
         </Card>
       ) : null}
       {event.breadcrumbs?.length ? (
-        <Card className="min-w-0">
-          <h2 className="mb-3 text-sm font-medium">Breadcrumbs</h2>
-          <ol className="grid gap-2">
+        <details className="min-w-0 rounded-lg border border-border bg-card p-4">
+          <summary className="cursor-pointer text-sm font-medium">Breadcrumbs</summary>
+          <ol className="mt-3 grid gap-2">
             {event.breadcrumbs.map((b, i) => (
               <li key={i} className="border-l-2 border-border pl-3 font-mono text-xs">
                 <span className="text-muted-foreground">
@@ -137,14 +145,36 @@ export function EventDetails({
               </li>
             ))}
           </ol>
-        </Card>
+        </details>
+      ) : null}
+
+      {event.exceptions?.length ? (
+        <StackTracePanel key={event.event_id} exceptions={event.exceptions} />
       ) : null}
 
       <details className="min-w-0 rounded-lg border border-border bg-card p-4">
         <summary className="cursor-pointer text-sm font-medium">Raw event</summary>
-        <Dump className="mt-3 max-h-[480px]">{JSON.stringify(event.payload, null, 2)}</Dump>
+        <JsonTree key={event.event_id} className="mt-3" value={event.payload} />
       </details>
     </div>
+  )
+}
+
+function StackTracePanel({ exceptions }: { exceptions: NonNullable<IssueEventDetail['exceptions']> }) {
+  const [open, setOpen] = useState(true)
+  return (
+    <details
+      className="min-w-0 rounded-lg border border-border bg-card p-4"
+      open={open}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary className="cursor-pointer text-sm font-medium">Stack trace</summary>
+      {open ? (
+        <div className="mt-3">
+          <Stack exceptions={exceptions} />
+        </div>
+      ) : null}
+    </details>
   )
 }
 
@@ -169,6 +199,15 @@ function extraValue(v: unknown) {
   if (v == null) return null
   if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return String(v)
   return JSON.stringify(v)
+}
+
+function ContextFields({ value }: { value: unknown }) {
+  if (value != null && typeof value === 'object' && !Array.isArray(value)) {
+    return Object.entries(value as Record<string, unknown>).map(([k, v]) => (
+      <Row key={k} k={k} v={extraValue(v)} />
+    ))
+  }
+  return <Row k="value" v={extraValue(value)} />
 }
 
 function Row({ k, v }: { k: string; v?: string | null }) {
