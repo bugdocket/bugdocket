@@ -107,7 +107,7 @@ describe('EventDetails', () => {
     expect(screen.getByText('Breadcrumbs').closest('details')).not.toHaveAttribute('open')
   })
 
-  it('keeps the stack trace collapsed by default', () => {
+  it('keeps the stack trace open by default', () => {
     render(
       <EventDetails
         event={{
@@ -126,6 +126,7 @@ describe('EventDetails', () => {
         onSelectDate={() => {}}
       />,
     )
-    expect(screen.getByText('Stack trace').closest('details')).not.toHaveAttribute('open')
+    expect(screen.getByText('Stack trace').closest('details')).toHaveAttribute('open')
+    expect(screen.getByText('OnGet')).toBeInTheDocument()
   })
 })

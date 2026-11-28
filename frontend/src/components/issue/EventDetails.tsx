@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -149,19 +149,32 @@ export function EventDetails({
       ) : null}
 
       {event.exceptions?.length ? (
-        <details className="min-w-0 rounded-lg border border-border bg-card p-4">
-          <summary className="cursor-pointer text-sm font-medium">Stack trace</summary>
-          <div className="mt-3">
-            <Stack exceptions={event.exceptions} />
-          </div>
-        </details>
+        <StackTracePanel key={event.event_id} exceptions={event.exceptions} />
       ) : null}
 
       <details className="min-w-0 rounded-lg border border-border bg-card p-4">
         <summary className="cursor-pointer text-sm font-medium">Raw event</summary>
-        <JsonTree className="mt-3" value={event.payload} />
+        <JsonTree key={event.event_id} className="mt-3" value={event.payload} />
       </details>
     </div>
+  )
+}
+
+function StackTracePanel({ exceptions }: { exceptions: NonNullable<IssueEventDetail['exceptions']> }) {
+  const [open, setOpen] = useState(true)
+  return (
+    <details
+      className="min-w-0 rounded-lg border border-border bg-card p-4"
+      open={open}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary className="cursor-pointer text-sm font-medium">Stack trace</summary>
+      {open ? (
+        <div className="mt-3">
+          <Stack exceptions={exceptions} />
+        </div>
+      ) : null}
+    </details>
   )
 }
 

@@ -55,6 +55,27 @@ describe('Stack', () => {
     expect(screen.queryByText('?')).not.toBeInTheDocument()
   })
 
+  it('shows every frame when the next exception is only library frames', () => {
+    const { rerender } = render(<Stack exceptions={[csharp]} />)
+    expect(screen.queryByText('Throw')).not.toBeInTheDocument()
+    rerender(
+      <Stack
+        exceptions={[
+          {
+            type: 'System.Exception',
+            frames: [
+              frame({ function: 'Throw', module: 'System.Runtime', in_app: false }),
+              frame({ function: 'Execute', module: 'Microsoft.AspNetCore', in_app: false }),
+            ],
+          },
+        ]}
+      />,
+    )
+    expect(screen.getByText('Throw')).toBeInTheDocument()
+    expect(screen.getByText('Execute')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /more frames/ })).not.toBeInTheDocument()
+  })
+
   it('shortens the exception assembly name', () => {
     render(<Stack exceptions={[csharp]} />)
     expect(screen.getByText('System.Private.CoreLib')).toBeInTheDocument()

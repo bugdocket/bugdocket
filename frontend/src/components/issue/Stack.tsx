@@ -19,8 +19,8 @@ function ExceptionStack({ ex }: { ex: DisplayException }) {
   const frames = [...(ex.frames ?? [])].reverse()
   const libraryCount = frames.filter((f) => f.in_app === false).length
   const canHideLibrary = libraryCount > 0 && libraryCount < frames.length
-  const [showLibrary, setShowLibrary] = useState(!canHideLibrary)
-  const visible = showLibrary ? frames : frames.filter((f) => f.in_app !== false)
+  const [showLibrary, setShowLibrary] = useState(false)
+  const visible = !canHideLibrary || showLibrary ? frames : frames.filter((f) => f.in_app !== false)
 
   return (
     <div>
