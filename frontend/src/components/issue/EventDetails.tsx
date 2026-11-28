@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { JsonTree } from '@/components/issue/JsonTree'
 import { Stack } from '@/components/issue/Stack'
 import { TrendChart } from '@/components/issue/TrendChart'
 import type { IssueEventDetail, IssueEventSummary, TrendBucket } from '@/lib/api'
@@ -112,7 +113,14 @@ export function EventDetails({
       {event.contexts && Object.keys(event.contexts).length > 0 ? (
         <Card className="min-w-0">
           <h2 className="mb-2 text-sm font-medium">Contexts</h2>
-          <Dump>{JSON.stringify(event.contexts, null, 2)}</Dump>
+          <div className="grid gap-4">
+            {Object.entries(event.contexts).map(([name, ctx]) => (
+              <section key={name}>
+                <h3 className="mb-1.5 text-sm font-medium">{name}</h3>
+                <ContextFields value={ctx} />
+              </section>
+            ))}
+          </div>
         </Card>
       ) : null}
       {event.extra && Object.keys(event.extra).length > 0 ? (
@@ -142,7 +150,7 @@ export function EventDetails({
 
       <details className="min-w-0 rounded-lg border border-border bg-card p-4">
         <summary className="cursor-pointer text-sm font-medium">Raw event</summary>
-        <Dump className="mt-3 max-h-[480px]">{JSON.stringify(event.payload, null, 2)}</Dump>
+        <JsonTree className="mt-3 max-h-[480px] overflow-auto" value={event.payload} />
       </details>
     </div>
   )
@@ -169,6 +177,15 @@ function extraValue(v: unknown) {
   if (v == null) return null
   if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return String(v)
   return JSON.stringify(v)
+}
+
+function ContextFields({ value }: { value: unknown }) {
+  if (value != null && typeof value === 'object' && !Array.isArray(value)) {
+    return Object.entries(value as Record<string, unknown>).map(([k, v]) => (
+      <Row key={k} k={k} v={extraValue(v)} />
+    ))
+  }
+  return <Row k="value" v={extraValue(value)} />
 }
 
 function Row({ k, v }: { k: string; v?: string | null }) {
