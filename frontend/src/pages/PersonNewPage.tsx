@@ -27,8 +27,14 @@ export function PersonNewPage() {
 
   return (
     <div>
-      <SettingsBreadcrumb crumbs={[{ label: 'People', to: '/settings/people' }, { label: 'New' }]} />
-      <h1 className="mb-6 text-xl font-semibold tracking-tight">New</h1>
+      <SettingsBreadcrumb
+        crumbs={
+          inviteURL
+            ? [{ label: 'People' }, { label: 'Invite created' }]
+            : [{ label: 'People', to: '/settings/people' }, { label: 'New' }]
+        }
+      />
+      <h1 className="mb-6 text-xl font-semibold tracking-tight">{inviteURL ? 'Invite created' : 'New'}</h1>
       <Card>
         {inviteURL ? (
           <div className="grid gap-3">

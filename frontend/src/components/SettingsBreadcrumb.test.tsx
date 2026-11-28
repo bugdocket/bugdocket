@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SettingsBreadcrumb } from './SettingsBreadcrumb'
 
 vi.mock('@tanstack/react-router', () => ({
@@ -8,6 +8,8 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 
 describe('SettingsBreadcrumb', () => {
+  afterEach(cleanup)
+
   it('prefixes Settings and marks the last crumb as current', () => {
     render(
       <SettingsBreadcrumb crumbs={[{ label: 'Teams', to: '/settings/teams' }, { label: 'Platform' }]} />,
@@ -15,5 +17,13 @@ describe('SettingsBreadcrumb', () => {
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
     expect(screen.getByRole('link', { name: 'Teams' })).toHaveAttribute('href', '/settings/teams')
     expect(screen.getByText('Platform')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('renders an intermediate crumb without a destination as text, not a link', () => {
+    render(<SettingsBreadcrumb crumbs={[{ label: 'People' }, { label: 'Invite created' }]} />)
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
+    expect(screen.queryByRole('link', { name: 'People' })).toBeNull()
+    expect(screen.getByText('People').tagName).toBe('SPAN')
+    expect(screen.getByText('Invite created')).toHaveAttribute('aria-current', 'page')
   })
 })

@@ -25,14 +25,16 @@ export function SettingsBreadcrumb({ crumbs }: { crumbs: Crumb[] }) {
             <Fragment key={`${item.label}-${i}`}>
               {i > 0 ? <BreadcrumbSeparator /> : null}
               <BreadcrumbItem>
-                {last || !item.to ? (
+                {last ? (
                   <BreadcrumbPage>{item.label}</BreadcrumbPage>
-                ) : (
+                ) : item.to ? (
                   <BreadcrumbLink asChild>
                     <Link to={item.to} activeOptions={{ exact: true }}>
                       {item.label}
                     </Link>
                   </BreadcrumbLink>
+                ) : (
+                  <span>{item.label}</span>
                 )}
               </BreadcrumbItem>
             </Fragment>
