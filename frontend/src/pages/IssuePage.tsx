@@ -144,10 +144,10 @@ export function IssuePage({ id }: { id: string }) {
   return (
     <Shell>
       <IssuesBackLink from={from} />
-      <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
-        <div>
+      <div className="mt-3 flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
           <p className="font-mono text-xs text-muted-foreground">{issue.public_id}</p>
-          <h1 className="text-xl font-semibold tracking-tight">{issue.title}</h1>
+          <h1 className="text-xl font-semibold tracking-tight [overflow-wrap:anywhere]">{issue.title}</h1>
           {issue.culprit ? <CulpritLine culprit={issue.culprit} /> : null}
           <div className="mt-2 flex flex-wrap gap-1.5">
             {issue.team_name ? <Badge kind="Team">{issue.team_name}</Badge> : null}
@@ -156,20 +156,22 @@ export function IssuePage({ id }: { id: string }) {
             {issue.last_environment ? <Badge kind="Environment">{issue.last_environment}</Badge> : null}
           </div>
         </div>
-        <IssueActions
-          issue={issue}
-          onMoved={(next) =>
-            navigate({
-              to: '/issues/$id',
-              params: { id: next.public_id },
-              state: from ? { fromProject: from } : undefined,
-            })
-          }
-          onDeleted={() => {
-            if (from) navigate({ to: '/projects/$key', params: { key: from } })
-            else navigate({ to: '/issues' })
-          }}
-        />
+        <div className="shrink-0">
+          <IssueActions
+            issue={issue}
+            onMoved={(next) =>
+              navigate({
+                to: '/issues/$id',
+                params: { id: next.public_id },
+                state: from ? { fromProject: from } : undefined,
+              })
+            }
+            onDeleted={() => {
+              if (from) navigate({ to: '/projects/$key', params: { key: from } })
+              else navigate({ to: '/issues' })
+            }}
+          />
+        </div>
       </div>
       <p className="mt-3 text-sm text-muted-foreground">
         {seenCountLabel(issue.count)}

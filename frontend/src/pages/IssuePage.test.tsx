@@ -179,4 +179,18 @@ describe('IssuePage header', () => {
 
     expect(await screen.findByText('Seen 284 times · 12 in 1.4.0')).toBeInTheDocument()
   })
+
+  it('keeps Actions on the title row when the title is long', async () => {
+    renderIssuePage([], {
+      title:
+        "ErrorWithContext: Just an error I made up to test the 'contexts' field. Inspired by RTFM at https://develop.sentry.dev/sdk/event-payloads/contexts/",
+    })
+
+    const heading = await screen.findByRole('heading', { level: 1 })
+    const actions = screen.getByRole('button', { name: 'Actions' })
+    expect(heading.parentElement).toHaveClass('min-w-0', 'flex-1')
+    expect(heading.parentElement?.parentElement).not.toHaveClass('flex-wrap')
+    expect(actions.parentElement).toHaveClass('shrink-0')
+    expect(heading.parentElement?.parentElement).toContainElement(actions.parentElement)
+  })
 })
