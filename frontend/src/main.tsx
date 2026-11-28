@@ -21,6 +21,7 @@ import { IssuePage } from '@/pages/IssuePage'
 import { IssuesPage } from '@/pages/IssuesPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { OrgPage } from '@/pages/OrgPage'
+import { SettingsHub } from '@/pages/SettingsHub'
 import { SlackPage } from '@/pages/SlackPage'
 import { NotificationsPage } from '@/pages/NotificationsPage'
 import { ProjectSettingsLayout } from '@/components/ProjectSettingsLayout'
@@ -229,9 +230,15 @@ const settingsRoute = createRoute({
   component: SettingsLayout,
 })
 
-const orgRoute = createRoute({
+const settingsIndexRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: '/',
+  component: SettingsHub,
+})
+
+const orgRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'organisation',
   component: OrgPage,
 })
 
@@ -334,6 +341,7 @@ const routeTree = rootRoute.addChildren([
     projectIssuesRoute,
     accountRoute.addChildren([accountProfileRoute, accountTokensRoute]),
     settingsRoute.addChildren([
+      settingsIndexRoute,
       orgRoute,
       notificationsRoute,
       notificationsSlackRoute,
