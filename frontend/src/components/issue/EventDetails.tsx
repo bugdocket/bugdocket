@@ -66,7 +66,10 @@ export function EventDetails({
         <p className="text-sm text-muted-foreground">No stacktrace on this event.</p>
       )}
 
-      <div className="grid min-w-0 gap-4 md:grid-cols-2">
+      <div
+        data-testid="event-kv"
+        className="grid min-w-0 items-stretch gap-4 md:grid-cols-2 [&>*:last-child:nth-child(odd)]:md:col-span-2"
+      >
         <MetaCard title="Event">
           <Row k="environment" v={event.environment} />
           <Row k="release" v={event.release} />
@@ -95,6 +98,13 @@ export function EventDetails({
               : null}
           </MetaCard>
         ) : null}
+        {event.extra && Object.keys(event.extra).length > 0 ? (
+          <MetaCard title="Extra">
+            {Object.entries(event.extra).map(([k, v]) => (
+              <Row key={k} k={k} v={extraValue(v)} />
+            ))}
+          </MetaCard>
+        ) : null}
       </div>
 
       {tagEntries.length ? (
@@ -121,14 +131,6 @@ export function EventDetails({
               </section>
             ))}
           </div>
-        </Card>
-      ) : null}
-      {event.extra && Object.keys(event.extra).length > 0 ? (
-        <Card className="min-w-0">
-          <h2 className="mb-2 text-sm font-medium">Extra</h2>
-          {Object.entries(event.extra).map(([k, v]) => (
-            <Row key={k} k={k} v={extraValue(v)} />
-          ))}
         </Card>
       ) : null}
       {event.breadcrumbs?.length ? (
@@ -180,7 +182,7 @@ function StackTracePanel({ exceptions }: { exceptions: NonNullable<IssueEventDet
 
 function MetaCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Card className="grid min-w-0 gap-1.5">
+    <Card className="grid h-full min-w-0 gap-1.5">
       <h2 className="text-sm font-medium">{title}</h2>
       {children}
     </Card>

@@ -107,6 +107,101 @@ describe('EventDetails', () => {
     expect(screen.getByText('Breadcrumbs').closest('details')).not.toHaveAttribute('open')
   })
 
+  it('packs Extra into the same grid as Event, before Tags', () => {
+    render(
+      <EventDetails
+        event={{ ...event, tags: { level: 'error' } }}
+        events={[]}
+        trend={[]}
+        onSelectEvent={() => {}}
+        onSelectDate={() => {}}
+      />,
+    )
+    const grid = screen.getByTestId('event-kv')
+    expect(grid.children).toHaveLength(2)
+    expect(grid.children[0]).toHaveTextContent('Event')
+    expect(grid.children[1]).toHaveTextContent('Extra')
+    expect(grid.children[1]).toHaveClass('h-full')
+    const extra = screen.getByRole('heading', { name: 'Extra' })
+    const tags = screen.getByRole('heading', { name: 'Tags' })
+    expect(extra.compareDocumentPosition(tags) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('keeps Event and Request as two equal-height columns', () => {
+    render(
+      <EventDetails
+        event={{
+          event_id: 'abc',
+          timestamp: '2026-11-25T15:38:29Z',
+          tags: { level: 'error' },
+          exceptions: [],
+          payload: { event_id: 'abc' },
+          request: { url: 'https://example.test/x' },
+        }}
+        events={[]}
+        trend={[]}
+        onSelectEvent={() => {}}
+        onSelectDate={() => {}}
+      />,
+    )
+    const grid = screen.getByTestId('event-kv')
+    expect(grid.children).toHaveLength(2)
+    expect(grid.children[0]).toHaveTextContent('Event')
+    expect(grid.children[1]).toHaveTextContent('Request')
+    expect(grid.children[0]).toHaveClass('h-full')
+    expect(grid.children[1]).toHaveClass('h-full')
+  })
+
+  it('spans Event full width when it is the only kv card', () => {
+    render(
+      <EventDetails
+        event={{
+          event_id: 'abc',
+          timestamp: '2026-11-25T15:38:29Z',
+          tags: { level: 'error' },
+          exceptions: [],
+          payload: { event_id: 'abc' },
+        }}
+        events={[]}
+        trend={[]}
+        onSelectEvent={() => {}}
+        onSelectDate={() => {}}
+      />,
+    )
+    const grid = screen.getByTestId('event-kv')
+    expect(grid.children).toHaveLength(1)
+    expect(grid.className).toMatch(/last-child:nth-child\(odd\)/)
+    expect(screen.getByRole('heading', { name: 'Tags' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Request' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Extra' })).not.toBeInTheDocument()
+  })
+
+  it('spans the third kv card when Event, User, and Request are present', () => {
+    render(
+      <EventDetails
+        event={{
+          event_id: 'abc',
+          timestamp: '2026-11-25T15:38:29Z',
+          tags: {},
+          exceptions: [],
+          payload: { event_id: 'abc' },
+          user: { email: 'ada@example.com' },
+          request: { url: 'https://example.test/x' },
+        }}
+        events={[]}
+        trend={[]}
+        onSelectEvent={() => {}}
+        onSelectDate={() => {}}
+      />,
+    )
+    const grid = screen.getByTestId('event-kv')
+    expect(grid.children).toHaveLength(3)
+    expect(grid.children[0]).toHaveTextContent('Event')
+    expect(grid.children[1]).toHaveTextContent('User')
+    expect(grid.children[2]).toHaveTextContent('Request')
+    expect(grid.className).toMatch(/last-child:nth-child\(odd\)/)
+  })
+
   it('keeps the stack trace open by default', () => {
     render(
       <EventDetails
