@@ -53,7 +53,7 @@ export function SlackPage() {
         crumbs={[{ label: 'Notifications', to: '/settings/notifications' }, { label: 'Slack' }]}
       />
       <h1 className="mb-6 text-xl font-semibold tracking-tight">Slack</h1>
-    <Card className="max-w-xl">
+    <Card>
       <form
         className="grid gap-3"
         onSubmit={(e) => {

@@ -49,7 +49,7 @@ export function IngestKeyDetailPage({ id }: { id: string }) {
           </DropdownMenuItem>
         </ActionsMenu>
       </div>
-      <Card className="grid max-w-xl gap-3">
+      <Card className="grid gap-3">
         <code className="break-all rounded-md bg-muted px-2 py-1 font-mono text-xs">{key.dsn}</code>
         <Button
           size="sm"

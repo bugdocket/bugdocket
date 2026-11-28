@@ -71,12 +71,16 @@ export function SettingsHub() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {group.items.map((item) => (
                 <Link key={item.to} to={item.to} className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  <Card className="h-full transition-colors hover:bg-muted/40">
-                    <div className="mb-3 flex size-9 items-center justify-center rounded-md bg-muted">
-                      <item.icon className="size-4" aria-hidden />
+                  <Card className="h-full p-4 transition-colors hover:bg-muted/40">
+                    <div className="flex items-start gap-3">
+                      <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
+                        <item.icon className="size-4" aria-hidden />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-medium">{item.title}</p>
+                        <p className="mt-0.5 text-sm text-muted-foreground">{item.subtitle}</p>
+                      </div>
                     </div>
-                    <p className="font-medium">{item.title}</p>
-                    <p className="mt-1 text-sm text-muted-foreground">{item.subtitle}</p>
                   </Card>
                 </Link>
               ))}

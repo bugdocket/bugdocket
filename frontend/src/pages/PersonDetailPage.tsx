@@ -64,7 +64,7 @@ export function PersonDetailPage({ id }: { id: string }) {
           </DropdownMenuItem>
         </ActionsMenu>
       </div>
-      <Card className="grid max-w-xl gap-3">
+      <Card className="grid gap-3">
         <Field label="Role">
           <SelectBox
             value={role}

@@ -52,7 +52,7 @@ export function OrgPage() {
           Name, default project, and the Linear API key used when filing issues.
         </p>
       </div>
-    <Card className="max-w-xl">
+    <Card>
       <form
         className="grid gap-3"
         onSubmit={(e) => {

@@ -83,7 +83,7 @@ export function RuleDetailPage({ id }: { id: string }) {
           </DropdownMenuItem>
         </ActionsMenu>
       </div>
-      <Card className="grid max-w-xl gap-3">
+      <Card className="grid gap-3">
         <Field label="Name">
           <Input value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
