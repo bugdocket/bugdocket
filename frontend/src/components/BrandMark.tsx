@@ -11,10 +11,10 @@ export function BrandMark({
   return (
     <svg
       viewBox="83 71 196 196"
-      width={28}
-      height={28}
+      width={24}
+      height={24}
       aria-hidden
-      className={cn('size-7 shrink-0', className)}
+      className={cn('size-6 shrink-0', className)}
     >
       <path
         d="M118 78h92l62 62v92a28 28 0 0 1-28 28H118a28 28 0 0 1-28-28V106a28 28 0 0 1 28-28z"
