@@ -1,16 +1,18 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ContextBreakdown } from '@/components/issue/ContextBreakdown'
 import { contextSummary } from '@/components/issue/context'
 import { EventDetails } from '@/components/issue/EventDetails'
+import { seenCountLabel, seenReleaseSuffix, shortCulprit } from '@/components/issue/summary'
 import { EventList } from '@/components/issue/EventList'
 import { GroupingPanel } from '@/components/issue/GroupingPanel'
 import { HistoryList } from '@/components/issue/HistoryList'
 import { TagBreakdown } from '@/components/issue/TagBreakdown'
 import { IssueActions } from '@/components/IssueActions'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { api } from '@/lib/api'
 import { groupingFrom } from '@/lib/grouping'
 import { Shell } from '@/components/Shell'
@@ -60,6 +62,41 @@ function PaneLoading() {
   return <p className="text-sm text-muted-foreground">Loading…</p>
 }
 
+function CulpritLine({ culprit }: { culprit: string }) {
+  const { display, full, shortened } = shortCulprit(culprit)
+  const ref = useRef<HTMLSpanElement>(null)
+  const [overflows, setOverflows] = useState(false)
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setOverflows(el.scrollWidth > el.clientWidth)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [display])
+
+  const showTip = shortened || overflows
+  const text = (
+    <span
+      ref={ref}
+      tabIndex={showTip ? 0 : undefined}
+      className="mt-1 block max-w-2xl truncate text-sm text-muted-foreground"
+    >
+      {display}
+    </span>
+  )
+  if (!showTip) return text
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{text}</TooltipTrigger>
+      <TooltipContent className="max-w-sm break-all">{full}</TooltipContent>
+    </Tooltip>
+  )
+}
+
 export function IssuePage({ id }: { id: string }) {
   const navigate = useNavigate()
   const from = useRouterState({ select: (s) => s.location.state.fromProject })
@@ -76,6 +113,7 @@ export function IssuePage({ id }: { id: string }) {
     queryKey: ['issue', id, 'event', selectedId ?? ''],
     queryFn: () => api.issueEvent(id, selectedId!),
     enabled: !!selectedId,
+    placeholderData: keepPreviousData,
   })
   const contextQ = useQuery({ queryKey: ['issue', id, 'context'], queryFn: () => api.issueContext(id) })
   const tagsQ = useQuery({
@@ -130,10 +168,11 @@ export function IssuePage({ id }: { id: string }) {
   return (
     <Shell>
       <IssuesBackLink from={from} />
-      <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
-        <div>
+      <div className="mt-3 flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
           <p className="font-mono text-xs text-muted-foreground">{issue.public_id}</p>
-          <h1 className="text-xl font-semibold tracking-tight">{issue.title}</h1>
+          <h1 className="text-xl font-semibold tracking-tight [overflow-wrap:anywhere]">{issue.title}</h1>
+          {issue.culprit ? <CulpritLine culprit={issue.culprit} /> : null}
           <div className="mt-2 flex flex-wrap gap-1.5">
             {issue.team_name ? <Badge kind="Team">{issue.team_name}</Badge> : null}
             <Badge kind="Project">{issue.project_name ?? 'Unassigned'}</Badge>
@@ -141,23 +180,25 @@ export function IssuePage({ id }: { id: string }) {
             {issue.last_environment ? <Badge kind="Environment">{issue.last_environment}</Badge> : null}
           </div>
         </div>
-        <IssueActions
-          issue={issue}
-          onMoved={(next) =>
-            navigate({
-              to: '/issues/$id',
-              params: { id: next.public_id },
-              state: from ? { fromProject: from } : undefined,
-            })
-          }
-          onDeleted={() => {
-            if (from) navigate({ to: '/projects/$key', params: { key: from } })
-            else navigate({ to: '/issues' })
-          }}
-        />
+        <div className="shrink-0">
+          <IssueActions
+            issue={issue}
+            onMoved={(next) =>
+              navigate({
+                to: '/issues/$id',
+                params: { id: next.public_id },
+                state: from ? { fromProject: from } : undefined,
+              })
+            }
+            onDeleted={() => {
+              if (from) navigate({ to: '/projects/$key', params: { key: from } })
+              else navigate({ to: '/issues' })
+            }}
+          />
+        </div>
       </div>
       <p className="mt-3 text-sm text-muted-foreground">
-        {issue.count} times
+        {seenCountLabel(issue.count)}
         {spreads.map((g) => (
           <span key={g.key}>
             {' · '}
@@ -166,8 +207,7 @@ export function IssuePage({ id }: { id: string }) {
             </button>
           </span>
         ))}
-        {issue.last_release ? ` · ${issue.count_in_current_release} since the ${issue.last_release} release` : ''}
-        {issue.culprit ? ` · ${issue.culprit}` : ''}
+        {seenReleaseSuffix(issue.count, issue.count_in_current_release, issue.last_release, spreads.length > 0)}
       </p>
 
       <Tabs

@@ -19,7 +19,6 @@ export function TrendChart({
   }
   return (
     <div>
-      <p className="mb-2 text-xs font-medium text-muted-foreground">Last 28 days</p>
       <ChartContainer config={chartConfig} className="aspect-auto h-24 w-full">
         <BarChart
           data={trend}
