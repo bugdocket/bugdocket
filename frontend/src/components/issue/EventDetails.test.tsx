@@ -203,7 +203,7 @@ describe('EventDetails', () => {
     expect(grid.className).toMatch(/last-child:nth-child\(odd\)/)
   })
 
-  it('keeps the stack trace open by default', () => {
+  it('keeps the stack trace closed until it is opened', () => {
     render(
       <EventDetails
         event={{
@@ -222,8 +222,8 @@ describe('EventDetails', () => {
         onSelectDate={() => {}}
       />,
     )
-    expect(screen.getByRole('button', { name: 'Stack trace' })).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByText('OnGet')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Stack trace' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('OnGet')).not.toBeInTheDocument()
   })
 
   it('hides the event pager when there is only one event', () => {
