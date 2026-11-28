@@ -6,11 +6,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ContextBreakdown } from '@/components/issue/ContextBreakdown'
 import { contextSummary } from '@/components/issue/context'
 import { EventDetails } from '@/components/issue/EventDetails'
+import { seenCountLabel, seenReleaseSuffix, shortCulprit } from '@/components/issue/summary'
 import { EventList } from '@/components/issue/EventList'
 import { GroupingPanel } from '@/components/issue/GroupingPanel'
 import { HistoryList } from '@/components/issue/HistoryList'
 import { TagBreakdown } from '@/components/issue/TagBreakdown'
 import { IssueActions } from '@/components/IssueActions'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { api } from '@/lib/api'
 import { groupingFrom } from '@/lib/grouping'
 import { Shell } from '@/components/Shell'
@@ -58,6 +60,18 @@ export function IssuesBackLink({ from }: { from?: string }) {
 
 function PaneLoading() {
   return <p className="text-sm text-muted-foreground">Loading…</p>
+}
+
+function CulpritLine({ culprit }: { culprit: string }) {
+  const { display, full, shortened } = shortCulprit(culprit)
+  const text = <span className="mt-1 block max-w-2xl truncate text-sm text-muted-foreground">{display}</span>
+  if (!shortened) return text
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{text}</TooltipTrigger>
+      <TooltipContent className="max-w-sm break-all">{full}</TooltipContent>
+    </Tooltip>
+  )
 }
 
 export function IssuePage({ id }: { id: string }) {
@@ -134,6 +148,7 @@ export function IssuePage({ id }: { id: string }) {
         <div>
           <p className="font-mono text-xs text-muted-foreground">{issue.public_id}</p>
           <h1 className="text-xl font-semibold tracking-tight">{issue.title}</h1>
+          {issue.culprit ? <CulpritLine culprit={issue.culprit} /> : null}
           <div className="mt-2 flex flex-wrap gap-1.5">
             {issue.team_name ? <Badge kind="Team">{issue.team_name}</Badge> : null}
             <Badge kind="Project">{issue.project_name ?? 'Unassigned'}</Badge>
@@ -157,7 +172,7 @@ export function IssuePage({ id }: { id: string }) {
         />
       </div>
       <p className="mt-3 text-sm text-muted-foreground">
-        {issue.count} times
+        {seenCountLabel(issue.count)}
         {spreads.map((g) => (
           <span key={g.key}>
             {' · '}
@@ -166,8 +181,7 @@ export function IssuePage({ id }: { id: string }) {
             </button>
           </span>
         ))}
-        {issue.last_release ? ` · ${issue.count_in_current_release} since the ${issue.last_release} release` : ''}
-        {issue.culprit ? ` · ${issue.culprit}` : ''}
+        {seenReleaseSuffix(issue.count, issue.count_in_current_release, issue.last_release, spreads.length > 0)}
       </p>
 
       <Tabs

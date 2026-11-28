@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ContextGroup, Issue } from '@/lib/api'
 import { IssuePage, IssuesBackLink } from './IssuePage'
 
@@ -69,8 +70,8 @@ const issue: Issue = {
   project_name: 'Ops Errors',
 }
 
-function mockIssueApis(context: ContextGroup[] = []) {
-  vi.mocked(api.issue).mockResolvedValue(issue)
+function mockIssueApis(context: ContextGroup[] = [], extra: Partial<Issue> = {}) {
+  vi.mocked(api.issue).mockResolvedValue({ ...issue, ...extra })
   vi.mocked(api.issueEvents).mockResolvedValue([])
   vi.mocked(api.issueTrend).mockResolvedValue([])
   vi.mocked(api.issueContext).mockResolvedValue(context)
@@ -78,6 +79,18 @@ function mockIssueApis(context: ContextGroup[] = []) {
   vi.mocked(api.issueHistory).mockResolvedValue([])
   vi.mocked(api.projects).mockResolvedValue([])
   vi.mocked(api.bootstrap).mockResolvedValue({ needs_setup: false, user: null })
+}
+
+function renderIssuePage(context: ContextGroup[] = [], extra: Partial<Issue> = {}) {
+  mockIssueApis(context, extra)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <IssuePage id="OPS-9" />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  )
 }
 
 describe('IssuePage tabs', () => {
@@ -136,5 +149,34 @@ describe('IssuePage tabs', () => {
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Event details' }))
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Tags' }))
     expect(intoView).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('IssuePage header', () => {
+  afterEach(cleanup)
+
+  it('puts a shortened culprit under the title and a seen line under the badges', async () => {
+    const culprit = 'file:///home/klaas/dev/mksourcemaps/bundled.min.js in bar'
+    renderIssuePage([], {
+      count: 1,
+      count_in_current_release: 1,
+      last_release: 'my-project-name@2.3.12',
+      culprit,
+    })
+
+    expect(await screen.findByRole('heading', { name: 'product has no suppliers configured' })).toBeInTheDocument()
+    expect(screen.getByText('bundled.min.js in bar')).toBeInTheDocument()
+    expect(screen.queryByText(culprit)).not.toBeInTheDocument()
+    expect(screen.getByText('Seen 1 time in my-project-name@2.3.12')).toBeInTheDocument()
+  })
+
+  it('shows the current-release count when it differs from the lifetime count', async () => {
+    renderIssuePage([], {
+      count: 284,
+      count_in_current_release: 12,
+      last_release: '1.4.0',
+    })
+
+    expect(await screen.findByText('Seen 284 times · 12 in 1.4.0')).toBeInTheDocument()
   })
 })
