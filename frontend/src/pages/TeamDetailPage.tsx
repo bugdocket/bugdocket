@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { Archive } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Field } from '@/components/Field'
 import { ActionsMenu } from '@/components/PageToolbar'
+import { SettingsBreadcrumb } from '@/components/SettingsBreadcrumb'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
@@ -45,10 +46,8 @@ export function TeamDetailPage({ id }: { id: string }) {
 
   return (
     <div>
-      <Link to="/settings/teams" activeOptions={{ exact: true }} className="text-sm text-muted-foreground hover:underline">
-        ← Teams
-      </Link>
-      <div className="mt-3 mb-6 flex flex-wrap items-start justify-between gap-3">
+      <SettingsBreadcrumb crumbs={[{ label: 'Teams', to: '/settings/teams' }, { label: team.name }]} />
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">{team.name}</h1>
           <p className="text-sm text-muted-foreground">

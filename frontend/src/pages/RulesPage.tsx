@@ -6,6 +6,7 @@ import { CardList, ListRow } from '@/components/CardList'
 import { ConditionsEditor, conditionSummary, emptyCond } from '@/components/ConditionsEditor'
 import { Field, SelectBox } from '@/components/Field'
 import { ActionsMenu, PageToolbar } from '@/components/PageToolbar'
+import { SettingsBreadcrumb } from '@/components/SettingsBreadcrumb'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -41,6 +42,7 @@ export function RulesPage() {
 
   return (
     <>
+      <SettingsBreadcrumb crumbs={[{ label: 'Routing' }]} />
       <PageToolbar
         title="Routing"
         description="First matching rule wins. Changes apply to new events only — the same fingerprint can split across two projects after a rule edit. No match → default project, or unassigned if none is set."

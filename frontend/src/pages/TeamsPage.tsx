@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { CardList, ListRow } from '@/components/CardList'
 import { Field } from '@/components/Field'
 import { ActionsMenu, PageToolbar } from '@/components/PageToolbar'
+import { SettingsBreadcrumb } from '@/components/SettingsBreadcrumb'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -23,8 +24,10 @@ export function TeamsPage() {
 
   return (
     <>
+      <SettingsBreadcrumb crumbs={[{ label: 'Teams' }]} />
       <PageToolbar
         title="Teams"
+        description="Squads that own projects."
         actions={
           <DropdownMenuItem onSelect={() => setAddOpen(true)}>
             <Plus />

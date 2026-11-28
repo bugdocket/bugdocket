@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 import { CircleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Field, SecretInput } from '@/components/Field'
+import { SettingsBreadcrumb } from '@/components/SettingsBreadcrumb'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -49,14 +49,10 @@ export function SlackPage() {
 
   return (
     <div>
-      <Link
-        to="/settings/notifications"
-        activeOptions={{ exact: true }}
-        className="text-sm text-muted-foreground hover:underline"
-      >
-        ← Notification services
-      </Link>
-      <h1 className="mt-3 mb-6 text-xl font-semibold tracking-tight">Slack</h1>
+      <SettingsBreadcrumb
+        crumbs={[{ label: 'Notifications', to: '/settings/notifications' }, { label: 'Slack' }]}
+      />
+      <h1 className="mb-6 text-xl font-semibold tracking-tight">Slack</h1>
     <Card className="max-w-xl">
       <form
         className="grid gap-3"

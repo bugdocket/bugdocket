@@ -4,6 +4,7 @@ import { Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { CardList, ListRow } from '@/components/CardList'
 import { ActionsMenu } from '@/components/PageToolbar'
+import { SettingsBreadcrumb } from '@/components/SettingsBreadcrumb'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -32,6 +33,7 @@ export function NotificationsPage() {
 
   return (
     <>
+      <SettingsBreadcrumb crumbs={[{ label: 'Notifications' }]} />
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Notification services</h1>

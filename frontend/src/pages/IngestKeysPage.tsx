@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { CardList, ListRow } from '@/components/CardList'
 import { Field } from '@/components/Field'
 import { ActionsMenu, PageToolbar } from '@/components/PageToolbar'
+import { SettingsBreadcrumb } from '@/components/SettingsBreadcrumb'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -23,6 +24,7 @@ export function IngestKeysPage() {
 
   return (
     <>
+      <SettingsBreadcrumb crumbs={[{ label: 'Ingest keys' }]} />
       <PageToolbar
         title="Ingest keys"
         description="Organisation DSNs. Paste into a Sentry SDK. Routing to projects is by rules; unmatched events land on the default project, or stay unassigned if none is set."

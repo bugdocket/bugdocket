@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 import { Ban, CircleCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Field, SelectBox } from '@/components/Field'
 import { MultiSelect } from '@/components/MultiSelect'
 import { ActionsMenu } from '@/components/PageToolbar'
+import { SettingsBreadcrumb } from '@/components/SettingsBreadcrumb'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -45,10 +45,8 @@ export function PersonDetailPage({ id }: { id: string }) {
 
   return (
     <div>
-      <Link to="/settings/people" activeOptions={{ exact: true }} className="text-sm text-muted-foreground hover:underline">
-        ← People
-      </Link>
-      <div className="mt-3 mb-6 flex flex-wrap items-start justify-between gap-3">
+      <SettingsBreadcrumb crumbs={[{ label: 'People', to: '/settings/people' }, { label: user.email }]} />
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">{user.email}</h1>
           <div className="mt-1.5 flex flex-wrap gap-1.5">

@@ -6,6 +6,7 @@ import { CardList, ListRow } from '@/components/CardList'
 import { Field, SelectBox } from '@/components/Field'
 import { MultiSelect } from '@/components/MultiSelect'
 import { ActionsMenu, PageToolbar } from '@/components/PageToolbar'
+import { SettingsBreadcrumb } from '@/components/SettingsBreadcrumb'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -27,8 +28,10 @@ export function PeoplePage() {
 
   return (
     <>
+      <SettingsBreadcrumb crumbs={[{ label: 'People' }]} />
       <PageToolbar
         title="People"
+        description="Invite members, assign teams, and set roles."
         actions={
           <DropdownMenuItem onSelect={() => setInviteOpen(true)}>
             <UserPlus />
