@@ -42,4 +42,30 @@ describe('EventDetails', () => {
     expect(screen.getByText('sku:')).toBeInTheDocument()
     expect(screen.queryByText('deep:')).not.toBeInTheDocument()
   })
+
+  it('puts the stack trace between contexts and the raw event', () => {
+    render(
+      <EventDetails
+        event={{
+          ...event,
+          exceptions: [
+            {
+              type: 'System.NullReferenceException',
+              value: 'Object reference not set to an instance of an object.',
+              frames: [{ filename: 'Index.cshtml.cs', function: 'OnGet', lineno: 22, in_app: true }],
+            },
+          ],
+        }}
+        events={[]}
+        trend={[]}
+        onSelectEvent={() => {}}
+        onSelectDate={() => {}}
+      />,
+    )
+    const contexts = screen.getByRole('heading', { name: 'Contexts' })
+    const stack = screen.getByRole('heading', { name: 'Stack trace' })
+    const raw = screen.getByText('Raw event')
+    expect(contexts.compareDocumentPosition(stack) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(stack.compareDocumentPosition(raw) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
 })

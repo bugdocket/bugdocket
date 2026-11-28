@@ -60,9 +60,7 @@ export function EventDetails({
         </div>
       </div>
 
-      {event.exceptions?.length ? (
-        <Stack exceptions={event.exceptions} />
-      ) : event.message ? (
+      {event.exceptions?.length ? null : event.message ? (
         <Dump className="rounded-lg border border-border bg-card p-4 text-sm">{event.message}</Dump>
       ) : (
         <p className="text-sm text-muted-foreground">No stacktrace on this event.</p>
@@ -145,6 +143,13 @@ export function EventDetails({
               </li>
             ))}
           </ol>
+        </Card>
+      ) : null}
+
+      {event.exceptions?.length ? (
+        <Card className="min-w-0">
+          <h2 className="mb-2 text-sm font-medium">Stack trace</h2>
+          <Stack exceptions={event.exceptions} />
         </Card>
       ) : null}
 
