@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { AppSidebar } from '@/components/AppSidebar'
 import { BrandMark } from '@/components/BrandMark'
@@ -20,8 +21,10 @@ export function Shell({ children }: { children: ReactNode }) {
         <SidebarInset className="min-w-0 overflow-auto">
           <div className="flex h-12 items-center gap-2 border-b border-border px-3 md:hidden">
             <SidebarTrigger />
-            <BrandMark />
-            <span className="font-semibold tracking-tight">bugdocket</span>
+            <Link to="/dashboard" className="flex min-w-0 items-center gap-2 text-foreground">
+              <BrandMark tone="page" />
+              <span className="truncate text-xl font-semibold tracking-tight">bugdocket</span>
+            </Link>
           </div>
           <div className="min-w-0 p-6">{children}</div>
         </SidebarInset>

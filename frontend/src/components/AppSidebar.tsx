@@ -41,14 +41,15 @@ export function AppSidebar({
   const settingsActive = pathname.startsWith('/settings')
 
   return (
-    <Sidebar collapsible="icon">
+    <Sidebar collapsible="icon" className="dark:border-transparent">
       <SidebarHeader>
         <Link
-          to="/issues"
-          className="flex items-center gap-2 overflow-hidden rounded-md px-1.5 py-1 text-sidebar-foreground group-data-[collapsible=icon]:px-0"
+          to="/dashboard"
+          aria-label="bugdocket"
+          className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sidebar-foreground group-data-[collapsible=icon]:px-0"
         >
-          <BrandMark className="bg-sidebar-primary p-0.5" />
-          <span className="truncate font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
+          <BrandMark />
+          <span className="truncate text-xl font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
             bugdocket
           </span>
         </Link>

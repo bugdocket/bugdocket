@@ -88,4 +88,13 @@ describe('AppSidebar', () => {
     expect(links.length).toBeGreaterThan(0)
     expect(links[0]).toHaveAttribute('href', '/dashboard')
   })
+
+  it('sends the brand mark to the dashboard', async () => {
+    renderSidebar()
+    const brands = await screen.findAllByRole('link', { name: 'bugdocket' })
+    expect(brands.length).toBeGreaterThan(0)
+    for (const link of brands) {
+      expect(link).toHaveAttribute('href', '/dashboard')
+    }
+  })
 })
