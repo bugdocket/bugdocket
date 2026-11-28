@@ -44,11 +44,12 @@ export function AppSidebar({
     <Sidebar collapsible="icon">
       <SidebarHeader>
         <Link
-          to="/issues"
+          to="/dashboard"
+          aria-label="bugdocket"
           className="flex items-center gap-2 overflow-hidden rounded-md px-1.5 py-1 text-sidebar-foreground group-data-[collapsible=icon]:px-0"
         >
-          <BrandMark className="bg-sidebar-primary p-0.5" />
-          <span className="truncate font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
+          <BrandMark />
+          <span className="truncate text-base font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
             bugdocket
           </span>
         </Link>
