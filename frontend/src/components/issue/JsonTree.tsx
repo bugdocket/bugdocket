@@ -1,5 +1,8 @@
 import { useState, type ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+
+type Expand = 'default' | 'all' | 'none'
 
 export function JsonTree({
   value,
@@ -10,9 +13,27 @@ export function JsonTree({
   openDepth?: number
   className?: string
 }) {
+  const [expand, setExpand] = useState<Expand>('default')
+  const [gen, setGen] = useState(0)
+
+  function setAll(next: Expand) {
+    setExpand(next)
+    setGen((n) => n + 1)
+  }
+
   return (
-    <div className={cn('min-w-0 overflow-x-auto font-mono text-xs', className)}>
-      <JsonNode value={value} depth={0} openDepth={openDepth} />
+    <div className={cn('grid min-w-0 gap-2', className)}>
+      <div className="flex flex-wrap gap-1">
+        <Button type="button" size="sm" variant="ghost" onClick={() => setAll('all')}>
+          Expand all
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setAll('none')}>
+          Collapse all
+        </Button>
+      </div>
+      <div key={gen} className="max-h-[480px] min-w-0 overflow-auto font-mono text-xs">
+        <JsonNode value={value} depth={0} openDepth={openDepth} expand={expand} />
+      </div>
     </div>
   )
 }
@@ -22,14 +43,16 @@ function JsonNode({
   value,
   depth,
   openDepth,
+  expand,
 }: {
   name?: string
   value: unknown
   depth: number
   openDepth: number
+  expand: Expand
 }) {
   if (Array.isArray(value) || isRecord(value)) {
-    return <JsonBranch name={name} value={value} depth={depth} openDepth={openDepth} />
+    return <JsonBranch name={name} value={value} depth={depth} openDepth={openDepth} expand={expand} />
   }
   return (
     <div className="break-all">
@@ -44,13 +67,15 @@ function JsonBranch({
   value,
   depth,
   openDepth,
+  expand,
 }: {
   name?: string
   value: Record<string, unknown> | unknown[]
   depth: number
   openDepth: number
+  expand: Expand
 }) {
-  const [open, setOpen] = useState(depth <= openDepth)
+  const [open, setOpen] = useState(() => initialOpen(depth, openDepth, expand))
   const entries = Array.isArray(value) ? value.map((v, i) => [String(i), v] as const) : Object.entries(value)
   const [openBracket, closeBracket] = Array.isArray(value) ? ['[', ']'] : ['{', '}']
 
@@ -68,7 +93,7 @@ function JsonBranch({
     return (
       <>
         {entries.map(([k, v]) => (
-          <JsonNode key={k} name={k} value={v} depth={depth + 1} openDepth={openDepth} />
+          <JsonNode key={k} name={k} value={v} depth={depth + 1} openDepth={openDepth} expand={expand} />
         ))}
       </>
     )
@@ -89,13 +114,19 @@ function JsonBranch({
       {open ? (
         <div className="ml-3 border-l border-border pl-3">
           {entries.map(([k, v]) => (
-            <JsonNode key={k} name={k} value={v} depth={depth + 1} openDepth={openDepth} />
+            <JsonNode key={k} name={k} value={v} depth={depth + 1} openDepth={openDepth} expand={expand} />
           ))}
           <div>{closeBracket}</div>
         </div>
       ) : null}
     </details>
   )
+}
+
+function initialOpen(depth: number, openDepth: number, expand: Expand) {
+  if (expand === 'all') return true
+  if (expand === 'none') return false
+  return depth <= openDepth
 }
 
 function keyLabel(name?: string): ReactNode {

@@ -25,4 +25,19 @@ describe('JsonTree', () => {
     expect(screen.getByText('deep:')).toBeInTheDocument()
     expect(screen.getByText('true')).toBeInTheDocument()
   })
+
+  it('expands every object from Expand all', () => {
+    render(<JsonTree value={value} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }))
+    expect(screen.getByText('deep:')).toBeInTheDocument()
+    expect(screen.getByText('true')).toBeInTheDocument()
+  })
+
+  it('closes every object from Collapse all', () => {
+    render(<JsonTree value={value} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }))
+    expect(screen.queryByText('sku:')).not.toBeInTheDocument()
+    expect(screen.queryByText('deep:')).not.toBeInTheDocument()
+    expect(screen.getByText('event_id:')).toBeInTheDocument()
+  })
 })

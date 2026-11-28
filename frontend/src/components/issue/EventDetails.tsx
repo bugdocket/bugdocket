@@ -150,7 +150,7 @@ export function EventDetails({
 
       <details className="min-w-0 rounded-lg border border-border bg-card p-4">
         <summary className="cursor-pointer text-sm font-medium">Raw event</summary>
-        <JsonTree className="mt-3 max-h-[480px] overflow-auto" value={event.payload} />
+        <JsonTree className="mt-3" value={event.payload} />
       </details>
     </div>
   )
