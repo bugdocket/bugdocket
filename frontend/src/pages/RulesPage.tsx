@@ -1,28 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { ChevronDown, ChevronUp, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useState } from 'react'
 import { CardList, ListRow } from '@/components/CardList'
-import { ConditionsEditor, conditionSummary, emptyCond } from '@/components/ConditionsEditor'
-import { Field, SelectBox } from '@/components/Field'
+import { conditionSummary } from '@/components/ConditionsEditor'
 import { ActionsMenu, PageToolbar } from '@/components/PageToolbar'
+import { SettingsBreadcrumb } from '@/components/SettingsBreadcrumb'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
-import { api, type RoutingRule, type RuleCondition } from '@/lib/api'
+import { api, type RoutingRule } from '@/lib/api'
 
 export function RulesPage() {
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const rules = useQuery({ queryKey: ['routing-rules'], queryFn: api.routingRules })
-  const [addOpen, setAddOpen] = useState(false)
   const reorder = useMutation({
     mutationFn: (ids: string[]) => api.reorderRoutingRules(ids),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['routing-rules'] }),
@@ -41,11 +32,12 @@ export function RulesPage() {
 
   return (
     <>
+      <SettingsBreadcrumb crumbs={[{ label: 'Routing' }]} />
       <PageToolbar
         title="Routing"
         description="First matching rule wins. Changes apply to new events only — the same fingerprint can split across two projects after a rule edit. No match → default project, or unassigned if none is set."
         actions={
-          <DropdownMenuItem onSelect={() => setAddOpen(true)}>
+          <DropdownMenuItem onSelect={() => navigate({ to: '/settings/rules/new' })}>
             <Plus />
             Add rule
           </DropdownMenuItem>
@@ -64,7 +56,6 @@ export function RulesPage() {
           )
         }}
       />
-      <AddRuleDialog open={addOpen} onOpenChange={setAddOpen} />
     </>
   )
 }
@@ -153,71 +144,5 @@ function RuleRow({
         </span>
       </span>
     </ListRow>
-  )
-}
-
-function AddRuleDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const qc = useQueryClient()
-  const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects, enabled: open })
-  const [name, setName] = useState('')
-  const [projectID, setProjectID] = useState('')
-  const [conditions, setConditions] = useState<RuleCondition[]>([emptyCond()])
-  const create = useMutation({
-    mutationFn: () =>
-      api.createRoutingRule({
-        name,
-        project_id: projectID || projects.data?.[0]?.id || '',
-        enabled: true,
-        conditions: { all: conditions },
-      }),
-    onSuccess: () => {
-      setName('')
-      setProjectID('')
-      setConditions([emptyCond()])
-      qc.invalidateQueries({ queryKey: ['routing-rules'] })
-      onOpenChange(false)
-    },
-  })
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <form
-          className="grid gap-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            create.mutate()
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>Add rule</DialogTitle>
-          </DialogHeader>
-          <Field label="Name">
-            <Input value={name} onChange={(e) => setName(e.target.value)} required />
-          </Field>
-          <Field label="Destination project">
-            <SelectBox
-              value={projectID}
-              onValueChange={setProjectID}
-              placeholder="Choose a project"
-              options={[
-                { value: '', label: 'Choose a project' },
-                ...(projects.data ?? []).map((p) => ({ value: p.id, label: `${p.key} · ${p.name}` })),
-              ]}
-            />
-          </Field>
-          <ConditionsEditor conditions={conditions} onChange={setConditions} />
-          {create.error ? <p className="text-sm text-destructive">{create.error.message}</p> : null}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={create.isPending}>
-              Add
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   )
 }

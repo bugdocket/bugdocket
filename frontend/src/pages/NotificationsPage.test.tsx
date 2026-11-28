@@ -8,6 +8,7 @@ const navigate = vi.fn()
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigate,
+  Link: ({ children, to }: { children?: ReactNode; to?: string }) => <a href={String(to ?? '#')}>{children}</a>,
 }))
 
 vi.mock('@/lib/api', () => ({
@@ -39,12 +40,11 @@ describe('NotificationsPage', () => {
     })
   })
 
-  it('starts empty and lets you add Slack', async () => {
+  it('starts empty and opens a New page to add a service', async () => {
     render(wrap(<NotificationsPage />))
     expect(await screen.findByText(/No notification services yet/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Add service' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Add Slack' }))
-    expect(navigate).toHaveBeenCalledWith({ to: '/settings/notifications/slack' })
+    expect(navigate).toHaveBeenCalledWith({ to: '/settings/notifications/new' })
   })
 
   it('lists Slack once a bot token is saved', async () => {

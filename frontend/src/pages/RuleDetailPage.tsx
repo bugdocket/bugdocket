@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ConditionsEditor, emptyCond } from '@/components/ConditionsEditor'
 import { Field, SelectBox } from '@/components/Field'
 import { ActionsMenu } from '@/components/PageToolbar'
+import { SettingsBreadcrumb } from '@/components/SettingsBreadcrumb'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
@@ -63,10 +64,8 @@ export function RuleDetailPage({ id }: { id: string }) {
 
   return (
     <div>
-      <Link to="/settings/rules" activeOptions={{ exact: true }} className="text-sm text-muted-foreground hover:underline">
-        ← Routing
-      </Link>
-      <div className="mt-3 mb-6 flex flex-wrap items-start justify-between gap-3">
+      <SettingsBreadcrumb crumbs={[{ label: 'Routing', to: '/settings/rules' }, { label: rule.name }]} />
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">{rule.name}</h1>
           <p className="text-sm text-muted-foreground">→ {rule.project_name}</p>
@@ -84,7 +83,7 @@ export function RuleDetailPage({ id }: { id: string }) {
           </DropdownMenuItem>
         </ActionsMenu>
       </div>
-      <Card className="grid max-w-xl gap-3">
+      <Card className="grid gap-3">
         <Field label="Name">
           <Input value={name} onChange={(e) => setName(e.target.value)} />
         </Field>

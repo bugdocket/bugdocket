@@ -14,6 +14,7 @@ import { AccountLayout } from '@/components/AccountLayout'
 import { SettingsLayout } from '@/components/SettingsLayout'
 import { api } from '@/lib/api'
 import { IngestKeyDetailPage } from '@/pages/IngestKeyDetailPage'
+import { IngestKeyNewPage } from '@/pages/IngestKeyNewPage'
 import { IngestKeysPage } from '@/pages/IngestKeysPage'
 import { InvitePage } from '@/pages/InvitePage'
 import { DashboardPage } from '@/pages/DashboardPage'
@@ -21,23 +22,28 @@ import { IssuePage } from '@/pages/IssuePage'
 import { IssuesPage } from '@/pages/IssuesPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { OrgPage } from '@/pages/OrgPage'
+import { SettingsHub } from '@/pages/SettingsHub'
 import { SlackPage } from '@/pages/SlackPage'
 import { NotificationsPage } from '@/pages/NotificationsPage'
 import { ProjectSettingsLayout } from '@/components/ProjectSettingsLayout'
 import { ProjectNotificationsPage } from '@/pages/ProjectNotificationsPage'
 import { ProjectSlackPage } from '@/pages/ProjectSlackPage'
+import { NotificationNewPage } from '@/pages/NotificationNewPage'
 import { PeoplePage } from '@/pages/PeoplePage'
 import { PersonDetailPage } from '@/pages/PersonDetailPage'
+import { PersonNewPage } from '@/pages/PersonNewPage'
 import { ProjectDetailPage } from '@/pages/ProjectDetailPage'
 import { ProjectIssuesPage } from '@/pages/ProjectIssuesPage'
 import { ProjectListPage } from '@/pages/ProjectListPage'
 import { RuleDetailPage } from '@/pages/RuleDetailPage'
+import { RuleNewPage } from '@/pages/RuleNewPage'
 import { RulesPage } from '@/pages/RulesPage'
 import { AccountPage } from '@/pages/AccountPage'
 import { TokensPage } from '@/pages/TokensPage'
 import { initTheme } from '@/lib/theme'
 import { SetupPage } from '@/pages/SetupPage'
 import { TeamDetailPage } from '@/pages/TeamDetailPage'
+import { TeamNewPage } from '@/pages/TeamNewPage'
 import { TeamsPage } from '@/pages/TeamsPage'
 import './index.css'
 
@@ -229,9 +235,15 @@ const settingsRoute = createRoute({
   component: SettingsLayout,
 })
 
-const orgRoute = createRoute({
+const settingsIndexRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: '/',
+  component: SettingsHub,
+})
+
+const orgRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'organisation',
   component: OrgPage,
 })
 
@@ -239,6 +251,12 @@ const notificationsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: 'notifications',
   component: NotificationsPage,
+})
+
+const notificationsNewRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'notifications/new',
+  component: NotificationNewPage,
 })
 
 const notificationsSlackRoute = createRoute({
@@ -261,6 +279,12 @@ const teamsRoute = createRoute({
   component: TeamsPage,
 })
 
+const teamNewRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'teams/new',
+  component: TeamNewPage,
+})
+
 const teamDetailRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: 'teams/$id',
@@ -274,6 +298,12 @@ const peopleRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: 'people',
   component: PeoplePage,
+})
+
+const personNewRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'people/new',
+  component: PersonNewPage,
 })
 
 const personDetailRoute = createRoute({
@@ -291,6 +321,12 @@ const ingestRoute = createRoute({
   component: IngestKeysPage,
 })
 
+const ingestNewRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'ingest/new',
+  component: IngestKeyNewPage,
+})
+
 const ingestDetailRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: 'ingest/$id',
@@ -304,6 +340,12 @@ const rulesRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: 'rules',
   component: RulesPage,
+})
+
+const ruleNewRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'rules/new',
+  component: RuleNewPage,
 })
 
 const ruleDetailRoute = createRoute({
@@ -334,17 +376,23 @@ const routeTree = rootRoute.addChildren([
     projectIssuesRoute,
     accountRoute.addChildren([accountProfileRoute, accountTokensRoute]),
     settingsRoute.addChildren([
+      settingsIndexRoute,
       orgRoute,
       notificationsRoute,
+      notificationsNewRoute,
       notificationsSlackRoute,
       slackSettingsRedirect,
       teamsRoute,
+      teamNewRoute,
       teamDetailRoute,
       peopleRoute,
+      personNewRoute,
       personDetailRoute,
       ingestRoute,
+      ingestNewRoute,
       ingestDetailRoute,
       rulesRoute,
+      ruleNewRoute,
       ruleDetailRoute,
     ]),
   ]),

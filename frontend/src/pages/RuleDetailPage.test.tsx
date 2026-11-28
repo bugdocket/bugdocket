@@ -9,7 +9,7 @@ const navigate = vi.fn()
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigate,
-  Link: ({ children }: { children?: ReactNode }) => <a href="#">{children}</a>,
+  Link: ({ children, to }: { children?: ReactNode; to?: string }) => <a href={String(to ?? '#')}>{children}</a>,
 }))
 
 vi.mock('@/lib/api', () => ({
@@ -65,6 +65,8 @@ describe('RuleDetailPage', () => {
 
   it('returns to the routing list after a successful save', async () => {
     render(wrap(<RuleDetailPage id="r1" />))
+    expect(await screen.findByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
+    expect(screen.getByRole('link', { name: 'Routing' })).toHaveAttribute('href', '/settings/rules')
     fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/settings/rules' }))
     expect(api.updateRoutingRule).toHaveBeenCalled()

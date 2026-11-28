@@ -4,6 +4,10 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrgPage } from './OrgPage'
 
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children, to }: { children?: ReactNode; to?: string }) => <a href={String(to ?? '#')}>{children}</a>,
+}))
+
 vi.mock('@/lib/api', () => ({
   api: {
     org: vi.fn(),
@@ -37,6 +41,8 @@ describe('OrgPage', () => {
 
   it('lets you show and hide the Linear API key', async () => {
     render(wrap(<OrgPage />))
+    expect(await screen.findByRole('heading', { name: 'Organisation' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
     const linear = await screen.findByPlaceholderText('lin_api_…')
     fireEvent.change(linear, { target: { value: 'lin_api_secret' } })
     expect(linear).toHaveAttribute('type', 'password')

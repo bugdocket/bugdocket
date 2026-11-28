@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CircleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Field, SecretInput, SelectBox } from '@/components/Field'
+import { SettingsBreadcrumb } from '@/components/SettingsBreadcrumb'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -43,7 +44,15 @@ export function OrgPage() {
   if (org.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
 
   return (
-    <Card className="max-w-xl">
+    <>
+      <SettingsBreadcrumb crumbs={[{ label: 'Organisation' }]} />
+      <div className="mb-4">
+        <h1 className="text-xl font-semibold tracking-tight">Organisation</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Name, default project, and the Linear API key used when filing issues.
+        </p>
+      </div>
+    <Card>
       <form
         className="grid gap-3"
         onSubmit={(e) => {
@@ -89,5 +98,6 @@ export function OrgPage() {
         </Button>
       </form>
     </Card>
+    </>
   )
 }
