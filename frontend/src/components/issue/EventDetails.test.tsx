@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { EventDetails } from './EventDetails'
 import type { IssueEventDetail } from '@/lib/api'
 
@@ -202,7 +203,7 @@ describe('EventDetails', () => {
     expect(grid.className).toMatch(/last-child:nth-child\(odd\)/)
   })
 
-  it('keeps the stack trace collapsed by default', () => {
+  it('keeps the stack trace open by default', () => {
     render(
       <EventDetails
         event={{
@@ -221,30 +222,47 @@ describe('EventDetails', () => {
         onSelectDate={() => {}}
       />,
     )
-    expect(screen.getByRole('button', { name: 'Stack trace' })).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByText('OnGet')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Stack trace' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('OnGet')).toBeInTheDocument()
   })
 
-  it('navigates events with first, newer, older, and last buttons', async () => {
-    const user = userEvent.setup()
-    const onSelectEvent = vi.fn()
+  it('hides the event pager when there is only one event', () => {
     render(
       <EventDetails
         event={event}
-        events={[
-          { event_id: 'newer', timestamp: '2026-11-26T00:00:00Z', tags: {} },
-          { event_id: 'abc', timestamp: '2026-11-25T15:38:29Z', tags: {} },
-          { event_id: 'older', timestamp: '2026-11-24T00:00:00Z', tags: {} },
-        ]}
+        events={[{ event_id: 'abc', timestamp: '2026-11-25T15:38:29Z', tags: {} }]}
         trend={[]}
-        onSelectEvent={onSelectEvent}
+        onSelectEvent={() => {}}
         onSelectDate={() => {}}
       />,
     )
+    expect(screen.queryByText('1 of 1')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Newest' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Older' })).not.toBeInTheDocument()
+  })
+
+  it('navigates events with newest, newer, older, and oldest buttons', async () => {
+    const user = userEvent.setup()
+    const onSelectEvent = vi.fn()
+    render(
+      <TooltipProvider>
+        <EventDetails
+          event={event}
+          events={[
+            { event_id: 'newer', timestamp: '2026-11-26T00:00:00Z', tags: {} },
+            { event_id: 'abc', timestamp: '2026-11-25T15:38:29Z', tags: {} },
+            { event_id: 'older', timestamp: '2026-11-24T00:00:00Z', tags: {} },
+          ]}
+          trend={[]}
+          onSelectEvent={onSelectEvent}
+          onSelectDate={() => {}}
+        />
+      </TooltipProvider>,
+    )
     expect(screen.getByText('2 of 3')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Last' }))
+    await user.click(screen.getByRole('button', { name: 'Oldest' }))
     expect(onSelectEvent).toHaveBeenCalledWith('older')
-    await user.click(screen.getByRole('button', { name: 'First' }))
+    await user.click(screen.getByRole('button', { name: 'Newest' }))
     expect(onSelectEvent).toHaveBeenCalledWith('newer')
     await user.click(screen.getByRole('button', { name: 'Older' }))
     expect(onSelectEvent).toHaveBeenCalledWith('older')

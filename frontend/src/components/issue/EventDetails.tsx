@@ -19,7 +19,7 @@ import {
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { JsonTree } from '@/components/issue/JsonTree'
 import { IssuePanel } from '@/components/issue/IssuePanel'
 import { Stack } from '@/components/issue/Stack'
@@ -67,8 +67,8 @@ export function EventDetails({
   onSelectDate: (date: string) => void
 }) {
   const idx = event ? events.findIndex((e) => e.event_id === event.event_id) : -1
-  const first = events[0]
-  const last = events.at(-1)
+  const newest = events[0]
+  const oldest = events.at(-1)
   const newer: IssueEventSummary | undefined = idx > 0 ? events[idx - 1] : undefined
   const older: IssueEventSummary | undefined = idx >= 0 ? events[idx + 1] : undefined
 
@@ -96,31 +96,29 @@ export function EventDetails({
             </>
           ) : null}
         </div>
-        <div className="flex items-center gap-3">
-          {idx >= 0 ? (
+        {events.length > 1 && idx >= 0 ? (
+          <div className="flex items-center gap-3">
             <p className="text-sm tabular-nums text-muted-foreground">
               {idx + 1} of {events.length}
             </p>
-          ) : null}
-          <TooltipProvider>
             <div className="flex gap-1">
               <EventNavButton
-                label="First"
+                label="Newest"
                 icon={ChevronsLeft}
-                disabled={!first || idx === 0}
-                onClick={() => first && onSelectEvent(first.event_id)}
+                disabled={!newest || idx === 0}
+                onClick={() => newest && onSelectEvent(newest.event_id)}
               />
               <EventNavButton label="Newer" icon={ChevronLeft} disabled={!newer} onClick={() => newer && onSelectEvent(newer.event_id)} />
               <EventNavButton label="Older" icon={ChevronRight} disabled={!older} onClick={() => older && onSelectEvent(older.event_id)} />
               <EventNavButton
-                label="Last"
+                label="Oldest"
                 icon={ChevronsRight}
-                disabled={!last || idx === events.length - 1}
-                onClick={() => last && onSelectEvent(last.event_id)}
+                disabled={!oldest || idx === events.length - 1}
+                onClick={() => oldest && onSelectEvent(oldest.event_id)}
               />
             </div>
-          </TooltipProvider>
-        </div>
+          </div>
+        ) : null}
       </div>
 
       {event.exceptions?.length ? null : event.message ? (
@@ -236,7 +234,7 @@ function StackTracePanel({
   eventId: string
   exceptions: NonNullable<IssueEventDetail['exceptions']>
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(true)
   return (
     <IssuePanel title="Stack trace" icon={List} collapsible open={open} onOpenChange={setOpen}>
       {open ? <Stack key={eventId} exceptions={exceptions} /> : null}
