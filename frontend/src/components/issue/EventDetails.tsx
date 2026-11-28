@@ -221,7 +221,7 @@ export function EventDetails({
       ) : null}
 
       {event.exceptions?.length ? (
-        <StackTracePanel key={event.event_id} exceptions={event.exceptions} />
+        <StackTracePanel eventId={event.event_id} exceptions={event.exceptions} />
       ) : null}
 
       <RawEventPanel eventId={event.event_id} payload={event.payload} />
@@ -229,11 +229,17 @@ export function EventDetails({
   )
 }
 
-function StackTracePanel({ exceptions }: { exceptions: NonNullable<IssueEventDetail['exceptions']> }) {
-  const [open, setOpen] = useState(true)
+function StackTracePanel({
+  eventId,
+  exceptions,
+}: {
+  eventId: string
+  exceptions: NonNullable<IssueEventDetail['exceptions']>
+}) {
+  const [open, setOpen] = useState(false)
   return (
     <IssuePanel title="Stack trace" icon={List} collapsible open={open} onOpenChange={setOpen}>
-      {open ? <Stack exceptions={exceptions} /> : null}
+      {open ? <Stack key={eventId} exceptions={exceptions} /> : null}
     </IssuePanel>
   )
 }
