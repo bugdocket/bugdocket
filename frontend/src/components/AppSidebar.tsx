@@ -41,7 +41,7 @@ export function AppSidebar({
   const settingsActive = pathname.startsWith('/settings')
 
   return (
-    <Sidebar collapsible="icon">
+    <Sidebar collapsible="icon" className="dark:border-transparent">
       <SidebarHeader>
         <Link
           to="/dashboard"

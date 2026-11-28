@@ -105,6 +105,14 @@
   --ok: #7eb89a;
   --ok-wash: #1e332c;
   --navy-wash: #243044;
+  --sidebar: #1f3a5f;
+  --sidebar-foreground: #fffbf4;
+  --sidebar-primary: #fffbf4;
+  --sidebar-primary-foreground: #1f3a5f;
+  --sidebar-accent: #2a4c75;
+  --sidebar-accent-foreground: #fffbf4;
+  --sidebar-border: #2d4a70;
+  --sidebar-ring: #c9d7ea;
 }
 
 html,
