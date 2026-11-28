@@ -50,7 +50,6 @@ export function IssuePanel({
       defaultOpen={defaultOpen}
       onOpenChange={onOpenChange}
       className={cn('min-w-0', className)}
-      data-event-panel={title}
     >
       <Card className="flex min-w-0 flex-col gap-0 overflow-hidden p-0 shadow-none">
         <h2 className="text-base font-semibold">

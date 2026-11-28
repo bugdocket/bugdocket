@@ -165,7 +165,8 @@ describe('IssuePage header', () => {
     })
 
     expect(await screen.findByRole('heading', { name: 'product has no suppliers configured' })).toBeInTheDocument()
-    expect(screen.getByText('bundled.min.js in bar')).toBeInTheDocument()
+    const line = screen.getByText('bundled.min.js in bar')
+    expect(line).toHaveAttribute('tabIndex', '0')
     expect(screen.queryByText(culprit)).not.toBeInTheDocument()
     expect(screen.getByText('Seen 1 time in my-project-name@2.3.12')).toBeInTheDocument()
   })

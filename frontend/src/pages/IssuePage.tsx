@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ContextBreakdown } from '@/components/issue/ContextBreakdown'
@@ -64,8 +64,31 @@ function PaneLoading() {
 
 function CulpritLine({ culprit }: { culprit: string }) {
   const { display, full, shortened } = shortCulprit(culprit)
-  const text = <span className="mt-1 block max-w-2xl truncate text-sm text-muted-foreground">{display}</span>
-  if (!shortened) return text
+  const ref = useRef<HTMLSpanElement>(null)
+  const [overflows, setOverflows] = useState(false)
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setOverflows(el.scrollWidth > el.clientWidth)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [display])
+
+  const showTip = shortened || overflows
+  const text = (
+    <span
+      ref={ref}
+      tabIndex={showTip ? 0 : undefined}
+      className="mt-1 block max-w-2xl truncate text-sm text-muted-foreground"
+    >
+      {display}
+    </span>
+  )
+  if (!showTip) return text
   return (
     <Tooltip>
       <TooltipTrigger asChild>{text}</TooltipTrigger>
