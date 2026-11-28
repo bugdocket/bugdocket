@@ -7,23 +7,30 @@ export function BrandMark({
   className?: string
   tone?: 'sidebar' | 'page'
 }) {
+  const page = tone === 'page'
   return (
     <svg
-      viewBox="0 0 24 24"
-      width={20}
-      height={20}
+      viewBox="83 71 196 196"
+      width={28}
+      height={28}
       aria-hidden
-      className={cn('size-5 shrink-0', className)}
+      className={cn('size-7 shrink-0', className)}
     >
       <path
-        d="M6 3h7L21 11v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z"
+        d="M118 78h92l62 62v92a28 28 0 0 1-28 28H118a28 28 0 0 1-28-28V106a28 28 0 0 1 28-28z"
         fill="none"
         stroke="currentColor"
-        strokeWidth={2.25}
+        strokeWidth={14}
         strokeLinejoin="round"
         strokeLinecap="round"
       />
-      <path d="M13 3h8v8z" className={tone === 'page' ? 'fill-current' : 'fill-accent'} />
+      <path
+        d="M210 78l62 62H210z"
+        className={page ? 'fill-none stroke-current' : 'fill-accent'}
+        strokeWidth={page ? 14 : undefined}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
     </svg>
   )
 }
