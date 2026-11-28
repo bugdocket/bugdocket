@@ -15,10 +15,20 @@ export function JsonTree({
 }) {
   const [expand, setExpand] = useState<Expand>('default')
   const [gen, setGen] = useState(0)
+  const [copied, setCopied] = useState(false)
 
   function setAll(next: Expand) {
     setExpand(next)
     setGen((n) => n + 1)
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(value, null, 2))
+      setCopied(true)
+    } catch {
+      /* clipboard can be denied in some browsers */
+    }
   }
 
   return (
@@ -29,6 +39,9 @@ export function JsonTree({
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={() => setAll('none')}>
           Collapse all
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => void copy()}>
+          {copied ? 'Copied' : 'Copy'}
         </Button>
       </div>
       <div key={gen} className="max-h-[480px] min-w-0 overflow-auto font-mono text-xs">
@@ -105,6 +118,7 @@ function JsonBranch({
         className="cursor-pointer break-all"
         onClick={(e) => {
           e.preventDefault()
+          e.stopPropagation()
           setOpen((next) => !next)
         }}
       >

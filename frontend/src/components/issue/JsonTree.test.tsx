@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { JsonTree } from './JsonTree'
 
 const value = {
@@ -39,5 +39,14 @@ describe('JsonTree', () => {
     expect(screen.queryByText('sku:')).not.toBeInTheDocument()
     expect(screen.queryByText('deep:')).not.toBeInTheDocument()
     expect(screen.getByText('event_id:')).toBeInTheDocument()
+  })
+
+  it('copies the JSON payload', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.assign(navigator, { clipboard: { writeText } })
+    render(<JsonTree value={value} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+    expect(writeText).toHaveBeenCalledWith(JSON.stringify(value, null, 2))
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument()
   })
 })

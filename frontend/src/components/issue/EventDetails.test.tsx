@@ -1,7 +1,12 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
 import { EventDetails } from './EventDetails'
 import type { IssueEventDetail } from '@/lib/api'
+
+function rawEventDetails() {
+  return screen.getByText('Raw event').closest('details')
+}
 
 const event: IssueEventDetail = {
   event_id: 'abc',
@@ -34,13 +39,30 @@ describe('EventDetails', () => {
     expect(screen.queryByText(/"os":/)).not.toBeInTheDocument()
   })
 
-  it('shows the raw event as a collapsible tree with the first level open', () => {
+  it('shows the raw event as a collapsible tree with the first level open', async () => {
+    const user = userEvent.setup()
     render(
       <EventDetails event={event} events={[]} trend={[]} onSelectEvent={() => {}} onSelectDate={() => {}} />,
     )
-    fireEvent.click(screen.getByText('Raw event'))
+    expect(rawEventDetails()).not.toHaveAttribute('open')
+    await user.click(screen.getByText('Raw event'))
+    expect(rawEventDetails()).toHaveAttribute('open')
     expect(screen.getByText('sku:')).toBeInTheDocument()
     expect(screen.queryByText('deep:')).not.toBeInTheDocument()
+  })
+
+  it('keeps the raw event section open when expanding a node or collapsing all', async () => {
+    const user = userEvent.setup()
+    render(
+      <EventDetails event={event} events={[]} trend={[]} onSelectEvent={() => {}} onSelectDate={() => {}} />,
+    )
+    await user.click(screen.getByText('Raw event'))
+    expect(rawEventDetails()).toHaveAttribute('open')
+    await user.click(screen.getByText('nested:'))
+    expect(rawEventDetails()).toHaveAttribute('open')
+    expect(screen.getByText('deep:')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Collapse all' }))
+    expect(rawEventDetails()).toHaveAttribute('open')
   })
 
   it('puts the stack trace between contexts and the raw event', () => {
