@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
@@ -90,6 +90,7 @@ export function IssuePage({ id }: { id: string }) {
     queryKey: ['issue', id, 'event', selectedId ?? ''],
     queryFn: () => api.issueEvent(id, selectedId!),
     enabled: !!selectedId,
+    placeholderData: keepPreviousData,
   })
   const contextQ = useQuery({ queryKey: ['issue', id, 'context'], queryFn: () => api.issueContext(id) })
   const tagsQ = useQuery({
