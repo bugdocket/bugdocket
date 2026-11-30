@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, ArchiveRestore, Bell, BellOff, CircleCheck, FolderKanban, RotateCcw, SquareArrowOutUpRight, Trash2, User } from 'lucide-react'
+import { Archive, ArchiveRestore, Bell, BellOff, CircleCheck, FolderKanban, RotateCcw, SquareArrowOutUpRight, SquarePen, Trash2, User } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Field, SelectBox } from '@/components/Field'
 import { PersonLabel } from '@/components/UserAvatar'
@@ -247,6 +247,7 @@ function LinearMenuItem({
   if (issue.linear_file === 'ready') {
     return (
       <DropdownMenuItem disabled={pending} onSelect={onCreate}>
+        <SquarePen />
         Create Linear issue
       </DropdownMenuItem>
     )
@@ -254,6 +255,7 @@ function LinearMenuItem({
   const reason = linearReasons[issue.linear_file] ?? 'Linear is not ready for this issue'
   return (
     <DropdownMenuItem disabled>
+      <SquarePen />
       <span className="flex flex-col items-start">
         <span>Create Linear issue</span>
         <span className="text-xs font-normal text-muted-foreground">{reason}</span>
