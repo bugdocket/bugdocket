@@ -21,6 +21,7 @@ import (
 )
 
 func TestIngestListenersEnforceReach(t *testing.T) {
+	t.Setenv("SECRET_KEY", "test-secret-key-not-for-production-use")
 	dbURL := migrateTestDatabase(t)
 	ctx := context.Background()
 	st, err := store.Connect(ctx, dbURL)
