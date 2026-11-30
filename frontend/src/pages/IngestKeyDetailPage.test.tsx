@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { IngestKeyDetailPage } from './IngestKeyDetailPage'
 
 vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children, to }: { children?: ReactNode; to?: string }) => <a href={String(to ?? '#')}>{children}</a>,
   useNavigate: () => vi.fn(),
 }))
 
