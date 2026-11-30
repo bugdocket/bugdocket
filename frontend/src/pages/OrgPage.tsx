@@ -15,12 +15,21 @@ export function OrgPage() {
   const [name, setName] = useState('')
   const [defaultProject, setDefaultProject] = useState('')
   const [linear, setLinear] = useState('')
+  const [linearTeam, setLinearTeam] = useState('')
+  const savedKey = org.data?.linear_api_key ?? ''
+  const keyDirty = linear !== savedKey
+  const linearTeams = useQuery({
+    queryKey: ['linear-teams'],
+    queryFn: api.linearTeams,
+    enabled: !!savedKey && !keyDirty,
+  })
 
   useEffect(() => {
     if (!org.data) return
     setName(org.data.name)
     setDefaultProject(org.data.default_project_id ?? '')
     setLinear(org.data.linear_api_key ?? '')
+    setLinearTeam(org.data.linear_team_id ?? '')
   }, [org.data])
 
   const save = useMutation({
@@ -29,6 +38,7 @@ export function OrgPage() {
         name,
         default_project_id: defaultProject || null,
         linear_api_key: linear,
+        linear_team_id: linearTeam,
         slack_bot_token: org.data?.slack_bot_token ?? '',
         slack_channel_id: org.data?.slack_channel_id ?? '',
         slack_notify_resolved: org.data?.slack_notify_resolved ?? false,
@@ -38,6 +48,7 @@ export function OrgPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['org'] })
       qc.invalidateQueries({ queryKey: ['projects'] })
+      qc.invalidateQueries({ queryKey: ['linear-teams'] })
     },
   })
 
@@ -48,9 +59,7 @@ export function OrgPage() {
       <SettingsBreadcrumb crumbs={[{ label: 'Organisation' }]} />
       <div className="mb-4">
         <h1 className="text-xl font-semibold tracking-tight">Organisation</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Name, default project, and the Linear API key used when filing issues.
-        </p>
+        <p className="mt-1 text-sm text-muted-foreground">Name, default project, and Linear filing.</p>
       </div>
     <Card>
       <form
@@ -79,8 +88,26 @@ export function OrgPage() {
         </Field>
         <Field label="Linear API key (optional)">
           <SecretInput secret="Linear API key" value={linear} onChange={setLinear} placeholder="lin_api_…" />
+          <p className="text-xs text-muted-foreground">Personal API key from Linear settings.</p>
+        </Field>
+        <Field label="Default Linear team">
+          <SelectBox
+            aria-label="Default Linear team"
+            value={linearTeam}
+            onValueChange={setLinearTeam}
+            disabled={!savedKey || keyDirty || linearTeams.isLoading}
+            options={[
+              { value: '', label: 'None' },
+              ...(linearTeams.data ?? []).map((t) => ({ value: t.id, label: t.name })),
+              ...(linearTeam && !(linearTeams.data ?? []).some((t) => t.id === linearTeam)
+                ? [{ value: linearTeam, label: org.data?.linear_team_name || linearTeam }]
+                : []),
+            ]}
+          />
           <p className="text-xs text-muted-foreground">
-            Reused when a team files a Linear issue. Each team still needs a Linear team id.
+            {keyDirty
+              ? 'Save the key to refresh teams.'
+              : 'Used when a BugDocket team does not set its own.'}
           </p>
         </Field>
         {save.error ? (

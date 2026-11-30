@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, ArchiveRestore, Bell, BellOff, CircleCheck, FolderKanban, RotateCcw, Trash2, User } from 'lucide-react'
+import { Archive, ArchiveRestore, Bell, BellOff, CircleCheck, FolderKanban, RotateCcw, SquareArrowOutUpRight, Trash2, User } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Field, SelectBox } from '@/components/Field'
 import { PersonLabel } from '@/components/UserAvatar'
@@ -17,8 +17,15 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { Input } from '@/components/ui/input'
 import { api, type Issue, type IssuePatch, type Person, type UserAdmin } from '@/lib/api'
 import { muteChoices, mutedUntilISO, type MuteChoice, type MuteUnit } from '@/lib/mute'
+import { LinearIssueDialog } from '@/components/LinearIssueDialog'
 
-type DialogKind = 'assign' | 'move' | 'mute' | 'delete' | null
+type DialogKind = 'assign' | 'move' | 'mute' | 'delete' | 'linear' | null
+
+const linearReasons: Record<string, string> = {
+  no_key: 'Add a Linear API key in organisation settings',
+  no_team: 'Set a Linear team on the organisation or on this team',
+  no_mapping: 'Map this project to a Linear project',
+}
 
 function personLabel(name: string, email: string) {
   const n = name.trim()
@@ -146,6 +153,7 @@ export function IssueActions({
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
+        <LinearMenuItem issue={issue} pending={pending} onCreate={() => openDialog('linear')} />
         <DropdownMenuItem disabled={pending} onSelect={() => openDialog('assign')}>
           <User />
           Assign to person
@@ -198,6 +206,11 @@ export function IssueActions({
         onOpenChange={(open) => (open ? openDialog('mute') : setDialog(null))}
         onConfirm={(mutedUntil) => act.mutate({ status: 'muted', muted_until: mutedUntil })}
       />
+      <LinearIssueDialog
+        issue={issue}
+        open={dialog === 'linear'}
+        onOpenChange={(open) => (open ? openDialog('linear') : setDialog(null))}
+      />
       <DeleteIssueDialog
         open={dialog === 'delete'}
         pending={pending}
@@ -208,6 +221,44 @@ export function IssueActions({
         onConfirm={() => del.mutate()}
       />
     </>
+  )
+}
+
+function LinearMenuItem({
+  issue,
+  pending,
+  onCreate,
+}: {
+  issue: Issue
+  pending: boolean
+  onCreate: () => void
+}) {
+  if (issue.linear_issue_url) {
+    return (
+      <DropdownMenuItem asChild>
+        <a href={issue.linear_issue_url} target="_blank" rel="noreferrer">
+          <SquareArrowOutUpRight />
+          Open in Linear
+        </a>
+      </DropdownMenuItem>
+    )
+  }
+  if (!issue.linear_file || issue.linear_file === 'unassigned') return null
+  if (issue.linear_file === 'ready') {
+    return (
+      <DropdownMenuItem disabled={pending} onSelect={onCreate}>
+        Create Linear issue
+      </DropdownMenuItem>
+    )
+  }
+  const reason = linearReasons[issue.linear_file] ?? 'Linear is not ready for this issue'
+  return (
+    <DropdownMenuItem disabled>
+      <span className="flex flex-col items-start">
+        <span>Create Linear issue</span>
+        <span className="text-xs font-normal text-muted-foreground">{reason}</span>
+      </span>
+    </DropdownMenuItem>
   )
 }
 

@@ -9,7 +9,7 @@ const catalog = [
       {
         to: '/settings/organisation',
         title: 'Organisation',
-        subtitle: 'Name, default project, and the Linear API key used when filing issues.',
+        subtitle: 'Name, default project, and Linear filing.',
         icon: Building2,
       },
       {

@@ -32,6 +32,7 @@ export function SlackPage() {
         name: org.data!.name,
         default_project_id: org.data!.default_project_id,
         linear_api_key: org.data!.linear_api_key,
+        linear_team_id: org.data!.linear_team_id ?? '',
         slack_bot_token: slack,
         slack_channel_id: slackChannel,
         slack_notify_resolved: notifyResolved,

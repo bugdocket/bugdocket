@@ -59,6 +59,7 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
         slack_notify_resolved: parseFlag(notifyResolved),
         slack_notify_assigned: parseFlag(notifyAssigned),
         slack_notify_muted: parseFlag(notifyMuted),
+        linear_project_id: project!.linear_project_id ?? '',
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
   })

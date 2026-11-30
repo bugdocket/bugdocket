@@ -12,6 +12,9 @@ vi.mock('@/lib/api', () => ({
     patchIssue: vi.fn(),
     deleteIssue: vi.fn(),
     users: vi.fn(),
+    issueLinear: vi.fn(),
+    createLinearIssue: vi.fn(),
+    updateProject: vi.fn(),
   },
 }))
 
@@ -30,6 +33,7 @@ function issue(over: Partial<Issue> = {}): Issue {
     environments: ['production'],
     handled: false,
     fingerprint: 'fp',
+    linear_file: 'unassigned',
     ...over,
   }
 }
@@ -153,5 +157,38 @@ describe('IssueActions', () => {
     expect(api.deleteIssue).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
     expect(api.deleteIssue).toHaveBeenCalledWith('APP-1')
+  })
+
+  it('hides Linear for an unassigned issue', async () => {
+    renderActions(issue({ linear_file: 'unassigned' }))
+    await openActions()
+    expect(screen.queryByRole('menuitem', { name: /Linear/ })).not.toBeInTheDocument()
+  })
+
+  it('disables Create Linear issue with the mapping hint', async () => {
+    renderActions(issue({ linear_file: 'no_mapping' }))
+    await openActions()
+    const item = screen.getByRole('menuitem', { name: /Create Linear issue/ })
+    expect(item).toHaveAttribute('data-disabled')
+    expect(item).toHaveTextContent('Map this project to a Linear project')
+  })
+
+  it('offers Create Linear issue when filing is ready', async () => {
+    renderActions(issue({ linear_file: 'ready' }))
+    await openActions()
+    expect(screen.getByRole('menuitem', { name: 'Create Linear issue' })).not.toHaveAttribute('data-disabled')
+  })
+
+  it('opens the filed Linear issue instead of creating another', async () => {
+    renderActions(
+      issue({
+        linear_file: 'ready',
+        linear_issue_url: 'https://linear.app/acme/issue/APP-1/boom',
+      }),
+    )
+    await openActions()
+    const link = screen.getByRole('menuitem', { name: 'Open in Linear' })
+    expect(link).toHaveAttribute('href', 'https://linear.app/acme/issue/APP-1/boom')
+    expect(screen.queryByRole('menuitem', { name: 'Create Linear issue' })).not.toBeInTheDocument()
   })
 })

@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SlackPage } from './SlackPage'
 
 vi.mock('@tanstack/react-router', () => ({
@@ -23,6 +23,8 @@ function wrap(ui: ReactNode) {
 }
 
 describe('SlackPage', () => {
+  afterEach(cleanup)
+
   beforeEach(() => {
     vi.mocked(api.org).mockResolvedValue({
       id: 'o1',
@@ -33,7 +35,22 @@ describe('SlackPage', () => {
       slack_notify_resolved: false,
       slack_notify_assigned: false,
       slack_notify_muted: false,
-      linear_api_key: null,
+      linear_api_key: 'lin_api_e2e',
+      linear_team_id: 'eng',
+      linear_team_name: 'Engineering',
+    })
+    vi.mocked(api.updateOrg).mockResolvedValue({
+      id: 'o1',
+      name: 'Bezos',
+      default_project_id: null,
+      slack_bot_token: 'xoxb-secret',
+      slack_channel_id: null,
+      slack_notify_resolved: false,
+      slack_notify_assigned: false,
+      slack_notify_muted: false,
+      linear_api_key: 'lin_api_e2e',
+      linear_team_id: 'eng',
+      linear_team_name: 'Engineering',
     })
   })
 
@@ -60,5 +77,18 @@ describe('SlackPage', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('missing chat:write')
     await waitFor(() => expect(api.updateOrg).toHaveBeenCalled())
+  })
+
+  it('sends the saved Linear team when Slack is saved', async () => {
+    render(wrap(<SlackPage />))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(api.updateOrg).toHaveBeenCalledWith(
+        expect.objectContaining({
+          linear_api_key: 'lin_api_e2e',
+          linear_team_id: 'eng',
+        }),
+      ),
+    )
   })
 })

@@ -15,11 +15,23 @@ export function ProjectDetailPage({ projectKey }: { projectKey: string }) {
   const owner = boot.data?.user?.role === 'owner'
   const [name, setName] = useState('')
   const [teamID, setTeamID] = useState('')
+  const [linearProject, setLinearProject] = useState('')
+  const org = useQuery({ queryKey: ['org'], queryFn: api.org, enabled: owner })
+  const bugdocketTeam = (teams.data ?? []).find((t) => t.id === teamID)
+  const effectiveTeamID = bugdocketTeam?.linear_team_id || org.data?.linear_team_id || ''
+  const effectiveTeamName =
+    (bugdocketTeam?.linear_team_id ? bugdocketTeam.linear_team_name : org.data?.linear_team_name) || ''
+  const linearProjects = useQuery({
+    queryKey: ['linear-projects', effectiveTeamID],
+    queryFn: () => api.linearProjects(effectiveTeamID),
+    enabled: owner && !!effectiveTeamID,
+  })
 
   useEffect(() => {
     if (!project) return
     setName(project.name)
     setTeamID(project.team_id)
+    setLinearProject(project.linear_project_id ?? '')
   }, [project])
 
   const save = useMutation({
@@ -32,6 +44,7 @@ export function ProjectDetailPage({ projectKey }: { projectKey: string }) {
         slack_notify_resolved: project!.slack_notify_resolved,
         slack_notify_assigned: project!.slack_notify_assigned,
         slack_notify_muted: project!.slack_notify_muted,
+        linear_project_id: linearProject,
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
   })
@@ -53,6 +66,26 @@ export function ProjectDetailPage({ projectKey }: { projectKey: string }) {
       </Field>
       <Field label="Key">
         <Input value={project.key} disabled />
+      </Field>
+      <Field label="Linear project">
+        <SelectBox
+          aria-label="Linear project"
+          value={linearProject}
+          onValueChange={setLinearProject}
+          disabled={!owner || !effectiveTeamID}
+          options={[
+            { value: '', label: 'Not mapped' },
+            ...(linearProjects.data ?? []).map((p) => ({ value: p.id, label: p.name })),
+            ...(linearProject && !(linearProjects.data ?? []).some((p) => p.id === linearProject)
+              ? [{ value: linearProject, label: project.linear_project_name || linearProject }]
+              : []),
+          ]}
+        />
+        <p className="text-xs text-muted-foreground">
+          {effectiveTeamID
+            ? `Required before issues here can be filed. Filed to the Linear team ${effectiveTeamName || 'selected above'}.`
+            : 'Set a Linear team on the organisation or on this team first.'}
+        </p>
       </Field>
       <p className="text-sm text-muted-foreground">{project.open_count} open issues</p>
       {save.error ? <p className="text-sm text-destructive">{save.error.message}</p> : null}
