@@ -56,9 +56,11 @@ The process reads the environment. Required in production: `DATABASE_URL` and `S
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `PUBLIC_URL` | `http://127.0.0.1:8080` | Public origin of the API (and of the UI when the image serves both). Used in ingest DSNs, Slack issue links (if `FRONTEND_ORIGIN` is empty), cookie `Secure` (on only when this is `https://…`), and CSRF/CORS allowlist. On ECS set this to the HTTPS URL in front of the load balancer, even if the container speaks HTTP. |
+| `PUBLIC_URL` | `http://127.0.0.1:8080` | Public origin of the API (and of the UI when the image serves both). Used in external ingest DSNs, Slack issue links (if `FRONTEND_ORIGIN` is empty), cookie `Secure` (on only when this is `https://…`), and CSRF/CORS allowlist. On ECS set this to the HTTPS URL in front of the load balancer, even if the container speaks HTTP. |
 | `FRONTEND_ORIGIN` | `http://localhost:5173` | Browser origin of the SPA. Slack notification links prefer this over `PUBLIC_URL`. CSRF and CORS allow it when it is `https://…`, or when `PUBLIC_URL` is local HTTP. The default localhost origin is **not** allowed when `PUBLIC_URL` is HTTPS — set this to the real UI origin if the UI is on a different host than the API. |
-| `LISTEN` | `127.0.0.1:8080` locally; the image sets `0.0.0.0:8080` | Bind address. Loopback for `make dev`; all interfaces in the image so an ALB can reach the task. |
+| `LISTEN` | `127.0.0.1:8080` locally; the image sets `0.0.0.0:8080` | Bind address for the API, UI, and public ingest. Loopback for `make dev`; all interfaces in the image so a load balancer can reach the task. |
+| `INGEST_URL` | empty | Origin written into internal DSNs (`https://ingest.bugs.internal`). Leave empty when every key is external. May be set before `INGEST_LISTEN` so the DSN can be copied first; an internal key still accepts nothing until the private port is open. |
+| `INGEST_LISTEN` | empty | Second bind, for example `0.0.0.0:8081`. Serves ingest and `/api/health` only. Publish this port on an internal load balancer, not the public one. Requires `INGEST_URL`, and must differ from `LISTEN`. |
 | `UI_DIR` | empty locally; the image sets `/ui` | Directory of the built SPA. Empty means the API does not serve the UI (`make dev` uses Vite on :5173). |
 
 ### Proxies, cookies, and CSRF
@@ -93,7 +95,9 @@ docker run --rm -p 8080:8080 -e DATABASE_URL -e SECRET_KEY -e PUBLIC_URL=http://
 
 The manual Release workflow publishes a GitHub Release and `ghcr.io/bugdocket/bugdocket` (`:latest` and `:vX.Y.Z`). That package is private while this repository is private.
 
-Cloud (ECS or analogue): your own Postgres; `DATABASE_URL` and `SECRET_KEY`; `PUBLIC_URL=https://bugs.example.com` (the HTTPS name on the load balancer); `FRONTEND_ORIGIN` only if the UI is a different HTTPS origin. Leave `TRUSTED_PROXIES` at the RFC1918 default unless the load balancer is not in those ranges.
+Cloud (ECS or analogue): your own Postgres; `DATABASE_URL` and `SECRET_KEY`; `PUBLIC_URL=https://bugs.example.com` (the HTTPS name on the public load balancer); `FRONTEND_ORIGIN` only if the UI is a different HTTPS origin. Leave `TRUSTED_PROXIES` at the RFC1918 default unless the load balancer is not in those ranges.
+
+To keep error traffic on a private network, set `INGEST_LISTEN` (a second port on the task) and `INGEST_URL` (the private origin in front of that port). Point an internal load balancer at `INGEST_LISTEN` and do not publish that port on the public load balancer. Each ingest key is external (public listener), internal (private listener), or both. Existing keys stay external. An internal key is refused on the public listener even when the private port is not open.
 
 ## Schema and OpenAPI
 

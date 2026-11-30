@@ -32,6 +32,18 @@ var ErrUnauthorized = errors.New("unauthorized")
 var ErrForbidden = errors.New("forbidden")
 var ErrBadRequest = errors.New("bad request")
 
+// ErrIngestReach means the key authenticated, but this listener does not accept it.
+var ErrIngestReach = errors.New("not accepted on this listener")
+
+const (
+	ReachExternal = "external"
+	ReachInternal = "internal"
+	ReachBoth     = "both"
+
+	ListenerPublic  = "public"
+	ListenerPrivate = "private"
+)
+
 func badRequest(msg string) error {
 	return fmt.Errorf("%w: %s", ErrBadRequest, msg)
 }
@@ -55,7 +67,7 @@ func wrap(op string, err error) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrUnauthorized) || errors.Is(err, ErrForbidden) || errors.Is(err, ErrConflict) || errors.Is(err, ErrBadRequest) || errors.Is(err, ErrTooMany) {
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrUnauthorized) || errors.Is(err, ErrForbidden) || errors.Is(err, ErrConflict) || errors.Is(err, ErrBadRequest) || errors.Is(err, ErrTooMany) || errors.Is(err, ErrIngestReach) {
 		return err
 	}
 	return fmt.Errorf("%s: %w", op, err)
@@ -625,17 +637,20 @@ func (s *Store) RevokeAPIToken(ctx context.Context, userID, orgID, tokenID strin
 	return nil
 }
 
+// IngestKey is API JSON for an organisation DSN.
 type IngestKey struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	DSNID     int    `json:"dsn_id"`
-	PublicKey string `json:"public_key"`
-	DSN       string `json:"dsn"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	DSNID       int    `json:"dsn_id"`
+	PublicKey   string `json:"public_key"`
+	Reach       string `json:"reach"`
+	DSN         string `json:"dsn,omitempty"`
+	InternalDSN string `json:"internal_dsn,omitempty"`
 }
 
-func (s *Store) ListIngestKeys(ctx context.Context, orgID, publicURL string) ([]IngestKey, error) {
+func (s *Store) ListIngestKeys(ctx context.Context, orgID, publicURL, ingestURL string) ([]IngestKey, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, name, dsn_id, public_key, secret_key
+		SELECT id, name, dsn_id, public_key, secret_key, reach
 		FROM ingest_keys WHERE organisation_id = $1 AND archived_at IS NULL
 		ORDER BY dsn_id`, orgID)
 	if err != nil {
@@ -646,26 +661,26 @@ func (s *Store) ListIngestKeys(ctx context.Context, orgID, publicURL string) ([]
 	for rows.Next() {
 		var k IngestKey
 		var secret string
-		if err := rows.Scan(&k.ID, &k.Name, &k.DSNID, &k.PublicKey, &secret); err != nil {
+		if err := rows.Scan(&k.ID, &k.Name, &k.DSNID, &k.PublicKey, &secret, &k.Reach); err != nil {
 			return nil, err
 		}
 		plain, err := s.openSecret(secret)
 		if err != nil {
 			return nil, err
 		}
-		k.DSN = formatDSN(publicURL, k.PublicKey, plain, k.DSNID)
+		applyIngestDSNs(&k, publicURL, ingestURL, plain)
 		out = append(out, k)
 	}
 	return out, rows.Err()
 }
 
-func (s *Store) GetIngestKey(ctx context.Context, orgID, keyID, publicURL string) (IngestKey, error) {
+func (s *Store) GetIngestKey(ctx context.Context, orgID, keyID, publicURL, ingestURL string) (IngestKey, error) {
 	var k IngestKey
 	var secret string
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, name, dsn_id, public_key, secret_key
+		SELECT id, name, dsn_id, public_key, secret_key, reach
 		FROM ingest_keys WHERE organisation_id = $1 AND id = $2 AND archived_at IS NULL`,
-		orgID, keyID).Scan(&k.ID, &k.Name, &k.DSNID, &k.PublicKey, &secret)
+		orgID, keyID).Scan(&k.ID, &k.Name, &k.DSNID, &k.PublicKey, &secret, &k.Reach)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return k, ErrNotFound
 	}
@@ -676,7 +691,7 @@ func (s *Store) GetIngestKey(ctx context.Context, orgID, keyID, publicURL string
 	if err != nil {
 		return k, err
 	}
-	k.DSN = formatDSN(publicURL, k.PublicKey, plain, k.DSNID)
+	applyIngestDSNs(&k, publicURL, ingestURL, plain)
 	return k, nil
 }
 
@@ -1162,6 +1177,22 @@ func issuePublicID(projectKey string, shortID int) string {
 		return fmt.Sprintf("U-%d", shortID)
 	}
 	return fmt.Sprintf("%s-%d", projectKey, shortID)
+}
+
+func applyIngestDSNs(k *IngestKey, publicURL, ingestURL, secret string) {
+	switch k.Reach {
+	case ReachInternal:
+		if ingestURL != "" {
+			k.InternalDSN = formatDSN(ingestURL, k.PublicKey, secret, k.DSNID)
+		}
+	case ReachBoth:
+		k.DSN = formatDSN(publicURL, k.PublicKey, secret, k.DSNID)
+		if ingestURL != "" {
+			k.InternalDSN = formatDSN(ingestURL, k.PublicKey, secret, k.DSNID)
+		}
+	default:
+		k.DSN = formatDSN(publicURL, k.PublicKey, secret, k.DSNID)
+	}
 }
 
 func formatDSN(publicURL, pub, sec string, dsnID int) string {

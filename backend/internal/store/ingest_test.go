@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -253,7 +254,7 @@ func ingestTogether(t *testing.T, in *install, workers int, fingerprint string) 
 		go func(i int) {
 			defer wg.Done()
 			<-start
-			_, errs[i] = in.store.Ingest(in.ctx, in.dsnID, in.pub, in.sec, payloads[i])
+			_, errs[i] = in.store.Ingest(in.ctx, in.dsnID, in.pub, in.sec, payloads[i], ListenerPublic)
 		}(i)
 	}
 	close(start)
@@ -289,14 +290,74 @@ func assertRacedIssue(t *testing.T, in *install, publicID string, workers int) {
 func TestIngestUnauthorized(t *testing.T) {
 	in := setupInstall(t)
 	raw := eventJSON(t, nil)
-	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, "wrong", raw); !errors.Is(err, ErrUnauthorized) {
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, "wrong", raw, ListenerPublic); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("bad secret: %v", err)
 	}
-	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, "", raw); !errors.Is(err, ErrUnauthorized) {
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, "", raw, ListenerPublic); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("empty secret: %v", err)
 	}
-	if _, err := in.store.Ingest(in.ctx, 999999, in.pub, in.sec, raw); !errors.Is(err, ErrUnauthorized) {
+	if _, err := in.store.Ingest(in.ctx, 999999, in.pub, in.sec, raw, ListenerPublic); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("bad dsn: %v", err)
+	}
+}
+
+func TestIngestReach(t *testing.T) {
+	in := setupInstall(t)
+	publicURL := "http://127.0.0.1:8080"
+	ingestURL := "http://ingest.internal:8081"
+	keys, err := in.store.ListIngestKeys(in.ctx, in.user.OrganisationID, publicURL, ingestURL)
+	if err != nil || len(keys) != 1 || keys[0].Reach != ReachExternal || keys[0].DSN == "" || keys[0].InternalDSN != "" {
+		t.Fatalf("default key: %+v %v", keys, err)
+	}
+	raw := eventJSON(t, nil)
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, in.sec, raw, ListenerPrivate); !errors.Is(err, ErrIngestReach) {
+		t.Fatalf("external on private: %v", err)
+	}
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, "wrong", raw, ListenerPrivate); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("bad secret on private: %v", err)
+	}
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, in.sec, raw, ListenerPublic); err != nil {
+		t.Fatal(err)
+	}
+
+	internal, err := in.store.UpdateIngestKeyReach(in.ctx, in.user.OrganisationID, keys[0].ID, ReachInternal, publicURL, ingestURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if internal.DSN != "" || !strings.Contains(internal.InternalDSN, "ingest.internal:8081") {
+		t.Fatalf("internal dsns: %+v", internal)
+	}
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, in.sec, eventJSON(t, nil), ListenerPublic); !errors.Is(err, ErrIngestReach) {
+		t.Fatalf("internal on public: %v", err)
+	}
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, in.sec, eventJSON(t, nil), ListenerPrivate); err != nil {
+		t.Fatal(err)
+	}
+
+	both, err := in.store.UpdateIngestKeyReach(in.ctx, in.user.OrganisationID, keys[0].ID, ReachBoth, publicURL, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if both.DSN == "" || both.InternalDSN != "" {
+		t.Fatalf("both without ingest url: %+v", both)
+	}
+	both, err = in.store.UpdateIngestKeyReach(in.ctx, in.user.OrganisationID, keys[0].ID, ReachBoth, publicURL, ingestURL)
+	if err != nil || both.DSN == "" || both.InternalDSN == "" {
+		t.Fatalf("both: %+v %v", both, err)
+	}
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, in.sec, eventJSON(t, nil), ListenerPublic); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, in.sec, eventJSON(t, nil), ListenerPrivate); err != nil {
+		t.Fatal(err)
+	}
+
+	created, err := in.store.CreateIngestKey(in.ctx, in.user.OrganisationID, "vpc", ReachInternal, publicURL, ingestURL)
+	if err != nil || created.Reach != ReachInternal || created.DSN != "" || !strings.Contains(created.InternalDSN, "ingest.internal") {
+		t.Fatalf("create: %+v %v", created, err)
+	}
+	if _, err := in.store.UpdateIngestKeyReach(in.ctx, in.user.OrganisationID, keys[0].ID, "vpc", publicURL, ingestURL); !errors.Is(err, ErrBadRequest) {
+		t.Fatalf("bad reach: %v", err)
 	}
 }
 

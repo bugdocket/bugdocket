@@ -24,6 +24,7 @@ import (
 type Server struct {
 	Store     *store.Store
 	PublicURL string
+	IngestURL string
 	Frontend  string
 	UIDir     string
 	Log       *slog.Logger
@@ -61,16 +62,7 @@ func (s *Server) log() *slog.Logger {
 }
 
 func (s *Server) Handler() http.Handler {
-	gin.SetMode(gin.ReleaseMode)
-	r := gin.New()
-	_ = r.SetTrustedProxies(trustedProxies())
-	r.Use(gin.Recovery())
-	r.Use(s.securityHeaders())
-	r.Use(s.cors())
-	r.Use(s.csrfCookie())
-	r.Use(s.logRequests())
-	r.Use(s.restrictUntilSetup())
-
+	r := s.engine()
 	r.GET("/api/health", s.health)
 	r.GET("/api/bootstrap", s.bootstrap)
 	r.POST("/api/setup", s.setup)
@@ -128,14 +120,39 @@ func (s *Server) Handler() http.Handler {
 	r.GET("/api/issues/:id", s.issue)
 	r.PATCH("/api/issues/:id", s.patchIssue)
 	r.DELETE("/api/issues/:id", s.deleteIssue)
-	r.POST("/api/:dsn_id/envelope/", s.envelope)
-	r.POST("/api/:dsn_id/store/", s.storeJSON)
+	s.mountIngest(r, store.ListenerPublic)
 	r.GET("/openapi.yaml", s.openAPI)
 	r.Any("/swagger/*any", gin.WrapH(swaggerUI()))
 	if s.UIDir != "" {
 		r.NoRoute(s.serveUI)
 	}
 	return r
+}
+
+// IngestHandler serves health and Sentry ingest for the private listener.
+func (s *Server) IngestHandler() http.Handler {
+	r := s.engine()
+	r.GET("/api/health", s.health)
+	s.mountIngest(r, store.ListenerPrivate)
+	return r
+}
+
+func (s *Server) engine() *gin.Engine {
+	gin.SetMode(gin.ReleaseMode)
+	r := gin.New()
+	_ = r.SetTrustedProxies(trustedProxies())
+	r.Use(gin.Recovery())
+	r.Use(s.securityHeaders())
+	r.Use(s.cors())
+	r.Use(s.csrfCookie())
+	r.Use(s.logRequests())
+	r.Use(s.restrictUntilSetup())
+	return r
+}
+
+func (s *Server) mountIngest(r gin.IRoutes, listener string) {
+	r.POST("/api/:dsn_id/envelope/", func(c *gin.Context) { s.envelope(c, listener) })
+	r.POST("/api/:dsn_id/store/", func(c *gin.Context) { s.storeJSON(c, listener) })
 }
 
 func (s *Server) serveUI(c *gin.Context) {
@@ -505,7 +522,7 @@ func (s *Server) ingestKey(c *gin.Context) {
 	if !ok {
 		return
 	}
-	k, err := s.Store.GetIngestKey(c.Request.Context(), u.OrganisationID, c.Param("id"), s.PublicURL)
+	k, err := s.Store.GetIngestKey(c.Request.Context(), u.OrganisationID, c.Param("id"), s.PublicURL, s.IngestURL)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -518,7 +535,7 @@ func (s *Server) ingestKeys(c *gin.Context) {
 	if !ok {
 		return
 	}
-	keys, err := s.Store.ListIngestKeys(c.Request.Context(), u.OrganisationID, s.PublicURL)
+	keys, err := s.Store.ListIngestKeys(c.Request.Context(), u.OrganisationID, s.PublicURL, s.IngestURL)
 	if err != nil {
 		writeErr(c, err)
 		return

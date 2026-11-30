@@ -918,10 +918,16 @@ func (s *Store) getProject(ctx context.Context, orgID, projectID string) (Projec
 	return p, err
 }
 
-func (s *Store) CreateIngestKey(ctx context.Context, orgID, name, publicURL string) (IngestKey, error) {
+func (s *Store) CreateIngestKey(ctx context.Context, orgID, name, reach, publicURL, ingestURL string) (IngestKey, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return IngestKey{}, badRequest("name required")
+	}
+	if reach == "" {
+		reach = ReachExternal
+	}
+	if !validReach(reach) {
+		return IngestKey{}, badRequest("reach must be external, internal, or both")
 	}
 	pub, sec, err := randomKeyPair()
 	if err != nil {
@@ -933,14 +939,39 @@ func (s *Store) CreateIngestKey(ctx context.Context, orgID, name, publicURL stri
 	}
 	var k IngestKey
 	err = s.pool.QueryRow(ctx, `
-		INSERT INTO ingest_keys (organisation_id, name, public_key, secret_key)
-		VALUES ($1, $2, $3, $4)
-		RETURNING id, name, dsn_id, public_key`,
-		orgID, name, pub, sealed).Scan(&k.ID, &k.Name, &k.DSNID, &k.PublicKey)
+		INSERT INTO ingest_keys (organisation_id, name, public_key, secret_key, reach)
+		VALUES ($1, $2, $3, $4, $5)
+		RETURNING id, name, dsn_id, public_key, reach`,
+		orgID, name, pub, sealed, reach).Scan(&k.ID, &k.Name, &k.DSNID, &k.PublicKey, &k.Reach)
 	if err != nil {
 		return IngestKey{}, err
 	}
-	k.DSN = formatDSN(publicURL, k.PublicKey, sec, k.DSNID)
+	applyIngestDSNs(&k, publicURL, ingestURL, sec)
+	return k, nil
+}
+
+func (s *Store) UpdateIngestKeyReach(ctx context.Context, orgID, keyID, reach, publicURL, ingestURL string) (IngestKey, error) {
+	if !validReach(reach) {
+		return IngestKey{}, badRequest("reach must be external, internal, or both")
+	}
+	var k IngestKey
+	var secret string
+	err := s.pool.QueryRow(ctx, `
+		UPDATE ingest_keys SET reach = $3, updated_at = now()
+		WHERE organisation_id = $1 AND id = $2 AND archived_at IS NULL
+		RETURNING id, name, dsn_id, public_key, secret_key, reach`,
+		orgID, keyID, reach).Scan(&k.ID, &k.Name, &k.DSNID, &k.PublicKey, &secret, &k.Reach)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return k, ErrNotFound
+	}
+	if err != nil {
+		return k, err
+	}
+	plain, err := s.openSecret(secret)
+	if err != nil {
+		return k, err
+	}
+	applyIngestDSNs(&k, publicURL, ingestURL, plain)
 	return k, nil
 }
 

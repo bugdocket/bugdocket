@@ -369,12 +369,13 @@ func (s *Server) createIngestKey(c *gin.Context) {
 		return
 	}
 	var body struct {
-		Name string `json:"name"`
+		Name  string `json:"name"`
+		Reach string `json:"reach"`
 	}
 	if !bindJSON(c, &body) {
 		return
 	}
-	k, err := s.Store.CreateIngestKey(c.Request.Context(), u.OrganisationID, body.Name, s.PublicURL)
+	k, err := s.Store.CreateIngestKey(c.Request.Context(), u.OrganisationID, body.Name, body.Reach, s.PublicURL, s.IngestURL)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -388,17 +389,34 @@ func (s *Server) updateIngestKey(c *gin.Context) {
 		return
 	}
 	var body struct {
-		Archived *bool `json:"archived"`
+		Archived *bool   `json:"archived"`
+		Reach    *string `json:"reach"`
 	}
-	if !bindJSON(c, &body) || body.Archived == nil || !*body.Archived {
-		writeJSON(c, http.StatusBadRequest, gin.H{"error": "archived must be true"})
+	if !bindJSON(c, &body) {
 		return
 	}
-	if err := s.Store.ArchiveIngestKey(c.Request.Context(), u.OrganisationID, c.Param("id")); err != nil {
+	if body.Archived != nil {
+		if !*body.Archived {
+			writeJSON(c, http.StatusBadRequest, gin.H{"error": "cannot unarchive"})
+			return
+		}
+		if err := s.Store.ArchiveIngestKey(c.Request.Context(), u.OrganisationID, c.Param("id")); err != nil {
+			writeErr(c, err)
+			return
+		}
+		writeJSON(c, http.StatusOK, gin.H{"ok": true})
+		return
+	}
+	if body.Reach == nil {
+		writeJSON(c, http.StatusBadRequest, gin.H{"error": "reach or archived required"})
+		return
+	}
+	k, err := s.Store.UpdateIngestKeyReach(c.Request.Context(), u.OrganisationID, c.Param("id"), *body.Reach, s.PublicURL, s.IngestURL)
+	if err != nil {
 		writeErr(c, err)
 		return
 	}
-	writeJSON(c, http.StatusOK, gin.H{"ok": true})
+	writeJSON(c, http.StatusOK, k)
 }
 
 func (s *Server) routingRules(c *gin.Context) {

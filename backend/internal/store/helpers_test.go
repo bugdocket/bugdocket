@@ -104,6 +104,28 @@ func TestParseProjectFilter(t *testing.T) {
 	}
 }
 
+func TestReachAllowed(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		reach, listener string
+		ok              bool
+	}{
+		{ReachExternal, ListenerPublic, true},
+		{ReachExternal, ListenerPrivate, false},
+		{ReachInternal, ListenerPublic, false},
+		{ReachInternal, ListenerPrivate, true},
+		{ReachBoth, ListenerPublic, true},
+		{ReachBoth, ListenerPrivate, true},
+		{ReachExternal, "", false},
+		{"other", ListenerPublic, false},
+	}
+	for _, tc := range cases {
+		if got := reachAllowed(tc.reach, tc.listener); got != tc.ok {
+			t.Errorf("%s on %s: got %v", tc.reach, tc.listener, got)
+		}
+	}
+}
+
 func TestFormatDSN(t *testing.T) {
 	t.Parallel()
 	got := formatDSN("http://127.0.0.1:8080", "pub", "sec", 3)

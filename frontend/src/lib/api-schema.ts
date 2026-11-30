@@ -372,7 +372,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Archive ingest key */
+        /** Update ingest key */
         patch: operations["patchIngestKey"];
         trace?: never;
     };
@@ -847,10 +847,26 @@ export interface components {
             name: string;
             dsn_id: number;
             public_key: string;
-            dsn: string;
+            /** @enum {string} */
+            reach: "external" | "internal" | "both";
+            /** @description Public DSN. Present when reach is external or both. */
+            dsn?: string;
+            /** @description Private DSN from INGEST_URL. Present when reach is internal or both and INGEST_URL is set. */
+            internal_dsn?: string;
         };
         CreateIngestKeyRequest: {
             name: string;
+            /**
+             * @default external
+             * @enum {string}
+             */
+            reach: "external" | "internal" | "both";
+        };
+        UpdateIngestKeyRequest: {
+            /** @enum {boolean} */
+            archived?: true;
+            /** @enum {string} */
+            reach?: "external" | "internal" | "both";
         };
         ArchiveRequest: {
             /** @enum {boolean} */
@@ -2081,17 +2097,17 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ArchiveRequest"];
+                "application/json": components["schemas"]["UpdateIngestKeyRequest"];
             };
         };
         responses: {
-            /** @description OK */
+            /** @description Archived key returns ok. A reach change returns the key. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OK"];
+                    "application/json": components["schemas"]["OK"] | components["schemas"]["IngestKey"];
                 };
             };
             400: components["responses"]["Error"];

@@ -43,7 +43,7 @@ func TestSecretsEncryptedAtRest(t *testing.T) {
 	if got.LinearAPIKey == nil || *got.LinearAPIKey != linear {
 		t.Fatalf("linear key %+v", got.LinearAPIKey)
 	}
-	keys, err := in.store.ListIngestKeys(in.ctx, org.ID, "http://127.0.0.1:8080")
+	keys, err := in.store.ListIngestKeys(in.ctx, org.ID, "http://127.0.0.1:8080", "")
 	if err != nil {
 		t.Fatal(err)
 	}
