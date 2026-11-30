@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IngestKeyDetailPage } from './IngestKeyDetailPage'
@@ -87,5 +88,43 @@ describe('IngestKeyDetailPage', () => {
     render(wrap(<IngestKeyDetailPage id="k1" />))
     expect(await screen.findByText('Set INGEST_URL on the server to copy the internal DSN.')).toBeInTheDocument()
     expect(screen.queryByText(/bugs\.example\.com/)).not.toBeInTheDocument()
+  })
+
+  it('asks before a reach change and does not save when cancelled', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    mockKey({
+      ...internalKey,
+      name: 'Browser',
+      reach: 'external',
+      dsn: 'https://pub:sec@bugs.example.com/2',
+      internal_dsn: undefined,
+    })
+    const user = userEvent.setup()
+    render(wrap(<IngestKeyDetailPage id="k1" />))
+    await screen.findByText('https://pub:sec@bugs.example.com/2')
+    await user.click(screen.getByRole('combobox', { name: 'Reach' }))
+    await user.click(await screen.findByRole('option', { name: 'Internal' }))
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('accept no events until INGEST_URL is set'))
+    expect(api.updateIngestKeyReach).not.toHaveBeenCalled()
+    expect(screen.getByRole('combobox', { name: 'Reach' })).toHaveTextContent('External')
+    confirm.mockRestore()
+  })
+
+  it('saves reach after the operator confirms', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.mocked(api.updateIngestKeyReach).mockResolvedValue({
+      ...internalKey,
+      reach: 'both',
+      dsn: 'https://pub:sec@bugs.example.com/2',
+    })
+    mockKey(internalKey)
+    const user = userEvent.setup()
+    render(wrap(<IngestKeyDetailPage id="k1" />))
+    await screen.findByText('http://pub:sec@ingest.internal/2')
+    await user.click(screen.getByRole('combobox', { name: 'Reach' }))
+    await user.click(await screen.findByRole('option', { name: 'Both' }))
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('public and private listeners'))
+    expect(api.updateIngestKeyReach).toHaveBeenCalledWith('k1', 'both')
+    confirm.mockRestore()
   })
 })

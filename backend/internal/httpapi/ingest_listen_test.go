@@ -95,6 +95,34 @@ func TestIngestListenersEnforceReach(t *testing.T) {
 	if code, body := postStore(private, dsnID, pub, sec); code != http.StatusOK {
 		t.Fatalf("both on private: %d %s", code, body)
 	}
+
+	code, resp := patchIngestKey(public, keys[0].ID, `{"archived":true,"reach":"external"}`)
+	if code != http.StatusBadRequest || !strings.Contains(resp, "not both") {
+		t.Fatalf("archive and reach together: %d %s", code, resp)
+	}
+	after, err := st.ListIngestKeys(ctx, user.OrganisationID, srv.PublicURL, srv.IngestURL)
+	if err != nil || len(after) != 1 || after[0].Reach != store.ReachBoth {
+		t.Fatalf("key after rejected patch: %+v %v", after, err)
+	}
+}
+
+func patchIngestKey(h http.Handler, id, body string) (int, string) {
+	login := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(`{"email":"`+store.AdminEmail+`","password":"password12"}`))
+	req.Header.Set("Content-Type", "application/json")
+	h.ServeHTTP(login, req)
+	if login.Code != http.StatusOK {
+		return login.Code, login.Body.String()
+	}
+	w := httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPatch, "/api/ingest-keys/"+id, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", "https://bugs.example.com")
+	for _, c := range login.Result().Cookies() {
+		req.AddCookie(c)
+	}
+	h.ServeHTTP(w, req)
+	return w.Code, w.Body.String()
 }
 
 func postLogin(h http.Handler) int {

@@ -2101,7 +2101,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Archived key returns ok. A reach change returns the key. */
+            /** @description Send archived or reach, not both. Archived returns ok. A reach change returns the key. */
             200: {
                 headers: {
                     [name: string]: unknown;

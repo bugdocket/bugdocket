@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 
 HTMLElement.prototype.hasPointerCapture ??= () => false
+Element.prototype.scrollIntoView = () => {}
 HTMLElement.prototype.setPointerCapture ??= () => {}
 HTMLElement.prototype.releasePointerCapture ??= () => {}
 
