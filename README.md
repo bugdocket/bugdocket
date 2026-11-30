@@ -79,6 +79,7 @@ Login (per IP and email) and invite accept (per IP) share a database throttle: 1
 |---|---|---|
 | `PGUSER` / `PGPASSWORD` | empty | Used only when the user or password is missing from `DATABASE_URL`. |
 | `SLACK_API_BASE` | Slack’s public API | Override Slack HTTP base (e2e fake Slack). |
+| `LINEAR_API_BASE` | `https://api.linear.app/graphql` | Override Linear GraphQL endpoint (e2e fake Linear). |
 | `BUGDOCKET_API_ORIGIN` | `http://127.0.0.1:8080` | Vite-only: where the UI proxy sends `/api`. `make dev` leaves this unset. |
 | `IMAGE` | `bugdocket:local` | Make variable for `make image`, not a process env. |
 

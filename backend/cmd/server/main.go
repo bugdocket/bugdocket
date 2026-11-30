@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"bugdocket/internal/httpapi"
+	"bugdocket/internal/linear"
 	"bugdocket/internal/slack"
 	"bugdocket/internal/store"
 )
@@ -63,7 +64,11 @@ func main() {
 	if u := os.Getenv("SLACK_API_BASE"); u != "" {
 		cli.BaseURL = u
 	}
-	srv := &httpapi.Server{Store: st, PublicURL: publicURL, IngestURL: ingestURL, Frontend: frontend, UIDir: uiDir, Log: log, Slack: cli}
+	lin := linear.New()
+	if u := os.Getenv("LINEAR_API_BASE"); u != "" {
+		lin.BaseURL = u
+	}
+	srv := &httpapi.Server{Store: st, PublicURL: publicURL, IngestURL: ingestURL, Frontend: frontend, UIDir: uiDir, Log: log, Slack: cli, Linear: lin}
 	errCh := make(chan error, 2)
 	go func() {
 		log.Info("bugdocket api listening", "addr", listen)

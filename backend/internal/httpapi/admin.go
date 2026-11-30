@@ -34,6 +34,7 @@ func (s *Server) updateOrg(c *gin.Context) {
 		Name                string  `json:"name"`
 		DefaultProjectID    *string `json:"default_project_id"`
 		LinearAPIKey        *string `json:"linear_api_key"`
+		LinearTeamID        string  `json:"linear_team_id"`
 		SlackBotToken       *string `json:"slack_bot_token"`
 		SlackChannelID      *string `json:"slack_channel_id"`
 		SlackNotifyResolved bool    `json:"slack_notify_resolved"`
@@ -53,7 +54,31 @@ func (s *Server) updateOrg(c *gin.Context) {
 			return
 		}
 	}
-	o, err := s.Store.UpdateOrg(c.Request.Context(), u.OrganisationID, body.Name, body.DefaultProjectID, body.LinearAPIKey, body.SlackBotToken, body.SlackChannelID, body.SlackNotifyResolved, body.SlackNotifyAssigned, body.SlackNotifyMuted)
+	key := ""
+	if body.LinearAPIKey != nil {
+		key = strings.TrimSpace(*body.LinearAPIKey)
+	}
+	if key != "" {
+		if err := s.linearAPI().CheckKey(c.Request.Context(), key); err != nil {
+			writeErr(c, linearErr(err))
+			return
+		}
+	}
+	teamName, err := s.resolveLinearTeam(c, key, body.LinearTeamID)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	var keyPtr, teamPtr, teamNamePtr *string
+	if body.LinearAPIKey != nil {
+		keyPtr = &key
+	}
+	teamID := strings.TrimSpace(body.LinearTeamID)
+	teamPtr = &teamID
+	if teamName != "" {
+		teamNamePtr = &teamName
+	}
+	o, err := s.Store.UpdateOrg(c.Request.Context(), u.OrganisationID, body.Name, body.DefaultProjectID, keyPtr, teamPtr, teamNamePtr, body.SlackBotToken, body.SlackChannelID, body.SlackNotifyResolved, body.SlackNotifyAssigned, body.SlackNotifyMuted)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -265,7 +290,21 @@ func (s *Server) updateTeam(c *gin.Context) {
 		writeJSON(c, http.StatusOK, t)
 		return
 	}
-	t, err := s.Store.UpdateTeam(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Name, body.LinearTeamID)
+	org, err := s.Store.GetOrg(c.Request.Context(), u.OrganisationID)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	key := ""
+	if org.LinearAPIKey != nil {
+		key = strings.TrimSpace(*org.LinearAPIKey)
+	}
+	teamName, err := s.resolveLinearTeam(c, key, body.LinearTeamID)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	t, err := s.Store.UpdateTeam(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Name, body.LinearTeamID, teamName)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -333,6 +372,7 @@ func (s *Server) updateProject(c *gin.Context) {
 		SlackNotifyResolved    *bool    `json:"slack_notify_resolved"`
 		SlackNotifyAssigned    *bool    `json:"slack_notify_assigned"`
 		SlackNotifyMuted       *bool    `json:"slack_notify_muted"`
+		LinearProjectID        string   `json:"linear_project_id"`
 		Archived               *bool    `json:"archived"`
 	}
 	if !bindJSON(c, &body) {
@@ -355,7 +395,31 @@ func (s *Server) updateProject(c *gin.Context) {
 		writeJSON(c, http.StatusOK, p)
 		return
 	}
-	p, err := s.Store.UpdateProject(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Name, body.TeamID, body.SlackChannelID, body.SlackQuietEnvironments, body.SlackNotifyResolved, body.SlackNotifyAssigned, body.SlackNotifyMuted)
+	linearName := ""
+	linearID := strings.TrimSpace(body.LinearProjectID)
+	if linearID != "" {
+		bind, err := s.Store.LinearBindingFor(c.Request.Context(), u.OrganisationID, body.TeamID)
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
+		if bind.APIKey == "" || bind.TeamID == "" {
+			writeErr(c, fmt.Errorf("%w: set a Linear team on the organisation or on this team first", store.ErrBadRequest))
+			return
+		}
+		_, projects, err := s.linearAPI().TeamProjects(c.Request.Context(), bind.APIKey, bind.TeamID)
+		if err != nil {
+			writeErr(c, linearErr(err))
+			return
+		}
+		match, ok := linearProjectByID(projects, linearID)
+		if !ok {
+			writeErr(c, fmt.Errorf("%w: Linear project is not on this Linear team", store.ErrBadRequest))
+			return
+		}
+		linearName = match.Name
+	}
+	p, err := s.Store.UpdateProject(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Name, body.TeamID, body.SlackChannelID, body.SlackQuietEnvironments, body.SlackNotifyResolved, body.SlackNotifyAssigned, body.SlackNotifyMuted, linearID, linearName)
 	if err != nil {
 		writeErr(c, err)
 		return

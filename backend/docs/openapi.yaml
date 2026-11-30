@@ -1116,6 +1116,109 @@ paths:
           $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Error"
+  /api/linear/teams:
+    get:
+      tags: [admin]
+      summary: List Linear teams visible to the organisation API key
+      operationId: linearTeams
+      security: [{ cookieAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LinearTeam"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/linear/projects:
+    get:
+      tags: [admin]
+      summary: List Linear projects on one Linear team
+      operationId: linearProjects
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: linear_team_id
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LinearProject"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/issues/{id}/linear:
+    get:
+      tags: [issues]
+      summary: Prefill a Linear issue for one bugdocket issue
+      operationId: issueLinear
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinearDraft"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [issues]
+      summary: Create a Linear issue from a bugdocket issue
+      operationId: createLinearIssue
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLinearIssueRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Issue"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/issues/{id}:
     get:
       tags: [issues]
@@ -1661,6 +1764,12 @@ components:
         linear_api_key:
           type: string
           nullable: true
+        linear_team_id:
+          type: string
+          nullable: true
+        linear_team_name:
+          type: string
+          nullable: true
         slack_bot_token:
           type: string
           nullable: true
@@ -1685,6 +1794,8 @@ components:
         linear_api_key:
           type: string
           nullable: true
+        linear_team_id:
+          type: string
         slack_bot_token:
           type: string
           nullable: true
@@ -1811,6 +1922,9 @@ components:
         linear_team_id:
           type: string
           nullable: true
+        linear_team_name:
+          type: string
+          nullable: true
         archived:
           type: boolean
         member_count:
@@ -1872,6 +1986,12 @@ components:
         slack_notify_muted:
           type: boolean
           nullable: true
+        linear_project_id:
+          type: string
+          nullable: true
+        linear_project_name:
+          type: string
+          nullable: true
     CreateProjectRequest:
       type: object
       required: [name, key, team_id]
@@ -1904,6 +2024,8 @@ components:
         slack_notify_muted:
           type: boolean
           nullable: true
+        linear_project_id:
+          type: string
         archived:
           type: boolean
     IngestKey:
@@ -2044,6 +2166,7 @@ components:
         - environments
         - handled
         - fingerprint
+        - linear_file
       properties:
         id:
           type: string
@@ -2113,6 +2236,67 @@ components:
           type: string
           format: date-time
           nullable: true
+        linear_issue_url:
+          type: string
+          nullable: true
+        linear_file:
+          type: string
+          enum: [ready, unassigned, no_key, no_team, no_mapping]
+    LinearTeam:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    LinearProject:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    LinearDraft:
+      type: object
+      required: [can_create, projects, title, description_markdown, priority_label, status_label]
+      properties:
+        can_create:
+          type: boolean
+        reason:
+          type: string
+        linear_issue_url:
+          type: string
+          nullable: true
+        team:
+          $ref: "#/components/schemas/LinearTeam"
+          nullable: true
+        projects:
+          type: array
+          items:
+            $ref: "#/components/schemas/LinearProject"
+        mapped_project_id:
+          type: string
+          nullable: true
+        title:
+          type: string
+        description_markdown:
+          type: string
+        priority_label:
+          type: string
+        status_label:
+          type: string
+    CreateLinearIssueRequest:
+      type: object
+      required: [title, description, linear_project_id]
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        linear_project_id:
+          type: string
     IssueEventSummary:
       type: object
       required: [event_id, timestamp, tags]

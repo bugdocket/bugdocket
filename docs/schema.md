@@ -176,6 +176,8 @@ erDiagram
         integer next_unassigned_short_id
         timestamptz created_at
         timestamptz updated_at
+        text linear_team_id
+        text linear_team_name
     }
     projects {
         uuid id PK
@@ -193,6 +195,8 @@ erDiagram
         timestamptz archived_at
         timestamptz created_at
         timestamptz updated_at
+        text linear_project_id
+        text linear_project_name
     }
     routing_rules {
         uuid id PK
@@ -229,6 +233,7 @@ erDiagram
         timestamptz archived_at
         timestamptz created_at
         timestamptz updated_at
+        text linear_team_name
     }
     users {
         uuid id PK

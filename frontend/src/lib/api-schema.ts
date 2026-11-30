@@ -450,6 +450,58 @@ export interface paths {
         patch: operations["patchIssues"];
         trace?: never;
     };
+    "/api/linear/teams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Linear teams visible to the organisation API key */
+        get: operations["linearTeams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/linear/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Linear projects on one Linear team */
+        get: operations["linearProjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/issues/{id}/linear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Prefill a Linear issue for one bugdocket issue */
+        get: operations["issueLinear"];
+        put?: never;
+        /** Create a Linear issue from a bugdocket issue */
+        post: operations["createLinearIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/issues/{id}": {
         parameters: {
             query?: never;
@@ -724,6 +776,8 @@ export interface components {
             /** Format: uuid */
             default_project_id?: string | null;
             linear_api_key?: string | null;
+            linear_team_id?: string | null;
+            linear_team_name?: string | null;
             slack_bot_token?: string | null;
             slack_channel_id?: string | null;
             slack_notify_resolved: boolean;
@@ -734,6 +788,7 @@ export interface components {
             name: string;
             default_project_id?: string | null;
             linear_api_key?: string | null;
+            linear_team_id?: string;
             slack_bot_token?: string | null;
             slack_channel_id?: string | null;
             slack_notify_resolved?: boolean;
@@ -796,6 +851,7 @@ export interface components {
             name: string;
             slug: string;
             linear_team_id?: string | null;
+            linear_team_name?: string | null;
             archived: boolean;
             member_count: number;
             project_count: number;
@@ -825,6 +881,8 @@ export interface components {
             slack_notify_resolved?: boolean | null;
             slack_notify_assigned?: boolean | null;
             slack_notify_muted?: boolean | null;
+            linear_project_id?: string | null;
+            linear_project_name?: string | null;
         };
         CreateProjectRequest: {
             name: string;
@@ -839,6 +897,7 @@ export interface components {
             slack_notify_resolved?: boolean | null;
             slack_notify_assigned?: boolean | null;
             slack_notify_muted?: boolean | null;
+            linear_project_id?: string;
             archived?: boolean;
         };
         IngestKey: {
@@ -941,6 +1000,34 @@ export interface components {
             fingerprint: string;
             /** Format: date-time */
             muted_until?: string | null;
+            linear_issue_url?: string | null;
+            /** @enum {string} */
+            linear_file: "ready" | "unassigned" | "no_key" | "no_team" | "no_mapping";
+        };
+        LinearTeam: {
+            id: string;
+            name: string;
+        };
+        LinearProject: {
+            id: string;
+            name: string;
+        };
+        LinearDraft: {
+            can_create: boolean;
+            reason?: string;
+            linear_issue_url?: string | null;
+            team?: components["schemas"]["LinearTeam"];
+            projects: components["schemas"]["LinearProject"][];
+            mapped_project_id?: string | null;
+            title: string;
+            description_markdown: string;
+            priority_label: string;
+            status_label: string;
+        };
+        CreateLinearIssueRequest: {
+            title: string;
+            description: string;
+            linear_project_id: string;
         };
         IssueEventSummary: {
             event_id: string;
@@ -2385,6 +2472,108 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
+        };
+    };
+    linearTeams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinearTeam"][];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    linearProjects: {
+        parameters: {
+            query: {
+                linear_team_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinearProject"][];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    issueLinear: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinearDraft"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createLinearIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLinearIssueRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getIssue: {
