@@ -139,4 +139,9 @@ func TestIngestHandlerIsIngestOnly(t *testing.T) {
 	if session.Code != http.StatusNotFound {
 		t.Fatalf("session %d", session.Code)
 	}
+	login := httptest.NewRecorder()
+	h.ServeHTTP(login, httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(`{"email":"a@b.c","password":"password12"}`)))
+	if login.Code != http.StatusNotFound {
+		t.Fatalf("login %d", login.Code)
+	}
 }
