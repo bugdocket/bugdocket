@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { Pencil } from 'lucide-react'
 import { CardList, ListRow } from '@/components/CardList'
 import { ActionsMenu } from '@/components/PageToolbar'
@@ -12,8 +12,17 @@ export function ProjectNotificationsPage({ projectKey }: { projectKey: string })
   const services = [{ id: 'slack', name: 'Slack', channel: project?.slack_channel_id }]
 
   return (
-    <div className="grid gap-3">
-      <p className="text-sm text-muted-foreground">
+    <div>
+      <Link
+        to="/projects/$key/detail"
+        params={{ key: projectKey }}
+        activeOptions={{ exact: true }}
+        className="text-sm text-muted-foreground hover:underline"
+      >
+        ← {projectKey}
+      </Link>
+      <h2 className="mt-3 mb-1 text-lg font-semibold tracking-tight">Notifications</h2>
+      <p className="mb-4 text-sm text-muted-foreground">
         Override organisation notification settings for this project. Slack is available now; more services can
         land here later.
       </p>

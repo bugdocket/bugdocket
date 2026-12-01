@@ -36,6 +36,9 @@ import { PeoplePage } from '@/pages/PeoplePage'
 import { PersonDetailPage } from '@/pages/PersonDetailPage'
 import { PersonNewPage } from '@/pages/PersonNewPage'
 import { ProjectDetailPage } from '@/pages/ProjectDetailPage'
+import { ProjectHub } from '@/pages/ProjectHub'
+import { ProjectIntegrationsPage } from '@/pages/ProjectIntegrationsPage'
+import { ProjectLinearPage } from '@/pages/ProjectLinearPage'
 import { ProjectIssuesPage } from '@/pages/ProjectIssuesPage'
 import { ProjectListPage } from '@/pages/ProjectListPage'
 import { RuleDetailPage } from '@/pages/RuleDetailPage'
@@ -175,7 +178,34 @@ const projectIdentityRoute = createRoute({
   path: '/',
   component: function ProjectIdentityRoute() {
     const { key } = projectIdentityRoute.useParams()
+    return <ProjectHub projectKey={key} />
+  },
+})
+
+const projectGeneralRoute = createRoute({
+  getParentRoute: () => projectSettingsRoute,
+  path: 'settings',
+  component: function ProjectGeneralRoute() {
+    const { key } = projectGeneralRoute.useParams()
     return <ProjectDetailPage projectKey={key} />
+  },
+})
+
+const projectIntegrationsRoute = createRoute({
+  getParentRoute: () => projectSettingsRoute,
+  path: 'integrations',
+  component: function ProjectIntegrationsRoute() {
+    const { key } = projectIntegrationsRoute.useParams()
+    return <ProjectIntegrationsPage projectKey={key} />
+  },
+})
+
+const projectIntegrationsLinearRoute = createRoute({
+  getParentRoute: () => projectSettingsRoute,
+  path: 'integrations/linear',
+  component: function ProjectIntegrationsLinearRoute() {
+    const { key } = projectIntegrationsLinearRoute.useParams()
+    return <ProjectLinearPage projectKey={key} />
   },
 })
 
@@ -390,6 +420,9 @@ const routeTree = rootRoute.addChildren([
     projectListRoute,
     projectSettingsRoute.addChildren([
       projectIdentityRoute,
+      projectGeneralRoute,
+      projectIntegrationsRoute,
+      projectIntegrationsLinearRoute,
       projectNotificationsRoute,
       projectNotificationsSlackRoute,
       projectSlackRedirect,

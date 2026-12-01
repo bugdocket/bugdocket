@@ -1,16 +1,21 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProjectDetailPage } from './ProjectDetailPage'
+
+const navigate = vi.fn()
+
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => navigate,
+  Link: ({ children, to }: { children?: ReactNode; to?: string }) => <a href={String(to ?? '#')}>{children}</a>,
+}))
 
 vi.mock('@/lib/api', () => ({
   api: {
     bootstrap: vi.fn(),
     projects: vi.fn(),
     teams: vi.fn(),
-    org: vi.fn(),
-    linearProjects: vi.fn(),
     updateProject: vi.fn(),
   },
 }))
@@ -27,9 +32,9 @@ const project = {
   is_default: false,
   archived: false,
   open_count: 1,
-  slack_channel_id: null,
-  slack_quiet_environments: [] as string[],
-  slack_notify_resolved: null,
+  slack_channel_id: '#app-alerts',
+  slack_quiet_environments: ['staging'],
+  slack_notify_resolved: true,
   slack_notify_assigned: null,
   slack_notify_muted: null,
   linear_project_id: 'checkout',
@@ -41,10 +46,11 @@ function wrap(ui: ReactNode) {
   return <QueryClientProvider client={client}>{ui}</QueryClientProvider>
 }
 
-describe('ProjectDetailPage Linear project', () => {
+describe('ProjectDetailPage', () => {
   afterEach(cleanup)
 
   beforeEach(() => {
+    navigate.mockReset()
     vi.mocked(api.bootstrap).mockResolvedValue({
       needs_setup: false,
       user: {
@@ -69,52 +75,32 @@ describe('ProjectDetailPage Linear project', () => {
         project_count: 1,
       },
     ])
-    vi.mocked(api.linearProjects).mockResolvedValue([
-      { id: 'checkout', name: 'Checkout' },
-      { id: 'billing', name: 'Billing' },
-    ])
+    vi.mocked(api.updateProject).mockResolvedValue(project)
   })
 
-  it('is disabled until a Linear team is effective', async () => {
-    vi.mocked(api.org).mockResolvedValue({
-      id: 'o1',
-      name: 'Acme',
-      default_project_id: null,
-      slack_bot_token: null,
-      slack_channel_id: null,
-      slack_notify_resolved: false,
-      slack_notify_assigned: false,
-      slack_notify_muted: false,
-      linear_api_key: null,
-      linear_team_id: null,
-      linear_team_name: null,
-    })
+  it('edits the name and team and leaves Linear and Slack in place', async () => {
     render(wrap(<ProjectDetailPage projectKey="APP" />))
-    const picker = await screen.findByRole('combobox', { name: 'Linear project' })
-    expect(picker).toBeDisabled()
-    expect(screen.getByText('Set a Linear team on the organisation or on this team first.')).toBeInTheDocument()
-    expect(api.linearProjects).not.toHaveBeenCalled()
+    expect(await screen.findByRole('heading', { name: 'Project settings' })).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Linear project' })).not.toBeInTheDocument()
+    fireEvent.change(screen.getByDisplayValue('App'), { target: { value: 'Application' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(api.updateProject).toHaveBeenCalledWith('p1', {
+        name: 'Application',
+        team_id: 't1',
+        slack_channel_id: '#app-alerts',
+        slack_quiet_environments: ['staging'],
+        slack_notify_resolved: true,
+        slack_notify_assigned: null,
+        slack_notify_muted: null,
+        linear_project_id: 'checkout',
+      }),
+    )
   })
 
-  it('lists Linear projects on the effective team', async () => {
-    vi.mocked(api.org).mockResolvedValue({
-      id: 'o1',
-      name: 'Acme',
-      default_project_id: null,
-      slack_bot_token: null,
-      slack_channel_id: null,
-      slack_notify_resolved: false,
-      slack_notify_assigned: false,
-      slack_notify_muted: false,
-      linear_api_key: 'lin_api_e2e',
-      linear_team_id: 'eng',
-      linear_team_name: 'Engineering',
-    })
+  it('returns to the project hub', async () => {
     render(wrap(<ProjectDetailPage projectKey="APP" />))
-    expect(await screen.findByText(/Filed to the Linear team Engineering/)).toBeInTheDocument()
-    const picker = screen.getByRole('combobox', { name: 'Linear project' })
-    expect(picker).toBeEnabled()
-    expect(picker).toHaveTextContent('Checkout')
-    expect(api.linearProjects).toHaveBeenCalledWith('eng')
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(navigate).toHaveBeenCalledWith({ to: '/projects/$key/detail', params: { key: 'APP' } })
   })
 })

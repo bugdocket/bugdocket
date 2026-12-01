@@ -1,24 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
+import { Link, Outlet, useNavigate } from '@tanstack/react-router'
 import { Archive, FolderOpen } from 'lucide-react'
 import { ActionsMenu } from '@/components/PageToolbar'
 import { Shell } from '@/components/Shell'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api } from '@/lib/api'
 
 export function ProjectSettingsLayout({ projectKey }: { projectKey: string }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const pathname = useRouterState({ select: (s) => s.location.pathname })
   const boot = useQuery({ queryKey: ['bootstrap'], queryFn: api.bootstrap })
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
   const project = projects.data?.find((p) => p.key === projectKey)
   const owner = boot.data?.user?.role === 'owner'
-  const identity = `/projects/${projectKey}/detail`
-  const notifications = `/projects/${projectKey}/detail/notifications`
-  const current = pathname.includes('/notifications') ? notifications : identity
 
   const archive = useMutation({
     mutationFn: () => api.archiveProject(project!.id),
@@ -84,26 +79,6 @@ export function ProjectSettingsLayout({ projectKey }: { projectKey: string }) {
         </ActionsMenu>
       </div>
       {archive.error ? <p className="mb-3 text-sm text-destructive">{archive.error.message}</p> : null}
-      <Tabs
-        value={current}
-        onValueChange={(v) => {
-          if (v.includes('/notifications')) {
-            navigate({ to: '/projects/$key/detail/notifications', params: { key: projectKey } })
-            return
-          }
-          navigate({ to: '/projects/$key/detail', params: { key: projectKey } })
-        }}
-        className="gap-0"
-      >
-        <TabsList variant="line" className="mb-6 h-auto w-full justify-start rounded-none border-b border-border bg-transparent p-0">
-          <TabsTrigger value={identity} className="rounded-none">
-            Project
-          </TabsTrigger>
-          <TabsTrigger value={notifications} className="rounded-none">
-            Notifications
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
       <Outlet />
     </Shell>
   )
