@@ -167,22 +167,23 @@ func TestDashboardIngestWindows(t *testing.T) {
 	in.ingest(eventJSON(t, map[string]any{"exception": exceptionValues("AuthError", "denied")}))
 
 	today, week, month := utcWindows(time.Now())
-	if _, err := in.store.pool.Exec(in.ctx, `
-		UPDATE events SET received_at = $1
-		WHERE organisation_id = $2 AND issue_id = (
-			SELECT id FROM issues WHERE organisation_id = $2 AND public_id = 'APP-2'
-		)`, month.Add(-time.Hour), in.user.OrganisationID); err != nil {
-		t.Fatal(err)
-	}
-	if week.After(today) {
-		t.Fatal("week after today")
-	}
-	if month.Before(week) {
+	// APP-1 stays at ingest time, inside today, this week, and this month.
+	// APP-2 is an hour before today. APP-3 is an hour before the week, so it is
+	// also before today. Either can still fall inside a wider window.
+	beforeToday := today.Add(-time.Hour)
+	beforeWeek := week.Add(-time.Hour)
+	for _, move := range []struct {
+		publicID string
+		at       time.Time
+	}{
+		{"APP-2", beforeToday},
+		{"APP-3", beforeWeek},
+	} {
 		if _, err := in.store.pool.Exec(in.ctx, `
 			UPDATE events SET received_at = $1
 			WHERE organisation_id = $2 AND issue_id = (
-				SELECT id FROM issues WHERE organisation_id = $2 AND public_id = 'APP-3'
-			)`, month, in.user.OrganisationID); err != nil {
+				SELECT id FROM issues WHERE organisation_id = $2 AND public_id = $3
+			)`, move.at, in.user.OrganisationID, move.publicID); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -191,15 +192,18 @@ func TestDashboardIngestWindows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Ingested.Today != 1 {
-		t.Fatalf("today %d", got.Ingested.Today)
+	wantWeek, wantMonth := 1, 1
+	if !beforeToday.Before(week) {
+		wantWeek++
 	}
-	if month.Before(week) {
-		if got.Ingested.ThisWeek != 1 || got.Ingested.ThisMonth != 2 {
-			t.Fatalf("windows %+v", got.Ingested)
-		}
-	} else if got.Ingested.ThisWeek != 1 || got.Ingested.ThisMonth != 1 {
-		t.Fatalf("windows %+v", got.Ingested)
+	if !beforeToday.Before(month) {
+		wantMonth++
+	}
+	if !beforeWeek.Before(month) {
+		wantMonth++
+	}
+	if got.Ingested.Today != 1 || got.Ingested.ThisWeek != wantWeek || got.Ingested.ThisMonth != wantMonth {
+		t.Fatalf("today %d week %d (want %d) month %d (want %d)", got.Ingested.Today, got.Ingested.ThisWeek, wantWeek, got.Ingested.ThisMonth, wantMonth)
 	}
 }
 
