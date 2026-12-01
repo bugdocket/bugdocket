@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { Pencil } from 'lucide-react'
 import { CardList, ListRow } from '@/components/CardList'
 import { ActionsMenu } from '@/components/PageToolbar'
@@ -13,15 +13,7 @@ export function ProjectIntegrationsPage({ projectKey }: { projectKey: string }) 
 
   return (
     <div>
-      <Link
-        to="/projects/$key/detail"
-        params={{ key: projectKey }}
-        activeOptions={{ exact: true }}
-        className="text-sm text-muted-foreground hover:underline"
-      >
-        ← {projectKey}
-      </Link>
-      <h2 className="mt-3 mb-1 text-lg font-semibold tracking-tight">Integrations</h2>
+      <h2 className="mb-1 text-lg font-semibold tracking-tight">Integrations</h2>
       <p className="mb-4 text-sm text-muted-foreground">
         Map this project to an issue tracker. Linear is available now; more trackers can land here later.
       </p>

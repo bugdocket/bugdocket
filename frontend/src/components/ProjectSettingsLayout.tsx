@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, Outlet, useNavigate } from '@tanstack/react-router'
+import { Outlet, useNavigate } from '@tanstack/react-router'
+import { ProjectBreadcrumb } from '@/components/ProjectBreadcrumb'
 import { Archive, FolderOpen } from 'lucide-react'
 import { ActionsMenu } from '@/components/PageToolbar'
 import { Shell } from '@/components/Shell'
@@ -40,10 +41,8 @@ export function ProjectSettingsLayout({ projectKey }: { projectKey: string }) {
 
   return (
     <Shell>
-      <Link to="/projects" activeOptions={{ exact: true }} className="text-sm text-muted-foreground hover:underline">
-        ← Projects
-      </Link>
-      <div className="mt-3 mb-6 flex flex-wrap items-start justify-between gap-3">
+      <ProjectBreadcrumb projectKey={project.key} />
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="flex flex-wrap items-baseline gap-2 text-xl font-semibold tracking-tight">
             <span className="font-mono">{project.key}</span>
