@@ -801,7 +801,7 @@ paths:
           $ref: "#/components/responses/Error"
     patch:
       tags: [ingest]
-      summary: Archive ingest key
+      summary: Update ingest key
       operationId: patchIngestKey
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
@@ -811,14 +811,16 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ArchiveRequest"
+              $ref: "#/components/schemas/UpdateIngestKeyRequest"
       responses:
         "200":
-          description: OK
+          description: Send archived or reach, not both. Archived returns ok. A reach change returns the key.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OK"
+                oneOf:
+                  - $ref: "#/components/schemas/OK"
+                  - $ref: "#/components/schemas/IngestKey"
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -1906,7 +1908,7 @@ components:
           type: boolean
     IngestKey:
       type: object
-      required: [id, name, dsn_id, public_key, dsn]
+      required: [id, name, dsn_id, public_key, reach]
       properties:
         id:
           type: string
@@ -1917,14 +1919,34 @@ components:
           type: integer
         public_key:
           type: string
+        reach:
+          type: string
+          enum: [external, internal, both]
         dsn:
           type: string
+          description: Public DSN. Present when reach is external or both.
+        internal_dsn:
+          type: string
+          description: Private DSN from INGEST_URL. Present when reach is internal or both and INGEST_URL is set.
     CreateIngestKeyRequest:
       type: object
       required: [name]
       properties:
         name:
           type: string
+        reach:
+          type: string
+          enum: [external, internal, both]
+          default: external
+    UpdateIngestKeyRequest:
+      type: object
+      properties:
+        archived:
+          type: boolean
+          enum: [true]
+        reach:
+          type: string
+          enum: [external, internal, both]
     ArchiveRequest:
       type: object
       required: [archived]

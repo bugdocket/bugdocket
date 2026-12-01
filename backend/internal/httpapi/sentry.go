@@ -16,7 +16,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func (s *Server) envelope(c *gin.Context) {
+func (s *Server) envelope(c *gin.Context, listener string) {
 	dsnID, err := strconv.Atoi(c.Param("dsn_id"))
 	if err != nil {
 		writeJSON(c, http.StatusBadRequest, gin.H{"error": "bad dsn"})
@@ -38,7 +38,7 @@ func (s *Server) envelope(c *gin.Context) {
 	}
 	var id string
 	for _, ev := range events {
-		res, err := s.Store.Ingest(c.Request.Context(), dsnID, pub, sec, ev)
+		res, err := s.Store.Ingest(c.Request.Context(), dsnID, pub, sec, ev, listener)
 		if err != nil {
 			writeErr(c, err)
 			return
@@ -51,7 +51,7 @@ func (s *Server) envelope(c *gin.Context) {
 	writeSentryID(c, id)
 }
 
-func (s *Server) storeJSON(c *gin.Context) {
+func (s *Server) storeJSON(c *gin.Context, listener string) {
 	dsnID, err := strconv.Atoi(c.Param("dsn_id"))
 	if err != nil {
 		writeJSON(c, http.StatusBadRequest, gin.H{"error": "bad dsn"})
@@ -63,7 +63,7 @@ func (s *Server) storeJSON(c *gin.Context) {
 		writeJSON(c, http.StatusBadRequest, gin.H{"error": "read"})
 		return
 	}
-	res, err := s.Store.Ingest(c.Request.Context(), dsnID, pub, sec, body)
+	res, err := s.Store.Ingest(c.Request.Context(), dsnID, pub, sec, body, listener)
 	if err != nil {
 		writeErr(c, err)
 		return

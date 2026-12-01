@@ -177,8 +177,10 @@ export const api = {
     req<Project>(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify({ archived: true }) }),
   ingestKeys: () => req<IngestKey[]>('/api/ingest-keys'),
   ingestKey: (id: string) => req<IngestKey>(`/api/ingest-keys/${id}`),
-  createIngestKey: (name: string) =>
-    req<IngestKey>('/api/ingest-keys', { method: 'POST', body: JSON.stringify({ name }) }),
+  createIngestKey: (name: string, reach: IngestKey['reach']) =>
+    req<IngestKey>('/api/ingest-keys', { method: 'POST', body: JSON.stringify({ name, reach }) }),
+  updateIngestKeyReach: (id: string, reach: IngestKey['reach']) =>
+    req<IngestKey>(`/api/ingest-keys/${id}`, { method: 'PATCH', body: JSON.stringify({ reach }) }),
   archiveIngestKey: (id: string) =>
     req<components['schemas']['OK']>(`/api/ingest-keys/${id}`, {
       method: 'PATCH',

@@ -14,12 +14,14 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// ingestKeyRow is a DB row for a live ingest key during ingest.
 type ingestKeyRow struct {
 	ID             string
 	OrganisationID string
 	DSNID          int
 	PublicKey      string
 	SecretKey      string
+	Reach          string
 }
 
 type IngestResult struct {
@@ -27,7 +29,7 @@ type IngestResult struct {
 	Notify  *slack.NotifyJob
 }
 
-func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey string, eventJSON []byte) (IngestResult, error) {
+func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey string, eventJSON []byte, listener string) (IngestResult, error) {
 	parsed, err := grouping.ParseSentryEvent(eventJSON)
 	if err != nil {
 		return IngestResult{}, wrap("ingest", err)
@@ -40,6 +42,9 @@ func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey stri
 	key, err := s.lookupIngestKey(ctx, dsnID, publicKey, secretKey)
 	if err != nil {
 		return IngestResult{}, wrap("ingest", err)
+	}
+	if !reachAllowed(key.Reach, listener) {
+		return IngestResult{}, ErrIngestReach
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -92,9 +97,9 @@ func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey stri
 func (s *Store) lookupIngestKey(ctx context.Context, dsnID int, publicKey, secretKey string) (ingestKeyRow, error) {
 	var key ingestKeyRow
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, organisation_id, dsn_id, public_key, secret_key
+		SELECT id, organisation_id, dsn_id, public_key, secret_key, reach
 		FROM ingest_keys WHERE dsn_id = $1 AND archived_at IS NULL`, dsnID).
-		Scan(&key.ID, &key.OrganisationID, &key.DSNID, &key.PublicKey, &key.SecretKey)
+		Scan(&key.ID, &key.OrganisationID, &key.DSNID, &key.PublicKey, &key.SecretKey, &key.Reach)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return key, ErrUnauthorized
 	}
@@ -113,6 +118,28 @@ func (s *Store) lookupIngestKey(ctx context.Context, dsnID int, publicKey, secre
 		return key, ErrUnauthorized
 	}
 	return key, nil
+}
+
+func validReach(reach string) bool {
+	switch reach {
+	case ReachExternal, ReachInternal, ReachBoth:
+		return true
+	default:
+		return false
+	}
+}
+
+func reachAllowed(reach, listener string) bool {
+	switch reach {
+	case ReachBoth:
+		return listener == ListenerPublic || listener == ListenerPrivate
+	case ReachInternal:
+		return listener == ListenerPrivate
+	case ReachExternal:
+		return listener == ListenerPublic
+	default:
+		return false
+	}
 }
 
 type upsertState struct {

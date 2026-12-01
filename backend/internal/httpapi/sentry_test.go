@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -72,6 +73,7 @@ func TestWriteErr(t *testing.T) {
 		code int
 	}{
 		{store.ErrUnauthorized, http.StatusUnauthorized},
+		{store.ErrIngestReach, http.StatusForbidden},
 		{store.ErrForbidden, http.StatusForbidden},
 		{store.ErrNotFound, http.StatusNotFound},
 		{store.ErrConflict, http.StatusConflict},
@@ -89,6 +91,12 @@ func TestWriteErr(t *testing.T) {
 		if !strings.Contains(w.Body.String(), "error") {
 			t.Errorf("%v: body %s", tc.err, w.Body.String())
 		}
+		if errors.Is(tc.err, store.ErrIngestReach) && !strings.Contains(w.Body.String(), store.ErrIngestReach.Error()) {
+			t.Errorf("reach body %s", w.Body.String())
+		}
+		if errors.Is(tc.err, store.ErrForbidden) && strings.Contains(w.Body.String(), store.ErrIngestReach.Error()) {
+			t.Errorf("forbidden reused reach text: %s", w.Body.String())
+		}
 	}
 }
 
@@ -104,5 +112,36 @@ func TestHealth(t *testing.T) {
 	}
 	if !strings.Contains(w.Body.String(), `"ok"`) {
 		t.Fatalf("body %s", w.Body.String())
+	}
+}
+
+func TestIngestHandlerIsIngestOnly(t *testing.T) {
+	t.Parallel()
+	gin.SetMode(gin.TestMode)
+	srv := &Server{Frontend: "http://localhost:5173"}
+	h := srv.IngestHandler()
+
+	health := httptest.NewRecorder()
+	h.ServeHTTP(health, httptest.NewRequest(http.MethodGet, "/api/health", nil))
+	if health.Code != http.StatusOK {
+		t.Fatalf("health %d", health.Code)
+	}
+
+	body := `{"event_id":"fc6d8c0c43fc4630ad850ee518f1b9d0"}` + "\n"
+	envelope := httptest.NewRecorder()
+	h.ServeHTTP(envelope, httptest.NewRequest(http.MethodPost, "/api/1/envelope/", strings.NewReader(body)))
+	if envelope.Code != http.StatusOK {
+		t.Fatalf("envelope %d %s", envelope.Code, envelope.Body.String())
+	}
+
+	session := httptest.NewRecorder()
+	h.ServeHTTP(session, httptest.NewRequest(http.MethodGet, "/api/me", nil))
+	if session.Code != http.StatusNotFound {
+		t.Fatalf("session %d", session.Code)
+	}
+	login := httptest.NewRecorder()
+	h.ServeHTTP(login, httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(`{"email":"a@b.c","password":"password12"}`)))
+	if login.Code != http.StatusNotFound {
+		t.Fatalf("login %d", login.Code)
 	}
 }

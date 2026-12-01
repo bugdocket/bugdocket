@@ -35,6 +35,17 @@ export function IngestKeysPage() {
   )
 }
 
+function reachLabel(reach: IngestKey['reach']) {
+  switch (reach) {
+    case 'internal':
+      return 'Internal'
+    case 'both':
+      return 'Both'
+    default:
+      return 'External'
+  }
+}
+
 function KeyRow({ keyRow, last }: { keyRow: IngestKey; last: boolean }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -76,7 +87,7 @@ function KeyRow({ keyRow, last }: { keyRow: IngestKey; last: boolean }) {
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{keyRow.name}</span>
         <span className="block truncate font-mono text-xs text-muted-foreground">
-          /{keyRow.dsn_id} · {pub}
+          /{keyRow.dsn_id} · {pub} · {reachLabel(keyRow.reach)}
         </span>
       </span>
     </ListRow>

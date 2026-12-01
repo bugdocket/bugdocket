@@ -258,7 +258,7 @@ func setupInstall(t *testing.T) *install {
 
 func (in *install) ingest(raw []byte) {
 	in.t.Helper()
-	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, in.sec, raw); err != nil {
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, in.sec, raw, ListenerPublic); err != nil {
 		in.t.Fatal(err)
 	}
 }

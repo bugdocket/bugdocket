@@ -77,6 +77,8 @@ func writeErr(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, store.ErrUnauthorized):
 		writeJSON(c, http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+	case errors.Is(err, store.ErrIngestReach):
+		writeJSON(c, http.StatusForbidden, gin.H{"error": store.ErrIngestReach.Error()})
 	case errors.Is(err, store.ErrForbidden):
 		writeJSON(c, http.StatusForbidden, gin.H{"error": "owners only"})
 	case errors.Is(err, store.ErrNotFound):

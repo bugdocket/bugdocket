@@ -1,12 +1,19 @@
 package store
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"bugdocket/migrations"
+
+	"github.com/pressly/goose/v3"
 )
 
 func TestIngestGroupsAndAllocatesShortIDs(t *testing.T) {
@@ -253,7 +260,7 @@ func ingestTogether(t *testing.T, in *install, workers int, fingerprint string) 
 		go func(i int) {
 			defer wg.Done()
 			<-start
-			_, errs[i] = in.store.Ingest(in.ctx, in.dsnID, in.pub, in.sec, payloads[i])
+			_, errs[i] = in.store.Ingest(in.ctx, in.dsnID, in.pub, in.sec, payloads[i], ListenerPublic)
 		}(i)
 	}
 	close(start)
@@ -289,14 +296,160 @@ func assertRacedIssue(t *testing.T, in *install, publicID string, workers int) {
 func TestIngestUnauthorized(t *testing.T) {
 	in := setupInstall(t)
 	raw := eventJSON(t, nil)
-	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, "wrong", raw); !errors.Is(err, ErrUnauthorized) {
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, "wrong", raw, ListenerPublic); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("bad secret: %v", err)
 	}
-	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, "", raw); !errors.Is(err, ErrUnauthorized) {
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, "", raw, ListenerPublic); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("empty secret: %v", err)
 	}
-	if _, err := in.store.Ingest(in.ctx, 999999, in.pub, in.sec, raw); !errors.Is(err, ErrUnauthorized) {
+	if _, err := in.store.Ingest(in.ctx, 999999, in.pub, in.sec, raw, ListenerPublic); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("bad dsn: %v", err)
+	}
+}
+
+func TestIngestReach(t *testing.T) {
+	in := setupInstall(t)
+	publicURL := "http://127.0.0.1:8080"
+	ingestURL := "http://ingest.internal:8081"
+	keys, err := in.store.ListIngestKeys(in.ctx, in.user.OrganisationID, publicURL, ingestURL)
+	if err != nil || len(keys) != 1 || keys[0].Reach != ReachExternal || keys[0].DSN == "" || keys[0].InternalDSN != "" {
+		t.Fatalf("default key: %+v %v", keys, err)
+	}
+	raw := eventJSON(t, nil)
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, in.sec, raw, ListenerPrivate); !errors.Is(err, ErrIngestReach) {
+		t.Fatalf("external on private: %v", err)
+	}
+	if issues := in.list("open", "", nil, nil); len(issues) != 0 {
+		t.Fatalf("rejected ingest stored %d issues", len(issues))
+	}
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, "wrong", raw, ListenerPrivate); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("bad secret on private: %v", err)
+	}
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, in.sec, raw, ListenerPublic); err != nil {
+		t.Fatal(err)
+	}
+
+	internal, err := in.store.UpdateIngestKeyReach(in.ctx, in.user.OrganisationID, keys[0].ID, ReachInternal, publicURL, ingestURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if internal.DSN != "" || !strings.Contains(internal.InternalDSN, "ingest.internal:8081") {
+		t.Fatalf("internal dsns: %+v", internal)
+	}
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, in.sec, eventJSON(t, nil), ListenerPublic); !errors.Is(err, ErrIngestReach) {
+		t.Fatalf("internal on public: %v", err)
+	}
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, in.sec, eventJSON(t, nil), ListenerPrivate); err != nil {
+		t.Fatal(err)
+	}
+
+	both, err := in.store.UpdateIngestKeyReach(in.ctx, in.user.OrganisationID, keys[0].ID, ReachBoth, publicURL, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if both.DSN == "" || both.InternalDSN != "" {
+		t.Fatalf("both without ingest url: %+v", both)
+	}
+	both, err = in.store.UpdateIngestKeyReach(in.ctx, in.user.OrganisationID, keys[0].ID, ReachBoth, publicURL, ingestURL)
+	if err != nil || both.DSN == "" || both.InternalDSN == "" {
+		t.Fatalf("both: %+v %v", both, err)
+	}
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, in.sec, eventJSON(t, nil), ListenerPublic); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.store.Ingest(in.ctx, in.dsnID, in.pub, in.sec, eventJSON(t, nil), ListenerPrivate); err != nil {
+		t.Fatal(err)
+	}
+
+	created, err := in.store.CreateIngestKey(in.ctx, in.user.OrganisationID, "vpc", ReachInternal, publicURL, ingestURL)
+	if err != nil || created.Reach != ReachInternal || created.DSN != "" || !strings.Contains(created.InternalDSN, "ingest.internal") {
+		t.Fatalf("create: %+v %v", created, err)
+	}
+	if _, err := in.store.UpdateIngestKeyReach(in.ctx, in.user.OrganisationID, keys[0].ID, "vpc", publicURL, ingestURL); !errors.Is(err, ErrBadRequest) {
+		t.Fatalf("bad reach: %v", err)
+	}
+}
+
+func TestExistingIngestKeySurvivesReachMigration(t *testing.T) {
+	dbURL := newDatabase(t)
+	ctx := context.Background()
+	migrateUpTo(t, dbURL, 2)
+
+	before, err := Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cols int
+	if err := before.pool.QueryRow(ctx, `
+		SELECT count(*) FROM information_schema.columns
+		WHERE table_name = 'ingest_keys' AND column_name = 'reach'`).Scan(&cols); err != nil {
+		t.Fatal(err)
+	}
+	if cols != 0 {
+		t.Fatal("reach column exists before the migration")
+	}
+	var orgID string
+	if err := before.pool.QueryRow(ctx, `INSERT INTO organisations (name) VALUES ('Old') RETURNING id`).Scan(&orgID); err != nil {
+		t.Fatal(err)
+	}
+	pub, sec, err := randomKeyPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := before.sealSecret(sec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dsnID int
+	if err := before.pool.QueryRow(ctx, `
+		INSERT INTO ingest_keys (organisation_id, name, public_key, secret_key)
+		VALUES ($1, 'Default', $2, $3) RETURNING dsn_id`, orgID, pub, sealed).Scan(&dsnID); err != nil {
+		t.Fatal(err)
+	}
+	before.Close()
+
+	if err := Migrate(ctx, dbURL); err != nil {
+		t.Fatal(err)
+	}
+	after, err := Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(after.Close)
+	var reach string
+	if err := after.pool.QueryRow(ctx, `SELECT reach FROM ingest_keys WHERE dsn_id = $1`, dsnID).Scan(&reach); err != nil {
+		t.Fatal(err)
+	}
+	if reach != ReachExternal {
+		t.Fatalf("upgraded key reach %q", reach)
+	}
+	publicURL := "https://bugs.example.com"
+	keys, err := after.ListIngestKeys(ctx, orgID, publicURL, "https://ingest.internal")
+	if err != nil || len(keys) != 1 || keys[0].DSN == "" || keys[0].InternalDSN != "" || !strings.Contains(keys[0].DSN, "bugs.example.com") {
+		t.Fatalf("upgraded dsn: %+v %v", keys, err)
+	}
+	raw := eventJSON(t, nil)
+	if _, err := after.Ingest(ctx, dsnID, pub, sec, raw, ListenerPrivate); !errors.Is(err, ErrIngestReach) {
+		t.Fatalf("upgraded key on private listener: %v", err)
+	}
+	if _, err := after.Ingest(ctx, dsnID, pub, sec, eventJSON(t, nil), ListenerPublic); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func migrateUpTo(t *testing.T, dbURL string, version int64) {
+	t.Helper()
+	db, err := sql.Open("pgx", dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(context.Background(), version); err != nil {
+		t.Fatal(err)
 	}
 }
 

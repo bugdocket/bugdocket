@@ -2,12 +2,19 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { ShieldOff } from 'lucide-react'
 import { useState } from 'react'
+import { Field, SelectBox } from '@/components/Field'
 import { ActionsMenu } from '@/components/PageToolbar'
 import { SettingsBreadcrumb } from '@/components/SettingsBreadcrumb'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { api } from '@/lib/api'
+import { api, type IngestKey } from '@/lib/api'
+
+const reaches: { value: IngestKey['reach']; label: string }[] = [
+  { value: 'external', label: 'External' },
+  { value: 'internal', label: 'Internal' },
+  { value: 'both', label: 'Both' },
+]
 
 export function IngestKeyDetailPage({ id }: { id: string }) {
   const qc = useQueryClient()
@@ -15,7 +22,6 @@ export function IngestKeyDetailPage({ id }: { id: string }) {
   const keys = useQuery({ queryKey: ['ingest-keys'], queryFn: api.ingestKeys })
   const keyQ = useQuery({ queryKey: ['ingest-key', id], queryFn: () => api.ingestKey(id) })
   const key = keyQ.data
-  const [copied, setCopied] = useState(false)
 
   const archive = useMutation({
     mutationFn: () => api.archiveIngestKey(id),
@@ -24,9 +30,19 @@ export function IngestKeyDetailPage({ id }: { id: string }) {
       navigate({ to: '/settings/ingest' })
     },
   })
+  const saveReach = useMutation({
+    mutationFn: (reach: IngestKey['reach']) => api.updateIngestKeyReach(id, reach),
+    onSuccess: (updated) => {
+      qc.setQueryData(['ingest-key', id], updated)
+      qc.invalidateQueries({ queryKey: ['ingest-keys'] })
+    },
+  })
 
   if (keyQ.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
   if (!key) return <p className="text-sm text-destructive">Ingest key not found.</p>
+
+  const lines = dsnLines(key)
+  const needsInternal = key.reach === 'internal' || key.reach === 'both'
 
   return (
     <div>
@@ -50,21 +66,77 @@ export function IngestKeyDetailPage({ id }: { id: string }) {
         </ActionsMenu>
       </div>
       <Card className="grid gap-3">
-        <code className="break-all rounded-md bg-muted px-2 py-1 font-mono text-xs">{key.dsn}</code>
-        <Button
-          size="sm"
-          variant="outline"
-          className="w-fit"
-          onClick={async () => {
-            await navigator.clipboard.writeText(key.dsn)
-            setCopied(true)
-          }}
-        >
-          {copied ? 'Copied' : 'Copy DSN'}
-        </Button>
-        <pre className="overflow-auto rounded-md bg-muted p-3 font-mono text-xs">{snippet(key.dsn)}</pre>
+        <Field label="Reach">
+          <SelectBox
+            aria-label="Reach"
+            value={key.reach}
+            disabled={saveReach.isPending}
+            onValueChange={(value) => {
+              const reach = value as IngestKey['reach']
+              if (reach === key.reach) return
+              if (confirm(reachChangeMessage(key, reach))) saveReach.mutate(reach)
+            }}
+            options={reaches}
+          />
+        </Field>
+        <p className="text-sm text-muted-foreground">
+          External is the public listener. Internal is the private ingest listener. Both accepts either.
+        </p>
+        {lines.map((line) => (
+          <DSNBlock key={line.label} label={line.label} dsn={line.dsn} />
+        ))}
+        {needsInternal && !key.internal_dsn ? (
+          <p className="text-sm text-muted-foreground">Set INGEST_URL on the server to copy the internal DSN.</p>
+        ) : null}
+        {saveReach.error ? <p className="text-sm text-destructive">{saveReach.error.message}</p> : null}
         {archive.error ? <p className="text-sm text-destructive">{archive.error.message}</p> : null}
       </Card>
+    </div>
+  )
+}
+
+function reachChangeMessage(key: IngestKey, reach: IngestKey['reach']) {
+  const label = reaches.find((item) => item.value === reach)?.label ?? reach
+  if (reach === 'internal' && !key.internal_dsn) {
+    return `Change ${key.name} to ${label}? This key will accept no events until INGEST_URL is set.`
+  }
+  if (reach === 'external') {
+    return `Change ${key.name} to ${label}? The private listener will reject this key.`
+  }
+  if (reach === 'internal') {
+    return `Change ${key.name} to ${label}? The public listener will reject this key.`
+  }
+  if (!key.internal_dsn) {
+    return `Change ${key.name} to ${label}? The public listener still accepts this key. Set INGEST_URL to copy the internal DSN.`
+  }
+  return `Change ${key.name} to ${label}? This key will be accepted on the public and private listeners.`
+}
+
+function dsnLines(key: IngestKey) {
+  const lines: { label: string; dsn: string }[] = []
+  if (key.dsn) lines.push({ label: key.reach === 'both' ? 'Public DSN' : 'DSN', dsn: key.dsn })
+  if (key.internal_dsn) lines.push({ label: key.reach === 'both' ? 'Internal DSN' : 'DSN', dsn: key.internal_dsn })
+  return lines
+}
+
+function DSNBlock({ label, dsn }: { label: string; dsn: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="grid gap-2">
+      <p className="text-sm font-medium">{label}</p>
+      <code className="break-all rounded-md bg-muted px-2 py-1 font-mono text-xs">{dsn}</code>
+      <Button
+        size="sm"
+        variant="outline"
+        className="w-fit"
+        onClick={async () => {
+          await navigator.clipboard.writeText(dsn)
+          setCopied(true)
+        }}
+      >
+        {copied ? 'Copied' : 'Copy DSN'}
+      </Button>
+      <pre className="overflow-auto rounded-md bg-muted p-3 font-mono text-xs">{snippet(dsn)}</pre>
     </div>
   )
 }

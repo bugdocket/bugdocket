@@ -17,6 +17,9 @@ func TestWrap(t *testing.T) {
 	if got := wrap("list", ErrNotFound); !errors.Is(got, ErrNotFound) || got.Error() != ErrNotFound.Error() {
 		t.Fatalf("sentinel wrapping: %v", got)
 	}
+	if got := wrap("ingest", ErrIngestReach); !errors.Is(got, ErrIngestReach) || got.Error() != ErrIngestReach.Error() {
+		t.Fatalf("reach sentinel: %v", got)
+	}
 	inner := errors.New("connection reset")
 	got := wrap("ping database", inner)
 	if !errors.Is(got, inner) {
@@ -101,6 +104,60 @@ func TestParseProjectFilter(t *testing.T) {
 	keys, unassigned = parseProjectFilter([]string{"APP,PAY,unassigned"})
 	if !unassigned || len(keys) != 2 {
 		t.Fatalf("csv: %v unassigned=%v", keys, unassigned)
+	}
+}
+
+func TestReachAllowed(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		reach, listener string
+		ok              bool
+	}{
+		{ReachExternal, ListenerPublic, true},
+		{ReachExternal, ListenerPrivate, false},
+		{ReachInternal, ListenerPublic, false},
+		{ReachInternal, ListenerPrivate, true},
+		{ReachBoth, ListenerPublic, true},
+		{ReachBoth, ListenerPrivate, true},
+		{ReachExternal, "", false},
+		{"other", ListenerPublic, false},
+	}
+	for _, tc := range cases {
+		if got := reachAllowed(tc.reach, tc.listener); got != tc.ok {
+			t.Errorf("%s on %s: got %v", tc.reach, tc.listener, got)
+		}
+	}
+}
+
+func TestApplyIngestDSNs(t *testing.T) {
+	t.Parallel()
+	publicURL := "https://bugs.example.com"
+	ingestURL := "https://ingest.internal:8081"
+	wantPublic := "https://pub:sec@bugs.example.com/3"
+	wantInternal := "https://pub:sec@ingest.internal:8081/3"
+
+	external := IngestKey{PublicKey: "pub", DSNID: 3, Reach: ReachExternal}
+	applyIngestDSNs(&external, publicURL, ingestURL, "sec")
+	if external.DSN != wantPublic || external.InternalDSN != "" {
+		t.Fatalf("external: %+v", external)
+	}
+
+	internal := IngestKey{PublicKey: "pub", DSNID: 3, Reach: ReachInternal}
+	applyIngestDSNs(&internal, publicURL, ingestURL, "sec")
+	if internal.DSN != "" || internal.InternalDSN != wantInternal {
+		t.Fatalf("internal: %+v", internal)
+	}
+
+	both := IngestKey{PublicKey: "pub", DSNID: 3, Reach: ReachBoth}
+	applyIngestDSNs(&both, publicURL, ingestURL, "sec")
+	if both.DSN != wantPublic || both.InternalDSN != wantInternal {
+		t.Fatalf("both: %+v", both)
+	}
+
+	missing := IngestKey{PublicKey: "pub", DSNID: 3, Reach: ReachBoth}
+	applyIngestDSNs(&missing, publicURL, "", "sec")
+	if missing.DSN != wantPublic || missing.InternalDSN != "" {
+		t.Fatalf("both without ingest url: %+v", missing)
 	}
 }
 

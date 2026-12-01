@@ -95,6 +95,7 @@ erDiagram
         timestamptz archived_at
         timestamptz created_at
         timestamptz updated_at
+        text reach
     }
     invite_teams {
         uuid organisation_id FK
