@@ -44,6 +44,12 @@ export function IngestKeyDetailPage({ id }: { id: string }) {
     },
   })
 
+  function save() {
+    if (!key) return
+    if (reach !== key.reach && !confirm(reachChangeMessage(key, reach))) return
+    saveReach.mutate(reach)
+  }
+
   if (keyQ.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
   if (!key) return <p className="text-sm text-destructive">Ingest key not found.</p>
 
@@ -97,13 +103,30 @@ export function IngestKeyDetailPage({ id }: { id: string }) {
           <Button type="button" variant="outline" onClick={() => navigate({ to: '/settings/ingest' })}>
             Cancel
           </Button>
-          <Button onClick={() => saveReach.mutate(reach)} disabled={saveReach.isPending}>
+          <Button onClick={save} disabled={saveReach.isPending}>
             {saveReach.isPending ? 'Saving…' : 'Save'}
           </Button>
         </div>
       </Card>
     </div>
   )
+}
+
+function reachChangeMessage(key: IngestKey, reach: IngestKey['reach']) {
+  const label = reaches.find((item) => item.value === reach)?.label ?? reach
+  if (reach === 'internal' && !key.internal_dsn) {
+    return `Change ${key.name} to ${label}? This key will accept no events until INGEST_URL is set.`
+  }
+  if (reach === 'external') {
+    return `Change ${key.name} to ${label}? The private listener will reject this key.`
+  }
+  if (reach === 'internal') {
+    return `Change ${key.name} to ${label}? The public listener will reject this key.`
+  }
+  if (!key.internal_dsn) {
+    return `Change ${key.name} to ${label}? The public listener still accepts this key. Set INGEST_URL to copy the internal DSN.`
+  }
+  return `Change ${key.name} to ${label}? This key will be accepted on the public and private listeners.`
 }
 
 function dsnLines(key: IngestKey) {

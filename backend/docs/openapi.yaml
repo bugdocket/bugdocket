@@ -814,7 +814,7 @@ paths:
               $ref: "#/components/schemas/UpdateIngestKeyRequest"
       responses:
         "200":
-          description: Archived key returns ok. A reach change returns the key.
+          description: Send archived or reach, not both. Archived returns ok. A reach change returns the key.
           content:
             application/json:
               schema:

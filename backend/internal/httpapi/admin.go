@@ -459,6 +459,10 @@ func (s *Server) updateIngestKey(c *gin.Context) {
 	if !bindJSON(c, &body) {
 		return
 	}
+	if body.Archived != nil && body.Reach != nil {
+		writeJSON(c, http.StatusBadRequest, gin.H{"error": "set reach or archived, not both"})
+		return
+	}
 	if body.Archived != nil {
 		if !*body.Archived {
 			writeJSON(c, http.StatusBadRequest, gin.H{"error": "cannot unarchive"})
