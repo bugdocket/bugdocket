@@ -173,6 +173,14 @@ describe('IssueActions', () => {
     expect(item).toHaveTextContent('Map this project to a Linear project')
   })
 
+  it('does not offer another create while a Linear issue is being filed', async () => {
+    renderActions(issue({ linear_file: 'pending' }))
+    await openActions()
+    const item = screen.getByRole('menuitem', { name: /Create Linear issue/ })
+    expect(item).toHaveAttribute('data-disabled')
+    expect(item).toHaveTextContent('A Linear issue is already being filed for this one')
+  })
+
   it('offers Create Linear issue when filing is ready', async () => {
     renderActions(issue({ linear_file: 'ready' }))
     await openActions()

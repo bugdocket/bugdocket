@@ -10,6 +10,58 @@ import (
 	"testing"
 )
 
+func TestTeamsAndProjectsFollowEveryPage(t *testing.T) {
+	var teamQueries, projectQueries int
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		if err := json.Unmarshal(raw, &body); err != nil {
+			t.Errorf("body: %v", err)
+		}
+		query, _ := body["query"].(string)
+		vars, _ := body["variables"].(map[string]any)
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.Contains(query, "teams("):
+			teamQueries++
+			if vars["after"] == nil {
+				_, _ = w.Write([]byte(`{"data":{"teams":{"nodes":[{"id":"eng","name":"Engineering"}],"pageInfo":{"hasNextPage":true,"endCursor":"c1"}}}}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"data":{"teams":{"nodes":[{"id":"plat","name":"Platform"}],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}`))
+		case strings.Contains(query, "projects("):
+			projectQueries++
+			if vars["after"] == nil {
+				_, _ = w.Write([]byte(`{"data":{"team":{"id":"eng","name":"Engineering","projects":{"nodes":[{"id":"checkout","name":"Checkout"}],"pageInfo":{"hasNextPage":true,"endCursor":"p1"}}}}}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"data":{"team":{"id":"eng","name":"Engineering","projects":{"nodes":[{"id":"billing","name":"Billing"}],"pageInfo":{"hasNextPage":false}}}}}`))
+		default:
+			t.Errorf("unexpected query %s", query)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	t.Cleanup(ts.Close)
+	c := New()
+	c.BaseURL = ts.URL
+	c.HTTP = ts.Client()
+
+	teams, err := c.Teams(context.Background(), "lin_api_e2e")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(teams) != 2 || teams[0].ID != "eng" || teams[1].ID != "plat" || teamQueries != 2 {
+		t.Fatalf("teams %+v queries %d", teams, teamQueries)
+	}
+	team, projects, err := c.TeamProjects(context.Background(), "lin_api_e2e", "eng")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if team.Name != "Engineering" || len(projects) != 2 || projects[1].ID != "billing" || projectQueries != 2 {
+		t.Fatalf("team %+v projects %+v queries %d", team, projects, projectQueries)
+	}
+}
+
 func TestCheckKeyRejectsUnknownKey(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)

@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"strings"
@@ -191,6 +193,15 @@ func (s *Server) createLinearIssue(c *gin.Context) {
 		writeErr(c, fmt.Errorf("%w: Linear project is not on this Linear team", store.ErrBadRequest))
 		return
 	}
+	claim, err := newLinearClaim()
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	if err := s.Store.ClaimLinearIssue(c.Request.Context(), u.OrganisationID, issue.ID, claim); err != nil {
+		writeErr(c, err)
+		return
+	}
 	created, err := s.linearAPI().CreateIssue(c.Request.Context(), bind.APIKey, linear.CreateInput{
 		Title:       body.Title,
 		Description: body.Description,
@@ -198,10 +209,12 @@ func (s *Server) createLinearIssue(c *gin.Context) {
 		ProjectID:   strings.TrimSpace(body.LinearProjectID),
 	})
 	if err != nil {
+		_ = s.Store.ReleaseLinearClaim(c.Request.Context(), u.OrganisationID, issue.ID, claim)
 		writeErr(c, linearErr(err))
 		return
 	}
-	if err := s.Store.AttachLinearIssue(c.Request.Context(), u.OrganisationID, issue.ID, created.ID, created.URL); err != nil {
+	if err := s.Store.CompleteLinearIssue(c.Request.Context(), u.OrganisationID, issue.ID, claim, created.ID, created.URL); err != nil {
+		s.log().Error("linear issue created but not linked", "issue", issue.ID, "linear_id", created.ID, "err", err)
 		writeErr(c, err)
 		return
 	}
@@ -232,11 +245,19 @@ func (s *Server) resolveLinearTeam(c *gin.Context, key, teamID string) (string, 
 	if key == "" {
 		return "", fmt.Errorf("%w: add Linear under Integrations before choosing a Linear team", store.ErrBadRequest)
 	}
-	team, _, err := s.linearAPI().TeamProjects(c.Request.Context(), key, teamID)
+	team, err := s.linearAPI().Team(c.Request.Context(), key, teamID)
 	if err != nil {
 		return "", linearErr(err)
 	}
 	return team.Name, nil
+}
+
+func newLinearClaim() (string, error) {
+	var buf [16]byte
+	if _, err := rand.Read(buf[:]); err != nil {
+		return "", err
+	}
+	return "pending:" + hex.EncodeToString(buf[:]), nil
 }
 
 func linearProjectByID(projects []linear.Project, id string) (linear.Project, bool) {

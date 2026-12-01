@@ -92,3 +92,37 @@ func TestUnassignedIssueHasNoLinearAction(t *testing.T) {
 		t.Fatalf("file %s", moved.LinearFile)
 	}
 }
+
+func TestLinearClaimBlocksASecondCreate(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, map[string]any{"exception": exceptionValues("ValueError", "boom")}))
+	got := in.issue("APP-1")
+	if err := in.store.ClaimLinearIssue(in.ctx, in.user.OrganisationID, got.ID, "pending:1"); err != nil {
+		t.Fatal(err)
+	}
+	if got = in.issue("APP-1"); got.LinearFile != "pending" {
+		t.Fatalf("file %s", got.LinearFile)
+	}
+	if err := in.store.ClaimLinearIssue(in.ctx, in.user.OrganisationID, got.ID, "pending:2"); !errors.Is(err, ErrConflict) {
+		t.Fatalf("second claim %v", err)
+	}
+	if err := in.store.ReleaseLinearClaim(in.ctx, in.user.OrganisationID, got.ID, "pending:1"); err != nil {
+		t.Fatal(err)
+	}
+	if got = in.issue("APP-1"); got.LinearFile == "pending" {
+		t.Fatal("claim was not released")
+	}
+	if err := in.store.ClaimLinearIssue(in.ctx, in.user.OrganisationID, got.ID, "pending:3"); err != nil {
+		t.Fatal(err)
+	}
+	if err := in.store.CompleteLinearIssue(in.ctx, in.user.OrganisationID, got.ID, "pending:3", "iss_1", "https://linear.app/e2e/issue/ENG-1/title"); err != nil {
+		t.Fatal(err)
+	}
+	if err := in.store.ClaimLinearIssue(in.ctx, in.user.OrganisationID, got.ID, "pending:4"); !errors.Is(err, ErrConflict) {
+		t.Fatalf("claim after link %v", err)
+	}
+	got = in.issue("APP-1")
+	if got.LinearIssueURL == nil || *got.LinearIssueURL != "https://linear.app/e2e/issue/ENG-1/title" || got.LinearFile == "pending" {
+		t.Fatalf("linked %+v file %s", got.LinearIssueURL, got.LinearFile)
+	}
+}

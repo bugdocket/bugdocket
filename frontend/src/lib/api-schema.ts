@@ -788,6 +788,7 @@ export interface components {
             name: string;
             default_project_id?: string | null;
             linear_api_key?: string | null;
+            /** @description Omit to leave the stored team. An empty string clears it. A new id is checked with Linear. */
             linear_team_id?: string;
             slack_bot_token?: string | null;
             slack_channel_id?: string | null;
@@ -861,6 +862,7 @@ export interface components {
         };
         UpdateTeamRequest: {
             name?: string;
+            /** @description Omit to leave the stored team. An empty string clears it. A new id is checked with Linear. */
             linear_team_id?: string;
             archived?: boolean;
         };
@@ -897,6 +899,7 @@ export interface components {
             slack_notify_resolved?: boolean | null;
             slack_notify_assigned?: boolean | null;
             slack_notify_muted?: boolean | null;
+            /** @description Omit to leave the stored mapping. An empty string clears it. A new id is checked with Linear. */
             linear_project_id?: string;
             archived?: boolean;
         };
@@ -1002,7 +1005,7 @@ export interface components {
             muted_until?: string | null;
             linear_issue_url?: string | null;
             /** @enum {string} */
-            linear_file: "ready" | "unassigned" | "no_key" | "no_team" | "no_mapping";
+            linear_file: "ready" | "pending" | "unassigned" | "no_key" | "no_team" | "no_mapping";
         };
         LinearTeam: {
             id: string;

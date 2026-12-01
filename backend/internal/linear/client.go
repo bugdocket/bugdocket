@@ -78,45 +78,106 @@ func (c *Client) CheckKey(ctx context.Context, key string) error {
 	return nil
 }
 
-// Teams lists teams visible to the key.
+const maxPages = 40
+
+// Teams lists every team visible to the key.
 func (c *Client) Teams(ctx context.Context, key string) ([]Team, error) {
-	var data struct {
-		Teams struct {
-			Nodes []Team `json:"nodes"`
-		} `json:"teams"`
+	var all []Team
+	var after *string
+	q := `query($after: String) { teams(first: 50, after: $after) { nodes { id name } pageInfo { hasNextPage endCursor } } }`
+	for page := 0; page < maxPages; page++ {
+		var data struct {
+			Teams struct {
+				Nodes    []Team   `json:"nodes"`
+				PageInfo pageInfo `json:"pageInfo"`
+			} `json:"teams"`
+		}
+		if err := c.post(ctx, key, q, cursorVars(after), &data); err != nil {
+			return nil, err
+		}
+		all = append(all, data.Teams.Nodes...)
+		if !data.Teams.PageInfo.HasNextPage {
+			if all == nil {
+				return []Team{}, nil
+			}
+			return all, nil
+		}
+		next := data.Teams.PageInfo.EndCursor
+		if next == "" || (after != nil && next == *after) {
+			return nil, fmt.Errorf("could not reach Linear")
+		}
+		after = &next
 	}
-	if err := c.post(ctx, key, `query { teams { nodes { id name } } }`, nil, &data); err != nil {
-		return nil, err
-	}
-	if data.Teams.Nodes == nil {
-		return []Team{}, nil
-	}
-	return data.Teams.Nodes, nil
+	return nil, fmt.Errorf("could not reach Linear")
 }
 
-// TeamProjects returns one team and the projects on it.
-func (c *Client) TeamProjects(ctx context.Context, key, teamID string) (Team, []Project, error) {
+// Team returns one team by id. It does not load that team's projects.
+func (c *Client) Team(ctx context.Context, key, teamID string) (Team, error) {
 	var data struct {
-		Team *struct {
-			ID       string `json:"id"`
-			Name     string `json:"name"`
-			Projects struct {
-				Nodes []Project `json:"nodes"`
-			} `json:"projects"`
-		} `json:"team"`
+		Team *Team `json:"team"`
 	}
-	q := `query($id: String!) { team(id: $id) { id name projects { nodes { id name } } } }`
+	q := `query($id: String!) { team(id: $id) { id name } }`
 	if err := c.post(ctx, key, q, map[string]any{"id": teamID}, &data); err != nil {
-		return Team{}, nil, err
+		return Team{}, err
 	}
 	if data.Team == nil || data.Team.ID == "" {
-		return Team{}, nil, fmt.Errorf("Linear team not found")
+		return Team{}, fmt.Errorf("Linear team not found")
 	}
-	nodes := data.Team.Projects.Nodes
-	if nodes == nil {
-		nodes = []Project{}
+	return *data.Team, nil
+}
+
+// TeamProjects returns one team and every project on it.
+func (c *Client) TeamProjects(ctx context.Context, key, teamID string) (Team, []Project, error) {
+	var team Team
+	var all []Project
+	var after *string
+	q := `query($id: String!, $after: String) { team(id: $id) { id name projects(first: 50, after: $after) { nodes { id name } pageInfo { hasNextPage endCursor } } } }`
+	for page := 0; page < maxPages; page++ {
+		var data struct {
+			Team *struct {
+				ID       string `json:"id"`
+				Name     string `json:"name"`
+				Projects struct {
+					Nodes    []Project `json:"nodes"`
+					PageInfo pageInfo  `json:"pageInfo"`
+				} `json:"projects"`
+			} `json:"team"`
+		}
+		vars := cursorVars(after)
+		vars["id"] = teamID
+		if err := c.post(ctx, key, q, vars, &data); err != nil {
+			return Team{}, nil, err
+		}
+		if data.Team == nil || data.Team.ID == "" {
+			return Team{}, nil, fmt.Errorf("Linear team not found")
+		}
+		team = Team{ID: data.Team.ID, Name: data.Team.Name}
+		all = append(all, data.Team.Projects.Nodes...)
+		if !data.Team.Projects.PageInfo.HasNextPage {
+			if all == nil {
+				all = []Project{}
+			}
+			return team, all, nil
+		}
+		next := data.Team.Projects.PageInfo.EndCursor
+		if next == "" || (after != nil && next == *after) {
+			return Team{}, nil, fmt.Errorf("could not reach Linear")
+		}
+		after = &next
 	}
-	return Team{ID: data.Team.ID, Name: data.Team.Name}, nodes, nil
+	return Team{}, nil, fmt.Errorf("could not reach Linear")
+}
+
+type pageInfo struct {
+	HasNextPage bool   `json:"hasNextPage"`
+	EndCursor   string `json:"endCursor"`
+}
+
+func cursorVars(after *string) map[string]any {
+	if after == nil {
+		return map[string]any{}
+	}
+	return map[string]any{"after": *after}
 }
 
 // CreateIssue files one issue. The request does not send priority or stateId.

@@ -25,6 +25,7 @@ const linearReasons: Record<string, string> = {
   no_key: 'Add Linear under Integrations',
   no_team: 'Set a Linear team on the organisation or on this team',
   no_mapping: 'Map this project to a Linear project',
+  pending: 'A Linear issue is already being filed for this one',
 }
 
 function personLabel(name: string, email: string) {

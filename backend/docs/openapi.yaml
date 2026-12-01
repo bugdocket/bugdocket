@@ -1796,6 +1796,7 @@ components:
           nullable: true
         linear_team_id:
           type: string
+          description: Omit to leave the stored team. An empty string clears it. A new id is checked with Linear.
         slack_bot_token:
           type: string
           nullable: true
@@ -1944,6 +1945,7 @@ components:
           type: string
         linear_team_id:
           type: string
+          description: Omit to leave the stored team. An empty string clears it. A new id is checked with Linear.
         archived:
           type: boolean
     Project:
@@ -2026,6 +2028,7 @@ components:
           nullable: true
         linear_project_id:
           type: string
+          description: Omit to leave the stored mapping. An empty string clears it. A new id is checked with Linear.
         archived:
           type: boolean
     IngestKey:
@@ -2241,7 +2244,7 @@ components:
           nullable: true
         linear_file:
           type: string
-          enum: [ready, unassigned, no_key, no_team, no_mapping]
+          enum: [ready, pending, unassigned, no_key, no_team, no_mapping]
     LinearTeam:
       type: object
       required: [id, name]

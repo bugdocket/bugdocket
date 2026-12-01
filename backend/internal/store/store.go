@@ -1153,6 +1153,7 @@ const issueSelect = `
 		       i.linear_issue_url,
 		       CASE
 		         WHEN i.project_id IS NULL THEN 'unassigned'
+		         WHEN nullif(i.linear_issue_id, '') IS NOT NULL AND i.linear_issue_url IS NULL THEN 'pending'
 		         WHEN o.linear_api_key IS NULL THEN 'no_key'
 		         WHEN coalesce(nullif(t.linear_team_id, ''), nullif(o.linear_team_id, '')) IS NULL THEN 'no_team'
 		         WHEN nullif(p.linear_project_id, '') IS NULL THEN 'no_mapping'
