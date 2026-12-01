@@ -13,11 +13,24 @@ vi.mock('@/lib/api', () => ({
     org: vi.fn(),
     projects: vi.fn(),
     updateOrg: vi.fn(),
-    linearTeams: vi.fn(),
   },
 }))
 
 import { api } from '@/lib/api'
+
+const org = {
+  id: 'o1',
+  name: 'Bezos',
+  default_project_id: null,
+  slack_bot_token: 'xoxb-secret',
+  slack_channel_id: '#alerts',
+  slack_notify_resolved: true,
+  slack_notify_assigned: false,
+  slack_notify_muted: false,
+  linear_api_key: 'lin_api_saved',
+  linear_team_id: 'eng',
+  linear_team_name: 'Engineering',
+}
 
 function wrap(ui: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -28,67 +41,35 @@ describe('OrgPage', () => {
   afterEach(cleanup)
 
   beforeEach(() => {
-    vi.mocked(api.org).mockResolvedValue({
-      id: 'o1',
-      name: 'Bezos',
-      default_project_id: null,
-      slack_bot_token: null,
-      slack_channel_id: null,
-      slack_notify_resolved: false,
-      slack_notify_assigned: false,
-      slack_notify_muted: false,
-      linear_api_key: null,
-      linear_team_id: null,
-      linear_team_name: null,
-    })
+    vi.mocked(api.org).mockResolvedValue(org)
     vi.mocked(api.projects).mockResolvedValue([])
-    vi.mocked(api.linearTeams).mockResolvedValue([
-      { id: 'eng', name: 'Engineering' },
-      { id: 'plat', name: 'Platform' },
-    ])
+    vi.mocked(api.updateOrg).mockResolvedValue(org)
   })
 
-  it('lets you show and hide the Linear API key', async () => {
+  it('edits the name and default project', async () => {
     render(wrap(<OrgPage />))
     expect(await screen.findByRole('heading', { name: 'Organisation' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
-    const linear = await screen.findByPlaceholderText('lin_api_…')
-    fireEvent.change(linear, { target: { value: 'lin_api_secret' } })
-    expect(linear).toHaveAttribute('type', 'password')
-    fireEvent.click(screen.getByRole('button', { name: 'Show Linear API key' }))
-    expect(linear).toHaveAttribute('type', 'text')
-    expect(linear).toHaveValue('lin_api_secret')
-    fireEvent.click(screen.getByRole('button', { name: 'Hide Linear API key' }))
-    expect(linear).toHaveAttribute('type', 'password')
+    expect(screen.queryByPlaceholderText('lin_api_…')).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Default Linear team' })).not.toBeInTheDocument()
   })
 
-  it('keeps the default Linear team disabled until a key is saved', async () => {
+  it('keeps Linear and Slack when the organisation is saved', async () => {
     render(wrap(<OrgPage />))
-    const team = await screen.findByRole('combobox', { name: 'Default Linear team' })
-    expect(team).toBeDisabled()
-    expect(api.linearTeams).not.toHaveBeenCalled()
-  })
-
-  it('asks for a save before refreshing teams after the key changes', async () => {
-    vi.mocked(api.org).mockResolvedValue({
-      id: 'o1',
-      name: 'Bezos',
-      default_project_id: null,
-      slack_bot_token: null,
-      slack_channel_id: null,
-      slack_notify_resolved: false,
-      slack_notify_assigned: false,
-      slack_notify_muted: false,
-      linear_api_key: 'lin_api_saved',
-      linear_team_id: 'eng',
-      linear_team_name: 'Engineering',
-    })
-    render(wrap(<OrgPage />))
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Default Linear team' })).toBeEnabled())
-    const team = screen.getByRole('combobox', { name: 'Default Linear team' })
-    expect(team).toHaveTextContent('Engineering')
-    fireEvent.change(screen.getByPlaceholderText('lin_api_…'), { target: { value: 'lin_api_new' } })
-    expect(team).toBeDisabled()
-    expect(screen.getByText('Save the key to refresh teams.')).toBeInTheDocument()
+    fireEvent.change(await screen.findByDisplayValue('Bezos'), { target: { value: 'Acme Ltd' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(api.updateOrg).toHaveBeenCalledWith({
+        name: 'Acme Ltd',
+        default_project_id: null,
+        linear_api_key: 'lin_api_saved',
+        linear_team_id: 'eng',
+        slack_bot_token: 'xoxb-secret',
+        slack_channel_id: '#alerts',
+        slack_notify_resolved: true,
+        slack_notify_assigned: false,
+        slack_notify_muted: false,
+      }),
+    )
   })
 })

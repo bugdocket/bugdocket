@@ -22,7 +22,7 @@ import { LinearIssueDialog } from '@/components/LinearIssueDialog'
 type DialogKind = 'assign' | 'move' | 'mute' | 'delete' | 'linear' | null
 
 const linearReasons: Record<string, string> = {
-  no_key: 'Add a Linear API key in organisation settings',
+  no_key: 'Add Linear under Integrations',
   no_team: 'Set a Linear team on the organisation or on this team',
   no_mapping: 'Map this project to a Linear project',
 }

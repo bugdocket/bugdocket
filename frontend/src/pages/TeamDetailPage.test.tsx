@@ -65,7 +65,7 @@ describe('TeamDetailPage Linear team', () => {
     render(wrap(<TeamDetailPage id="t1" />))
     const picker = await screen.findByRole('combobox', { name: 'Linear team' })
     expect(picker).toBeDisabled()
-    expect(screen.getByText('Add a Linear API key on the organisation first.')).toBeInTheDocument()
+    expect(screen.getByText('Add Linear under Integrations first.')).toBeInTheDocument()
     expect(api.linearTeams).not.toHaveBeenCalled()
   })
 

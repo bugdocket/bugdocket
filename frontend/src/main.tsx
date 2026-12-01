@@ -29,6 +29,9 @@ import { ProjectSettingsLayout } from '@/components/ProjectSettingsLayout'
 import { ProjectNotificationsPage } from '@/pages/ProjectNotificationsPage'
 import { ProjectSlackPage } from '@/pages/ProjectSlackPage'
 import { NotificationNewPage } from '@/pages/NotificationNewPage'
+import { IntegrationsPage } from '@/pages/IntegrationsPage'
+import { IntegrationNewPage } from '@/pages/IntegrationNewPage'
+import { LinearPage } from '@/pages/LinearPage'
 import { PeoplePage } from '@/pages/PeoplePage'
 import { PersonDetailPage } from '@/pages/PersonDetailPage'
 import { PersonNewPage } from '@/pages/PersonNewPage'
@@ -265,6 +268,24 @@ const notificationsSlackRoute = createRoute({
   component: SlackPage,
 })
 
+const integrationsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'integrations',
+  component: IntegrationsPage,
+})
+
+const integrationsNewRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'integrations/new',
+  component: IntegrationNewPage,
+})
+
+const integrationsLinearRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'integrations/linear',
+  component: LinearPage,
+})
+
 const slackSettingsRedirect = createRoute({
   getParentRoute: () => settingsRoute,
   path: 'slack',
@@ -381,6 +402,9 @@ const routeTree = rootRoute.addChildren([
       notificationsRoute,
       notificationsNewRoute,
       notificationsSlackRoute,
+      integrationsRoute,
+      integrationsNewRoute,
+      integrationsLinearRoute,
       slackSettingsRedirect,
       teamsRoute,
       teamNewRoute,

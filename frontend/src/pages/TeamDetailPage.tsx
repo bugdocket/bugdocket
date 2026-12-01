@@ -102,7 +102,7 @@ export function TeamDetailPage({ id }: { id: string }) {
           <p className="text-xs text-muted-foreground">
             {savedKey
               ? 'Issues on this team are filed to this Linear team.'
-              : 'Add a Linear API key on the organisation first.'}
+              : 'Add Linear under Integrations first.'}
           </p>
         </Field>
         {save.error ? (

@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Bell, Building2, GitBranch, KeyRound, UserRound, UsersRound, type LucideIcon } from 'lucide-react'
+import { Bell, Building2, GitBranch, KeyRound, Plug, UserRound, UsersRound, type LucideIcon } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 
 const catalog = [
@@ -9,7 +9,7 @@ const catalog = [
       {
         to: '/settings/organisation',
         title: 'Organisation',
-        subtitle: 'Name, default project, and Linear filing.',
+        subtitle: 'Name and the default project for unmatched events.',
         icon: Building2,
       },
       {
@@ -17,6 +17,12 @@ const catalog = [
         title: 'Notifications',
         subtitle: 'Where bugdocket posts when issues are created or change.',
         icon: Bell,
+      },
+      {
+        to: '/settings/integrations',
+        title: 'Integrations',
+        subtitle: 'Where bugdocket files an issue.',
+        icon: Plug,
       },
     ],
   },

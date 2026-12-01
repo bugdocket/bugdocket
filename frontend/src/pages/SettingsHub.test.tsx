@@ -16,6 +16,7 @@ describe('SettingsHub', () => {
     expect(screen.getByRole('heading', { name: 'Ingest' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /^Organisation/ })).toHaveAttribute('href', '/settings/organisation')
     expect(screen.getByRole('link', { name: /^Notifications/ })).toHaveAttribute('href', '/settings/notifications')
+    expect(screen.getByRole('link', { name: /^Integrations/ })).toHaveAttribute('href', '/settings/integrations')
     expect(screen.getByRole('link', { name: /^Teams/ })).toHaveAttribute('href', '/settings/teams')
     expect(screen.getByRole('link', { name: /^People/ })).toHaveAttribute('href', '/settings/people')
     expect(screen.getByRole('link', { name: /^Ingest keys/ })).toHaveAttribute('href', '/settings/ingest')

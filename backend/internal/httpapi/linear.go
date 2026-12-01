@@ -96,7 +96,7 @@ func (s *Server) issueLinear(c *gin.Context) {
 		return
 	}
 	if bind.APIKey == "" {
-		draft.Reason = "Add a Linear API key in organisation settings"
+		draft.Reason = "Add Linear under Integrations"
 		writeJSON(c, http.StatusOK, draft)
 		return
 	}
@@ -175,7 +175,7 @@ func (s *Server) createLinearIssue(c *gin.Context) {
 		return
 	}
 	if bind.APIKey == "" {
-		writeErr(c, fmt.Errorf("%w: add a Linear API key in organisation settings", store.ErrBadRequest))
+		writeErr(c, fmt.Errorf("%w: add Linear under Integrations", store.ErrBadRequest))
 		return
 	}
 	if bind.TeamID == "" {
@@ -219,7 +219,7 @@ func (s *Server) orgLinearKey(c *gin.Context, orgID string) (string, error) {
 		return "", err
 	}
 	if org.LinearAPIKey == nil || strings.TrimSpace(*org.LinearAPIKey) == "" {
-		return "", fmt.Errorf("%w: add a Linear API key on the organisation first", store.ErrBadRequest)
+		return "", fmt.Errorf("%w: add Linear under Integrations first", store.ErrBadRequest)
 	}
 	return strings.TrimSpace(*org.LinearAPIKey), nil
 }
@@ -230,7 +230,7 @@ func (s *Server) resolveLinearTeam(c *gin.Context, key, teamID string) (string, 
 		return "", nil
 	}
 	if key == "" {
-		return "", fmt.Errorf("%w: add a Linear API key before choosing a Linear team", store.ErrBadRequest)
+		return "", fmt.Errorf("%w: add Linear under Integrations before choosing a Linear team", store.ErrBadRequest)
 	}
 	team, _, err := s.linearAPI().TeamProjects(c.Request.Context(), key, teamID)
 	if err != nil {
