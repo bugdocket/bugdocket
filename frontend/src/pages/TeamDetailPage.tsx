@@ -111,9 +111,14 @@ export function TeamDetailPage({ id }: { id: string }) {
           </p>
         ) : null}
         {archive.error ? <p className="text-sm text-destructive">{archive.error.message}</p> : null}
-        <Button className="w-fit" onClick={() => save.mutate()} disabled={save.isPending}>
-          {save.isPending ? 'Saving…' : 'Save'}
-        </Button>
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" onClick={() => navigate({ to: '/settings/teams' })}>
+            Cancel
+          </Button>
+          <Button onClick={() => save.mutate()} disabled={save.isPending}>
+            {save.isPending ? 'Saving…' : 'Save'}
+          </Button>
+        </div>
       </Card>
     </div>
   )

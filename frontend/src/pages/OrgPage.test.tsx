@@ -4,7 +4,10 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrgPage } from './OrgPage'
 
+const navigate = vi.fn()
+
 vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => navigate,
   Link: ({ children, to }: { children?: ReactNode; to?: string }) => <a href={String(to ?? '#')}>{children}</a>,
 }))
 
@@ -41,6 +44,7 @@ describe('OrgPage', () => {
   afterEach(cleanup)
 
   beforeEach(() => {
+    navigate.mockReset()
     vi.mocked(api.org).mockResolvedValue(org)
     vi.mocked(api.projects).mockResolvedValue([])
     vi.mocked(api.updateOrg).mockResolvedValue(org)
@@ -52,6 +56,8 @@ describe('OrgPage', () => {
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
     expect(screen.queryByPlaceholderText('lin_api_…')).not.toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: 'Default Linear team' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(navigate).toHaveBeenCalledWith({ to: '/settings' })
   })
 
   it('keeps Linear and Slack when the organisation is saved', async () => {

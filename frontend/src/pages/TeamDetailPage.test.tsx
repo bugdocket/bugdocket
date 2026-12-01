@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TeamDetailPage } from './TeamDetailPage'
 
+const navigate = vi.fn()
+
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, to }: { children?: ReactNode; to?: string }) => <a href={String(to ?? '#')}>{children}</a>,
-  useNavigate: () => () => {},
+  useNavigate: () => navigate,
 }))
 
 vi.mock('@/lib/api', () => ({
@@ -41,6 +43,7 @@ describe('TeamDetailPage Linear team', () => {
   afterEach(cleanup)
 
   beforeEach(() => {
+    navigate.mockReset()
     vi.mocked(api.team).mockResolvedValue(team)
     vi.mocked(api.linearTeams).mockResolvedValue([
       { id: 'eng', name: 'Engineering' },
@@ -67,6 +70,8 @@ describe('TeamDetailPage Linear team', () => {
     expect(picker).toBeDisabled()
     expect(screen.getByText('Add Linear under Integrations first.')).toBeInTheDocument()
     expect(api.linearTeams).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(navigate).toHaveBeenCalledWith({ to: '/settings/teams' })
   })
 
   it('offers the organisation default and the Linear teams', async () => {

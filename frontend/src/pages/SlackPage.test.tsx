@@ -4,7 +4,10 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SlackPage } from './SlackPage'
 
+const navigate = vi.fn()
+
 vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => navigate,
   Link: ({ children, to }: { children?: ReactNode; to?: string }) => <a href={String(to ?? '#')}>{children}</a>,
 }))
 
@@ -26,6 +29,7 @@ describe('SlackPage', () => {
   afterEach(cleanup)
 
   beforeEach(() => {
+    navigate.mockReset()
     vi.mocked(api.org).mockResolvedValue({
       id: 'o1',
       name: 'Bezos',
@@ -57,6 +61,8 @@ describe('SlackPage', () => {
   it('lets you show and hide the Slack bot token', async () => {
     render(wrap(<SlackPage />))
     const slack = await screen.findByPlaceholderText('xoxb-…')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(navigate).toHaveBeenCalledWith({ to: '/settings/notifications' })
     fireEvent.change(slack, { target: { value: 'xoxb-secret' } })
     expect(slack).toHaveAttribute('type', 'password')
     fireEvent.click(screen.getByRole('button', { name: 'Show Slack bot token' }))

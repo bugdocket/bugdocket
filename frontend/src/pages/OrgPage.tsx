@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { CircleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Field, SelectBox } from '@/components/Field'
@@ -10,6 +11,7 @@ import { api } from '@/lib/api'
 
 export function OrgPage() {
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const org = useQuery({ queryKey: ['org'], queryFn: api.org })
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
   const [name, setName] = useState('')
@@ -83,10 +85,15 @@ export function OrgPage() {
               <p>{save.error.message}</p>
             </div>
           ) : null}
-          {save.isSuccess ? <p className="text-sm text-muted-foreground">Saved.</p> : null}
-          <Button type="submit" className="w-fit" disabled={save.isPending}>
+        {save.isSuccess ? <p className="text-sm text-muted-foreground">Saved.</p> : null}
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" onClick={() => navigate({ to: '/settings' })}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={save.isPending}>
             {save.isPending ? 'Saving…' : 'Save'}
           </Button>
+        </div>
         </form>
       </Card>
     </>

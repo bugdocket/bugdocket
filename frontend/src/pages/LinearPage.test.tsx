@@ -4,7 +4,10 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LinearPage } from './LinearPage'
 
+const navigate = vi.fn()
+
 vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => navigate,
   Link: ({ children, to }: { children?: ReactNode; to?: string }) => <a href={String(to ?? '#')}>{children}</a>,
 }))
 
@@ -27,6 +30,7 @@ describe('LinearPage', () => {
   afterEach(cleanup)
 
   beforeEach(() => {
+    navigate.mockReset()
     vi.mocked(api.org).mockResolvedValue({
       id: 'o1',
       name: 'Bezos',
@@ -63,6 +67,8 @@ describe('LinearPage', () => {
     render(wrap(<LinearPage />))
     expect(await screen.findByRole('heading', { name: 'Linear' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Integrations' })).toHaveAttribute('href', '/settings/integrations')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(navigate).toHaveBeenCalledWith({ to: '/settings/integrations' })
     const linear = await screen.findByPlaceholderText('lin_api_…')
     fireEvent.change(linear, { target: { value: 'lin_api_secret' } })
     expect(linear).toHaveAttribute('type', 'password')
