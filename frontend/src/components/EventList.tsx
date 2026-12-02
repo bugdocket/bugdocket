@@ -1,6 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsLeft, ChevronsRight } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { SelectBox } from '@/components/Field'
 import { StatusPill } from '@/components/StatusPill'
@@ -118,46 +117,35 @@ export function EventList({
     <div className="grid gap-3">
       <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-card">
         <Table className="table-fixed">
+          <colgroup>
+            <col className="w-[8%]" />
+            <col className="w-[26%]" />
+            <col className="w-[8%]" />
+            <col className="w-[8%]" />
+            <col className="w-[9%]" />
+            <col className="w-[8%]" />
+            <col className="w-[11%]" />
+            <col className="w-[13%]" />
+            <col className="w-[9%]" />
+          </colgroup>
           <TableHeader className="bg-background">
             <TableRow className="hover:bg-transparent">
-              <TableHead className={cn(headCell, 'w-24 pl-3')}>Event</TableHead>
-              <SortHead field="title" label="Issue" sort={sort} order={order} onSortChange={onSortChange} className="w-[34%]" />
-              <SortHead
-                field="level"
-                label="Level"
-                sort={sort}
-                order={order}
-                onSortChange={onSortChange}
-                className="w-20"
-              />
-              <SortHead
-                field="timestamp"
-                label="When"
-                sort={sort}
-                order={order}
-                onSortChange={onSortChange}
-                className="w-24"
-                align="left"
-              />
-              <SortHead
-                field="status"
-                label="Status"
-                sort={sort}
-                order={order}
-                onSortChange={onSortChange}
-                className="w-20"
-              />
-              <TableHead className={cn(headCell, 'w-28')}>Project</TableHead>
-              <TableHead className={cn(headCell, 'hidden w-28 md:table-cell')}>Team</TableHead>
+              <TableHead className={cn(headCell, 'pl-3')}>Event</TableHead>
+              <SortHead field="title" label="Issue" sort={sort} order={order} onSortChange={onSortChange} />
+              <SortHead field="level" label="Level" sort={sort} order={order} onSortChange={onSortChange} />
+              <SortHead field="timestamp" label="When" sort={sort} order={order} onSortChange={onSortChange} align="left" />
+              <SortHead field="status" label="Status" sort={sort} order={order} onSortChange={onSortChange} />
+              <TableHead className={headCell}>Project</TableHead>
+              <TableHead className={cn(headCell, 'hidden md:table-cell')}>Team</TableHead>
               <SortHead
                 field="environment"
                 label="Environment"
                 sort={sort}
                 order={order}
                 onSortChange={onSortChange}
-                className="hidden w-28 md:table-cell"
+                className="hidden md:table-cell"
               />
-              <TableHead className={cn(headCell, 'hidden w-24 pr-3 md:table-cell')}>Release</TableHead>
+              <TableHead className={cn(headCell, 'hidden pr-3 md:table-cell')}>Release</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -171,7 +159,7 @@ export function EventList({
                 }}
                 className="cursor-pointer"
               >
-                <TableCell className={cn(bodyCell, 'w-24 pl-3 font-mono text-xs')}>
+                <TableCell className={cn(bodyCell, 'pl-3 font-mono text-xs')}>
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <span>{eventKey(row.event_id)}</span>
@@ -180,14 +168,14 @@ export function EventList({
                   </Tooltip>
                 </TableCell>
                 <TableCell className={cn(bodyCell, 'min-w-0 overflow-hidden whitespace-normal')}>
-                  <span className="font-mono text-xs text-primary">{row.issue_public_id}</span>
+                  <span className="whitespace-nowrap font-mono text-xs text-primary">{row.issue_public_id}</span>
                   <span className="block truncate text-sm font-medium">{row.issue_title}</span>
                   {row.platform ? (
                     <span className="block truncate text-xs text-muted-foreground">{row.platform}</span>
                   ) : null}
                 </TableCell>
-                <TableCell className={cn(bodyCell, 'w-20 text-xs capitalize')}>{row.level}</TableCell>
-                <TableCell className={cn(bodyCell, 'w-24 text-xs text-muted-foreground')}>
+                <TableCell className={cn(bodyCell, 'text-xs capitalize')}>{row.level}</TableCell>
+                <TableCell className={cn(bodyCell, 'text-xs text-muted-foreground')}>
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <span>{formatCompactWhen(row.timestamp)}</span>
@@ -195,21 +183,17 @@ export function EventList({
                     <TooltipContent>{formatWhen(row.timestamp)}</TooltipContent>
                   </Tooltip>
                 </TableCell>
-                <TableCell className={cn(bodyCell, 'w-20')}>
+                <TableCell className={bodyCell}>
                   <StatusPill status={row.issue_status} />
                 </TableCell>
-                <TableCell className={cn(bodyCell, 'w-28')}>
-                  <Badge className="max-w-full">
-                    <span className="truncate">{row.project_name ?? 'Unassigned'}</span>
-                  </Badge>
-                </TableCell>
-                <TableCell className={cn(bodyCell, 'hidden w-28 truncate text-xs md:table-cell')}>
+                <TableCell className={cn(bodyCell, 'font-mono text-xs')}>{row.project_key ?? 'Unassigned'}</TableCell>
+                <TableCell className={cn(bodyCell, 'hidden truncate text-xs md:table-cell')}>
                   {row.team_name}
                 </TableCell>
-                <TableCell className={cn(bodyCell, 'hidden w-28 truncate text-xs md:table-cell')}>
+                <TableCell className={cn(bodyCell, 'hidden truncate text-xs md:table-cell')}>
                   {row.environment}
                 </TableCell>
-                <TableCell className={cn(bodyCell, 'hidden w-24 truncate pr-3 text-xs md:table-cell')}>
+                <TableCell className={cn(bodyCell, 'hidden truncate pr-3 text-xs md:table-cell')}>
                   {row.release}
                 </TableCell>
               </TableRow>

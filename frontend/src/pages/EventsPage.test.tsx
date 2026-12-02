@@ -71,7 +71,7 @@ describe('EventsPage', () => {
     expect(await screen.findByText('ValueError: user 42 failed')).toBeInTheDocument()
     expect(screen.getByText('APP-1')).toBeInTheDocument()
     expect(screen.getByText('Engineering')).toBeInTheDocument()
-    expect(screen.getByText('App')).toBeInTheDocument()
+    expect(screen.getByText('APP')).toBeInTheDocument()
     expect(screen.getByText('python')).toBeInTheDocument()
   })
 
