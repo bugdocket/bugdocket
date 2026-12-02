@@ -108,6 +108,8 @@ func (s *Server) Handler() http.Handler {
 	r.PATCH("/api/routing-rules/:id", s.updateRoutingRule)
 	r.DELETE("/api/routing-rules/:id", s.deleteRoutingRule)
 	r.GET("/api/dashboard", s.dashboard)
+	r.GET("/api/events", s.events)
+	r.GET("/api/events/:event_id", s.event)
 	r.GET("/api/issues", s.issues)
 	r.PATCH("/api/issues", s.patchIssues)
 	r.DELETE("/api/issues", s.deleteIssues)
@@ -547,6 +549,43 @@ func (s *Server) ingestKeys(c *gin.Context) {
 		return
 	}
 	writeJSON(c, http.StatusOK, keys)
+}
+
+func (s *Server) events(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	page, _ := strconv.Atoi(c.Query("page"))
+	pageSize, _ := strconv.Atoi(c.Query("page_size"))
+	list, err := s.Store.ListEvents(c.Request.Context(), u, store.EventListQuery{
+		Envs:        c.QueryArray("env"),
+		ProjectKeys: c.QueryArray("project"),
+		Levels:      c.QueryArray("level"),
+		Q:           c.Query("q"),
+		Sort:        c.Query("sort"),
+		Order:       c.Query("order"),
+		Page:        page,
+		PageSize:    pageSize,
+	})
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, list)
+}
+
+func (s *Server) event(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	ev, err := s.Store.GetEvent(c.Request.Context(), u, c.Param("event_id"))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, ev)
 }
 
 func (s *Server) issues(c *gin.Context) {

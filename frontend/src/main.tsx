@@ -18,6 +18,8 @@ import { IngestKeyNewPage } from '@/pages/IngestKeyNewPage'
 import { IngestKeysPage } from '@/pages/IngestKeysPage'
 import { InvitePage } from '@/pages/InvitePage'
 import { DashboardPage } from '@/pages/DashboardPage'
+import { EventPage } from '@/pages/EventPage'
+import { EventsPage } from '@/pages/EventsPage'
 import { IssuePage } from '@/pages/IssuePage'
 import { IssuesPage } from '@/pages/IssuesPage'
 import { LoginPage } from '@/pages/LoginPage'
@@ -146,6 +148,21 @@ const issuesRoute = createRoute({
   component: function IssuesRoute() {
     const { project, assignee } = issuesRoute.useSearch()
     return <IssuesPage key={`${project ?? ''}:${assignee ?? ''}`} project={project} assignee={assignee} />
+  },
+})
+
+const eventsRoute = createRoute({
+  getParentRoute: () => authedRoute,
+  path: 'events',
+  component: EventsPage,
+})
+
+const eventRoute = createRoute({
+  getParentRoute: () => authedRoute,
+  path: 'events/$eventId',
+  component: function EventRoute() {
+    const { eventId } = eventRoute.useParams()
+    return <EventPage eventId={eventId} />
   },
 })
 
@@ -417,6 +434,8 @@ const routeTree = rootRoute.addChildren([
     dashboardRoute,
     issuesRoute,
     issueRoute,
+    eventsRoute,
+    eventRoute,
     projectListRoute,
     projectSettingsRoute.addChildren([
       projectIdentityRoute,

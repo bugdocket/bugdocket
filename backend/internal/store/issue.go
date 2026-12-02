@@ -335,6 +335,11 @@ func (s *Store) loadIssueEvent(ctx context.Context, issueID, wantHex string) (*I
 	if err != nil {
 		return nil, wrap("load event", err)
 	}
+	applyEventPayload(&e, payload)
+	return &e, nil
+}
+
+func applyEventPayload(e *IssueEventDetail, payload []byte) {
 	disp, err := grouping.DisplayFromPayload(payload)
 	if err != nil {
 		var raw map[string]any
@@ -364,7 +369,6 @@ func (s *Store) loadIssueEvent(ctx context.Context, issueID, wantHex string) (*I
 	if e.Payload == nil {
 		e.Payload = map[string]any{}
 	}
-	return &e, nil
 }
 
 func (s *Store) issueTags(ctx context.Context, issueID string) ([]TagGroup, error) {

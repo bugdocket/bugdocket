@@ -59,12 +59,14 @@ export function EventDetails({
   trend,
   onSelectEvent,
   onSelectDate,
+  showActivity = true,
 }: {
   event: IssueEventDetail | null
   events: IssueEventSummary[]
   trend: TrendBucket[]
   onSelectEvent: (id: string) => void
   onSelectDate: (date: string) => void
+  showActivity?: boolean
 }) {
   const idx = event ? events.findIndex((e) => e.event_id === event.event_id) : -1
   const newest = events[0]
@@ -80,9 +82,11 @@ export function EventDetails({
 
   return (
     <div className="grid min-w-0 gap-6">
-      <IssuePanel title="Activity" icon={ChartColumn}>
-        <TrendChart trend={trend} onSelectDate={onSelectDate} />
-      </IssuePanel>
+      {showActivity ? (
+        <IssuePanel title="Activity" icon={ChartColumn}>
+          <TrendChart trend={trend} onSelectDate={onSelectDate} />
+        </IssuePanel>
+      ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-sm text-muted-foreground">

@@ -5,16 +5,20 @@ import { Input } from '@/components/ui/input'
 export function IssueSearchField({
   value,
   onChange,
+  label = 'Search issues',
+  placeholder = 'Search ID or title',
 }: {
   value: string
   onChange: (value: string) => void
+  label?: string
+  placeholder?: string
 }) {
   return (
     <div className="relative">
       <Input
-        aria-label="Search issues"
+        aria-label={label}
         className="h-8 w-56 rounded-lg pr-8"
-        placeholder="Search ID or title"
+        placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />

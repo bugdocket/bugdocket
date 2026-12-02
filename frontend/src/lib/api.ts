@@ -5,6 +5,9 @@ export type Issue = components['schemas']['Issue']
 export type IssueList = components['schemas']['IssueList']
 export type IssueDetail = components['schemas']['IssueDetail']
 export type IssueEventDetail = components['schemas']['IssueEventDetail']
+export type EventList = components['schemas']['EventList']
+export type EventListItem = components['schemas']['EventListItem']
+export type EventDetail = components['schemas']['EventDetail']
 export type IssueEventPreview = components['schemas']['IssueEventPreview']
 export type IssueEventSummary = components['schemas']['IssueEventSummary']
 export type TagGroup = components['schemas']['TagGroup']
@@ -139,6 +142,30 @@ export const api = {
   issueEventPreview: (id: string) => req<IssueEventPreview>(`/api/issues/${id}/event`),
   issueEvents: (id: string) => req<IssueEventSummary[]>(`/api/issues/${id}/events`),
   issueEvent: (id: string, eventId: string) => req<IssueEventDetail>(`/api/issues/${id}/events/${encodeURIComponent(eventId)}`),
+  events: (
+    env: string | string[],
+    project?: string | string[],
+    level?: string | string[],
+    page = 1,
+    pageSize = 25,
+    q = '',
+    sort = 'timestamp',
+    order = 'desc',
+  ) => {
+    const params = new URLSearchParams({
+      page: String(page),
+      page_size: String(pageSize),
+      sort,
+      order,
+    })
+    for (const e of asQueryList(env)) params.append('env', e)
+    for (const key of asQueryList(project)) params.append('project', key)
+    for (const lv of asQueryList(level)) params.append('level', lv)
+    const trimmed = q.trim()
+    if (trimmed) params.set('q', trimmed)
+    return req<EventList>(`/api/events?${params}`)
+  },
+  event: (eventId: string) => req<EventDetail>(`/api/events/${encodeURIComponent(eventId)}`),
   issueTags: (id: string) => req<TagGroup[]>(`/api/issues/${id}/tags`),
   issueContext: (id: string) => req<ContextGroup[]>(`/api/issues/${id}/context`),
   issueHistory: (id: string) => req<HistoryEntry[]>(`/api/issues/${id}/history`),
