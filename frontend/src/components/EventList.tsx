@@ -121,7 +121,7 @@ export function EventList({
           <TableHeader className="bg-background">
             <TableRow className="hover:bg-transparent">
               <TableHead className={cn(headCell, 'w-24 pl-3')}>Event</TableHead>
-              <SortHead field="title" label="Issue" sort={sort} order={order} onSortChange={onSortChange} />
+              <SortHead field="title" label="Issue" sort={sort} order={order} onSortChange={onSortChange} className="w-[34%]" />
               <SortHead
                 field="level"
                 label="Level"
@@ -139,7 +139,14 @@ export function EventList({
                 className="w-24"
                 align="left"
               />
-              <TableHead className={cn(headCell, 'w-20')}>Status</TableHead>
+              <SortHead
+                field="status"
+                label="Status"
+                sort={sort}
+                order={order}
+                onSortChange={onSortChange}
+                className="w-20"
+              />
               <TableHead className={cn(headCell, 'w-28')}>Project</TableHead>
               <TableHead className={cn(headCell, 'hidden w-28 md:table-cell')}>Team</TableHead>
               <SortHead

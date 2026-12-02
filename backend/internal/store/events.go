@@ -261,8 +261,10 @@ func parseEventSort(sort, order string) (string, error) {
 		return "ORDER BY e.environment " + dir + " NULLS LAST, e.id", nil
 	case "title":
 		return "ORDER BY LOWER(i.title) " + dir + ", e.id", nil
+	case "status":
+		return "ORDER BY CASE i.status WHEN 'open' THEN 0 WHEN 'muted' THEN 1 WHEN 'resolved' THEN 2 WHEN 'archived' THEN 3 ELSE 4 END " + dir + ", e.id", nil
 	default:
-		return "", badRequest("sort must be timestamp, level, environment, or title")
+		return "", badRequest("sort must be timestamp, level, environment, title, or status")
 	}
 }
 

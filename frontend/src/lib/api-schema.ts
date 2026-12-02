@@ -2468,7 +2468,7 @@ export interface operations {
                 /** @description Case-insensitive substring on the issue public id, issue title, or event id. Dashes in the event id are ignored. Empty is ignored. Max 200 characters. */
                 q?: string;
                 /** @description Sort column. Defaults to timestamp. */
-                sort?: "timestamp" | "level" | "environment" | "title";
+                sort?: "timestamp" | "level" | "environment" | "title" | "status";
                 /** @description Sort direction. Defaults to desc. */
                 order?: "asc" | "desc";
             };

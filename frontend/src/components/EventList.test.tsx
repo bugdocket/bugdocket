@@ -56,6 +56,25 @@ describe('EventList', () => {
     expect(screen.getByText('eeeeeeee')).toBeInTheDocument()
   })
 
+  it('sorts When, Issue, Status, and Level through the callback', () => {
+    const onSortChange = vi.fn()
+    render(
+      <TooltipProvider>
+        <EventList events={[row()]} total={1} empty="No events yet." onSortChange={onSortChange} />
+      </TooltipProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Issue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Status' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Level' }))
+    fireEvent.click(screen.getByRole('button', { name: 'When' }))
+    expect(onSortChange.mock.calls).toEqual([
+      ['title', 'asc'],
+      ['status', 'asc'],
+      ['level', 'asc'],
+      ['timestamp', 'asc'],
+    ])
+  })
+
   it('shows the empty state', () => {
     renderList([])
     expect(screen.getByText('No events yet.')).toBeInTheDocument()

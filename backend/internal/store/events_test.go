@@ -75,6 +75,10 @@ func TestListEvents(t *testing.T) {
 	if strings.Join(staging.Environments, ",") != "production,staging" {
 		t.Fatalf("environments while filtered: %v", staging.Environments)
 	}
+	byLevel := in.events(EventListQuery{Sort: "level", Order: "asc"})
+	if byLevel.Items[len(byLevel.Items)-1].IssuePublicID != "APP-1" {
+		t.Fatalf("level asc: %v", idsOfEvents(byLevel.Items))
+	}
 	prod := in.events(EventListQuery{Envs: []string{"production"}})
 	if prod.Total != 2 {
 		t.Fatalf("production: %+v", idsOfEvents(prod.Items))
@@ -117,6 +121,21 @@ func TestListEvents(t *testing.T) {
 	}
 	if strings.Join(payList.Environments, ",") != "production" {
 		t.Fatalf("payments environments: %v", payList.Environments)
+	}
+
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "PAY-1", "mute", nil); err != nil {
+		t.Fatal(err)
+	}
+	statusAsc := in.events(EventListQuery{Sort: "status", Order: "asc"})
+	if got := strings.Join(idsOfEvents(statusAsc.Items), ","); got != "APP-2,PAY-1,APP-1" {
+		t.Fatalf("status asc: %s", got)
+	}
+	statusDesc := in.events(EventListQuery{Sort: "status", Order: "desc"})
+	if got := strings.Join(idsOfEvents(statusDesc.Items), ","); got != "APP-1,PAY-1,APP-2" {
+		t.Fatalf("status desc: %s", got)
 	}
 
 	moved, err := in.store.MoveIssue(in.ctx, in.user, "PAY-1", nil)

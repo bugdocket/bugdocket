@@ -1043,7 +1043,7 @@ paths:
           description: Sort column. Defaults to timestamp.
           schema:
             type: string
-            enum: [timestamp, level, environment, title]
+            enum: [timestamp, level, environment, title, status]
             default: timestamp
         - name: order
           in: query
