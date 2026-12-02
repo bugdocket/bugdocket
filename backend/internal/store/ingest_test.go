@@ -184,7 +184,7 @@ func TestIngestUnassignedWhenNoDefaultProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	empty := ""
-	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, &empty, org.LinearAPIKey, org.SlackBotToken, org.SlackChannelID, org.SlackNotifyResolved, org.SlackNotifyAssigned, org.SlackNotifyMuted); err != nil {
+	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, &empty, org.LinearAPIKey, org.LinearTeamID, org.LinearTeamName, org.SlackBotToken, org.SlackChannelID, org.SlackNotifyResolved, org.SlackNotifyAssigned, org.SlackNotifyMuted); err != nil {
 		t.Fatal(err)
 	}
 	in.ingest(eventJSON(t, nil))
@@ -219,7 +219,7 @@ func TestIngestConcurrentUnassignedFingerprint(t *testing.T) {
 		t.Fatal(err)
 	}
 	empty := ""
-	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, &empty, org.LinearAPIKey, org.SlackBotToken, org.SlackChannelID, org.SlackNotifyResolved, org.SlackNotifyAssigned, org.SlackNotifyMuted); err != nil {
+	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, &empty, org.LinearAPIKey, org.LinearTeamID, org.LinearTeamName, org.SlackBotToken, org.SlackChannelID, org.SlackNotifyResolved, org.SlackNotifyAssigned, org.SlackNotifyMuted); err != nil {
 		t.Fatal(err)
 	}
 	const workers = 8

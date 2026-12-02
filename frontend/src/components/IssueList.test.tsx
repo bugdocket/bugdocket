@@ -44,6 +44,7 @@ function issue(n: number, over: Partial<Issue> = {}): Issue {
     environments: ['production'],
     handled: false,
     fingerprint: `fp${n}`,
+    linear_file: 'unassigned',
     ...over,
   }
 }

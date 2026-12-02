@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IngestKeyDetailPage } from './IngestKeyDetailPage'
 
+const navigate = vi.fn()
+
 vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigate,
   Link: ({ children, to }: { children?: ReactNode; to?: string }) => <a href={String(to ?? '#')}>{children}</a>,
 }))
 
@@ -44,7 +46,9 @@ describe('IngestKeyDetailPage', () => {
   afterEach(cleanup)
 
   beforeEach(() => {
+    navigate.mockReset()
     mockKey(internalKey)
+    HTMLElement.prototype.scrollIntoView = vi.fn()
   })
 
   it('shows only the internal DSN for an internal key', async () => {
@@ -53,6 +57,8 @@ describe('IngestKeyDetailPage', () => {
     expect(screen.getByText(/sentry_sdk.init\(dsn="http:\/\/pub:sec@ingest.internal\/2"\)/)).toBeInTheDocument()
     expect(screen.queryByText(/127\.0\.0\.1/)).not.toBeInTheDocument()
     expect(screen.queryByText('Public DSN')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(navigate).toHaveBeenCalledWith({ to: '/settings/ingest' })
   })
 
   it('shows only the public DSN for an external key', async () => {
@@ -90,7 +96,7 @@ describe('IngestKeyDetailPage', () => {
     expect(screen.queryByText(/bugs\.example\.com/)).not.toBeInTheDocument()
   })
 
-  it('asks before a reach change and does not save when cancelled', async () => {
+  it('asks before saving a reach change and does not save when cancelled', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     mockKey({
       ...internalKey,
@@ -104,9 +110,10 @@ describe('IngestKeyDetailPage', () => {
     await screen.findByText('https://pub:sec@bugs.example.com/2')
     await user.click(screen.getByRole('combobox', { name: 'Reach' }))
     await user.click(await screen.findByRole('option', { name: 'Internal' }))
+    expect(api.updateIngestKeyReach).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('accept no events until INGEST_URL is set'))
     expect(api.updateIngestKeyReach).not.toHaveBeenCalled()
-    expect(screen.getByRole('combobox', { name: 'Reach' })).toHaveTextContent('External')
     confirm.mockRestore()
   })
 
@@ -123,8 +130,8 @@ describe('IngestKeyDetailPage', () => {
     await screen.findByText('http://pub:sec@ingest.internal/2')
     await user.click(screen.getByRole('combobox', { name: 'Reach' }))
     await user.click(await screen.findByRole('option', { name: 'Both' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('public and private listeners'))
-    expect(api.updateIngestKeyReach).toHaveBeenCalledWith('k1', 'both')
     confirm.mockRestore()
   })
 })

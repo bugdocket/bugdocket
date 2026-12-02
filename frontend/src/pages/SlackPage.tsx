@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { CircleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Field, SecretInput } from '@/components/Field'
@@ -10,6 +11,7 @@ import { api } from '@/lib/api'
 
 export function SlackPage() {
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const org = useQuery({ queryKey: ['org'], queryFn: api.org })
   const [slack, setSlack] = useState('')
   const [slackChannel, setSlackChannel] = useState('')
@@ -32,6 +34,7 @@ export function SlackPage() {
         name: org.data!.name,
         default_project_id: org.data!.default_project_id,
         linear_api_key: org.data!.linear_api_key,
+        linear_team_id: org.data!.linear_team_id ?? '',
         slack_bot_token: slack,
         slack_channel_id: slackChannel,
         slack_notify_resolved: notifyResolved,
@@ -118,9 +121,14 @@ export function SlackPage() {
           </div>
         ) : null}
         {save.isSuccess ? <p className="text-sm text-muted-foreground">Saved.</p> : null}
-        <Button type="submit" className="w-fit" disabled={save.isPending}>
-          {save.isPending ? 'Saving…' : 'Save'}
-        </Button>
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" onClick={() => navigate({ to: '/settings/notifications' })}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={save.isPending}>
+            {save.isPending ? 'Saving…' : 'Save'}
+          </Button>
+        </div>
       </form>
     </Card>
     </div>

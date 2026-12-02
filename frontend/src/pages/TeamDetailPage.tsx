@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Archive } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Field } from '@/components/Field'
+import { Field, SelectBox } from '@/components/Field'
 import { ActionsMenu } from '@/components/PageToolbar'
 import { SettingsBreadcrumb } from '@/components/SettingsBreadcrumb'
 import { Button } from '@/components/ui/button'
@@ -18,6 +18,13 @@ export function TeamDetailPage({ id }: { id: string }) {
   const team = teamQ.data
   const [name, setName] = useState('')
   const [linear, setLinear] = useState('')
+  const org = useQuery({ queryKey: ['org'], queryFn: api.org })
+  const savedKey = org.data?.linear_api_key ?? ''
+  const linearTeams = useQuery({
+    queryKey: ['linear-teams'],
+    queryFn: api.linearTeams,
+    enabled: !!savedKey,
+  })
 
   useEffect(() => {
     if (!team) return
@@ -76,8 +83,27 @@ export function TeamDetailPage({ id }: { id: string }) {
         <Field label="Name">
           <Input value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="Linear team id (optional)">
-          <Input value={linear} onChange={(e) => setLinear(e.target.value)} placeholder="PAY" />
+        <Field label="Linear team">
+          <SelectBox
+            aria-label="Linear team"
+            value={linear}
+            onValueChange={setLinear}
+            disabled={!savedKey}
+            options={[
+              {
+                value: '',
+                label: org.data?.linear_team_name
+                  ? `Organisation default (${org.data.linear_team_name})`
+                  : 'Organisation default',
+              },
+              ...(linearTeams.data ?? []).map((t) => ({ value: t.id, label: t.name })),
+            ]}
+          />
+          <p className="text-xs text-muted-foreground">
+            {savedKey
+              ? 'Issues on this team are filed to this Linear team.'
+              : 'Add Linear under Integrations first.'}
+          </p>
         </Field>
         {save.error ? (
           <p role="alert" className="text-sm text-destructive">
@@ -85,9 +111,14 @@ export function TeamDetailPage({ id }: { id: string }) {
           </p>
         ) : null}
         {archive.error ? <p className="text-sm text-destructive">{archive.error.message}</p> : null}
-        <Button className="w-fit" onClick={() => save.mutate()} disabled={save.isPending}>
-          {save.isPending ? 'Saving…' : 'Save'}
-        </Button>
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" onClick={() => navigate({ to: '/settings/teams' })}>
+            Cancel
+          </Button>
+          <Button onClick={() => save.mutate()} disabled={save.isPending}>
+            {save.isPending ? 'Saving…' : 'Save'}
+          </Button>
+        </div>
       </Card>
     </div>
   )

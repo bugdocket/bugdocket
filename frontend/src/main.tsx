@@ -29,10 +29,16 @@ import { ProjectSettingsLayout } from '@/components/ProjectSettingsLayout'
 import { ProjectNotificationsPage } from '@/pages/ProjectNotificationsPage'
 import { ProjectSlackPage } from '@/pages/ProjectSlackPage'
 import { NotificationNewPage } from '@/pages/NotificationNewPage'
+import { IntegrationsPage } from '@/pages/IntegrationsPage'
+import { IntegrationNewPage } from '@/pages/IntegrationNewPage'
+import { LinearPage } from '@/pages/LinearPage'
 import { PeoplePage } from '@/pages/PeoplePage'
 import { PersonDetailPage } from '@/pages/PersonDetailPage'
 import { PersonNewPage } from '@/pages/PersonNewPage'
 import { ProjectDetailPage } from '@/pages/ProjectDetailPage'
+import { ProjectHub } from '@/pages/ProjectHub'
+import { ProjectIntegrationsPage } from '@/pages/ProjectIntegrationsPage'
+import { ProjectLinearPage } from '@/pages/ProjectLinearPage'
 import { ProjectIssuesPage } from '@/pages/ProjectIssuesPage'
 import { ProjectListPage } from '@/pages/ProjectListPage'
 import { RuleDetailPage } from '@/pages/RuleDetailPage'
@@ -172,7 +178,34 @@ const projectIdentityRoute = createRoute({
   path: '/',
   component: function ProjectIdentityRoute() {
     const { key } = projectIdentityRoute.useParams()
+    return <ProjectHub projectKey={key} />
+  },
+})
+
+const projectGeneralRoute = createRoute({
+  getParentRoute: () => projectSettingsRoute,
+  path: 'settings',
+  component: function ProjectGeneralRoute() {
+    const { key } = projectGeneralRoute.useParams()
     return <ProjectDetailPage projectKey={key} />
+  },
+})
+
+const projectIntegrationsRoute = createRoute({
+  getParentRoute: () => projectSettingsRoute,
+  path: 'integrations',
+  component: function ProjectIntegrationsRoute() {
+    const { key } = projectIntegrationsRoute.useParams()
+    return <ProjectIntegrationsPage projectKey={key} />
+  },
+})
+
+const projectIntegrationsLinearRoute = createRoute({
+  getParentRoute: () => projectSettingsRoute,
+  path: 'integrations/linear',
+  component: function ProjectIntegrationsLinearRoute() {
+    const { key } = projectIntegrationsLinearRoute.useParams()
+    return <ProjectLinearPage projectKey={key} />
   },
 })
 
@@ -263,6 +296,24 @@ const notificationsSlackRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: 'notifications/slack',
   component: SlackPage,
+})
+
+const integrationsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'integrations',
+  component: IntegrationsPage,
+})
+
+const integrationsNewRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'integrations/new',
+  component: IntegrationNewPage,
+})
+
+const integrationsLinearRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'integrations/linear',
+  component: LinearPage,
 })
 
 const slackSettingsRedirect = createRoute({
@@ -369,6 +420,9 @@ const routeTree = rootRoute.addChildren([
     projectListRoute,
     projectSettingsRoute.addChildren([
       projectIdentityRoute,
+      projectGeneralRoute,
+      projectIntegrationsRoute,
+      projectIntegrationsLinearRoute,
       projectNotificationsRoute,
       projectNotificationsSlackRoute,
       projectSlackRedirect,
@@ -381,6 +435,9 @@ const routeTree = rootRoute.addChildren([
       notificationsRoute,
       notificationsNewRoute,
       notificationsSlackRoute,
+      integrationsRoute,
+      integrationsNewRoute,
+      integrationsLinearRoute,
       slackSettingsRedirect,
       teamsRoute,
       teamNewRoute,

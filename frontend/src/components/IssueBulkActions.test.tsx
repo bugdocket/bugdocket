@@ -30,6 +30,7 @@ function issue(over: Partial<Issue> = {}): Issue {
     environments: ['production'],
     handled: false,
     fingerprint: 'fp',
+    linear_file: 'unassigned',
     ...over,
   }
 }

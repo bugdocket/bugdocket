@@ -13,7 +13,7 @@ func TestSecretsEncryptedAtRest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, org.DefaultProjectID, &linear, &token, org.SlackChannelID, false, false, false); err != nil {
+	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, org.DefaultProjectID, &linear, nil, nil, &token, org.SlackChannelID, false, false, false); err != nil {
 		t.Fatal(err)
 	}
 
