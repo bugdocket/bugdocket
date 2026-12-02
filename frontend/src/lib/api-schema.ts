@@ -431,6 +431,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List ingested events */
+        get: operations["getEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/events/{event_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get one ingested event */
+        get: operations["getEvent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/issues": {
         parameters: {
             query?: never;
@@ -964,6 +998,38 @@ export interface components {
         };
         ReorderRequest: {
             ids: string[];
+        };
+        EventList: {
+            items: components["schemas"]["EventListItem"][];
+            total: number;
+            page: number;
+            page_size: number;
+        };
+        EventListItem: {
+            event_id: string;
+            /** Format: date-time */
+            timestamp: string;
+            level?: string | null;
+            environment?: string | null;
+            release?: string | null;
+            handled?: boolean | null;
+            platform?: string | null;
+            issue_public_id: string;
+            issue_title: string;
+            /** @enum {string} */
+            issue_status: "open" | "muted" | "resolved" | "archived";
+            project_key?: string | null;
+            project_name?: string | null;
+            team_name?: string | null;
+        };
+        EventDetail: components["schemas"]["IssueEventDetail"] & {
+            issue_public_id: string;
+            issue_title: string;
+            /** @enum {string} */
+            issue_status: "open" | "muted" | "resolved" | "archived";
+            project_key?: string | null;
+            project_name?: string | null;
+            team_name?: string | null;
         };
         IssueList: {
             items: components["schemas"]["Issue"][];
@@ -2382,6 +2448,70 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    getEvents: {
+        parameters: {
+            query?: {
+                /** @description Repeat for multiple environments. Empty or `all` means every environment. `production` matches production and prod. */
+                env?: string[];
+                /** @description Repeat for multiple keys (APP, PAY). `unassigned` includes events with no project. Empty means all. */
+                project?: string[];
+                /** @description Repeat for multiple levels. Empty or `all` means every level. */
+                level?: string[];
+                /** @description 1-based page. Defaults to 1. */
+                page?: number;
+                /** @description Items per page. Defaults to 25. Max 100. */
+                page_size?: number;
+                /** @description Case-insensitive substring on the issue public id, issue title, or event id. Dashes in the event id are ignored. Empty is ignored. Max 200 characters. */
+                q?: string;
+                /** @description Sort column. Defaults to timestamp. */
+                sort?: "timestamp" | "level" | "environment" | "title";
+                /** @description Sort direction. Defaults to desc. */
+                order?: "asc" | "desc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+        };
+    };
+    getEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sentry event id, with or without dashes. */
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getIssues: {
