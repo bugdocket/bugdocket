@@ -55,6 +55,9 @@ func TestListEvents(t *testing.T) {
 	if all.Items[1].TeamName == nil || *all.Items[1].TeamName != "Engineering" || all.Items[1].Platform == nil || *all.Items[1].Platform != "python" {
 		t.Fatalf("app row: %+v", all.Items[1])
 	}
+	if strings.Join(all.Environments, ",") != "production,staging" {
+		t.Fatalf("environments: %v", all.Environments)
+	}
 
 	page := in.events(EventListQuery{Page: 2, PageSize: 1})
 	if page.Total != 3 || page.Page != 2 || len(page.Items) != 1 || page.Items[0].IssuePublicID != "APP-2" {
@@ -68,6 +71,9 @@ func TestListEvents(t *testing.T) {
 	staging := in.events(EventListQuery{Envs: []string{"staging"}})
 	if staging.Total != 1 || staging.Items[0].IssuePublicID != "APP-1" {
 		t.Fatalf("staging: %+v", idsOfEvents(staging.Items))
+	}
+	if strings.Join(staging.Environments, ",") != "production,staging" {
+		t.Fatalf("environments while filtered: %v", staging.Environments)
 	}
 	prod := in.events(EventListQuery{Envs: []string{"production"}})
 	if prod.Total != 2 {
@@ -108,6 +114,9 @@ func TestListEvents(t *testing.T) {
 	}
 	if payList.Total != 1 || payList.Items[0].IssuePublicID != "PAY-1" {
 		t.Fatalf("payments member: %+v", idsOfEvents(payList.Items))
+	}
+	if strings.Join(payList.Environments, ",") != "production" {
+		t.Fatalf("payments environments: %v", payList.Environments)
 	}
 
 	moved, err := in.store.MoveIssue(in.ctx, in.user, "PAY-1", nil)

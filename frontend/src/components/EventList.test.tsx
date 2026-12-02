@@ -40,6 +40,22 @@ describe('EventList', () => {
     expect(navigate).toHaveBeenCalledWith({ to: '/events/$eventId', params: { eventId: 'abc' } })
   })
 
+  it('orders the columns and shows a short event id', () => {
+    renderList([{ ...row(), event_id: 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee' }])
+    expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
+      'Event',
+      'Issue',
+      'Level',
+      'When',
+      'Status',
+      'Project',
+      'Team',
+      'Environment',
+      'Release',
+    ])
+    expect(screen.getByText('eeeeeeee')).toBeInTheDocument()
+  })
+
   it('shows the empty state', () => {
     renderList([])
     expect(screen.getByText('No events yet.')).toBeInTheDocument()

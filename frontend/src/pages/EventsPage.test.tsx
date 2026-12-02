@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -55,7 +56,7 @@ describe('EventsPage', () => {
   afterEach(() => cleanup())
   beforeEach(() => {
     vi.mocked(api.projects).mockResolvedValue([])
-    vi.mocked(api.events).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 25 })
+    vi.mocked(api.events).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 25, environments: [] })
   })
 
   it('shows the empty state and asks for every event', async () => {
@@ -65,12 +66,27 @@ describe('EventsPage', () => {
   })
 
   it('renders an event row', async () => {
-    vi.mocked(api.events).mockResolvedValue({ items: [row()], total: 1, page: 1, page_size: 25 })
+    vi.mocked(api.events).mockResolvedValue({ items: [row()], total: 1, page: 1, page_size: 25, environments: ['production'] })
     renderPage()
     expect(await screen.findByText('ValueError: user 42 failed')).toBeInTheDocument()
     expect(screen.getByText('APP-1')).toBeInTheDocument()
     expect(screen.getByText('Engineering')).toBeInTheDocument()
     expect(screen.getByText('App')).toBeInTheDocument()
     expect(screen.getByText('python')).toBeInTheDocument()
+  })
+
+  it('offers every environment that has events', async () => {
+    vi.mocked(api.events).mockResolvedValue({
+      items: [],
+      total: 0,
+      page: 1,
+      page_size: 25,
+      environments: ['production', 'staging', 'prod'],
+    })
+    renderPage()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Environment' }))
+    expect(await screen.findByRole('menuitemcheckbox', { name: 'Staging' })).toBeInTheDocument()
+    expect(screen.getAllByRole('menuitemcheckbox', { name: 'Production' })).toHaveLength(1)
   })
 })

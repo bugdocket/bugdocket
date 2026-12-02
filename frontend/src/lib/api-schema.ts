@@ -1004,6 +1004,8 @@ export interface components {
             total: number;
             page: number;
             page_size: number;
+            /** Distinct environment names on events this user can see. Ignores the current list filters. */
+            environments: string[];
         };
         EventListItem: {
             event_id: string;

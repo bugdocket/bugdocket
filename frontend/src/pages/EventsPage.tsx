@@ -9,7 +9,6 @@ import { Shell } from '@/components/Shell'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 
-const envOptions = [{ value: 'production', label: 'Production' }]
 const levelOptions = [
   { value: 'fatal', label: 'Fatal' },
   { value: 'error', label: 'Error' },
@@ -21,6 +20,30 @@ const filterClass = 'w-44'
 
 function orAll(values: string[]) {
   return values.length ? values : ['all']
+}
+
+function environmentLabel(name: string) {
+  if (name !== name.toLowerCase()) return name
+  return name.slice(0, 1).toUpperCase() + name.slice(1)
+}
+
+function environmentOptions(names: string[] | undefined) {
+  let production = false
+  const rest: { value: string; label: string }[] = []
+  const seen = new Set<string>()
+  for (const raw of names ?? []) {
+    const name = raw.trim()
+    if (!name || seen.has(name)) continue
+    const lower = name.toLowerCase()
+    if (lower === 'production' || lower === 'prod') {
+      production = true
+      continue
+    }
+    seen.add(name)
+    rest.push({ value: name, label: environmentLabel(name) })
+  }
+  rest.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }))
+  return production ? [{ value: 'production', label: 'Production' }, ...rest] : rest
 }
 
 export function EventsPage() {
@@ -71,7 +94,7 @@ export function EventsPage() {
               placeholder="All environments"
               value={env}
               onChange={setEnv}
-              options={envOptions}
+              options={environmentOptions(events.data?.environments)}
             />
             <MultiSelect
               aria-label="Project"

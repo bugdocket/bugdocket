@@ -2248,7 +2248,7 @@ components:
             type: string
     EventList:
       type: object
-      required: [items, total, page, page_size]
+      required: [items, total, page, page_size, environments]
       properties:
         items:
           type: array
@@ -2260,6 +2260,11 @@ components:
           type: integer
         page_size:
           type: integer
+        environments:
+          type: array
+          description: Distinct environment names on events this user can see. Ignores the current list filters.
+          items:
+            type: string
     EventListItem:
       type: object
       required: [event_id, timestamp, issue_public_id, issue_title, issue_status]

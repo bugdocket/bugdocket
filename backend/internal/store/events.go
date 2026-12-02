@@ -41,10 +41,11 @@ type EventListItem struct {
 
 // EventList is API JSON for GET /api/events.
 type EventList struct {
-	Items    []EventListItem `json:"items"`
-	Total    int             `json:"total"`
-	Page     int             `json:"page"`
-	PageSize int             `json:"page_size"`
+	Items        []EventListItem `json:"items"`
+	Total        int             `json:"total"`
+	Page         int             `json:"page"`
+	PageSize     int             `json:"page_size"`
+	Environments []string        `json:"environments"`
 }
 
 // EventDetail is API JSON for GET /api/events/{event_id}. It is one stored sample plus its parent issue.
@@ -73,6 +74,10 @@ func (s *Store) ListEvents(ctx context.Context, user User, query EventListQuery)
 	}
 	page, pageSize := clampIssuePage(query.Page, query.PageSize)
 	where, args, err := eventListScope(user, query)
+	if err != nil {
+		return out, err
+	}
+	out.Environments, err = s.eventEnvironments(ctx, user)
 	if err != nil {
 		return out, err
 	}
@@ -135,6 +140,29 @@ func (s *Store) GetEvent(ctx context.Context, user User, eventID string) (EventD
 	}
 	applyEventPayload(&out.IssueEventDetail, payload)
 	return out, nil
+}
+
+// eventEnvironments is every environment on an event this user can see.
+// It ignores the list filters so the menu stays complete while one environment is selected.
+func (s *Store) eventEnvironments(ctx context.Context, user User) ([]string, error) {
+	where, args := eventScope(user)
+	q := `SELECT DISTINCT e.environment ` + eventFrom + where + `
+		AND e.environment IS NOT NULL AND btrim(e.environment) <> ''
+		ORDER BY 1`
+	rows, err := s.pool.Query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
 }
 
 func scanEventList(rows pgx.Rows) ([]EventListItem, error) {

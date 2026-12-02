@@ -63,6 +63,11 @@ function SortHead({
   )
 }
 
+function eventKey(id: string) {
+  const compact = id.replace(/-/g, '')
+  return compact.length > 8 ? compact.slice(0, 8) : compact
+}
+
 export function EventList({
   events,
   total = 0,
@@ -115,15 +120,8 @@ export function EventList({
         <Table className="table-fixed">
           <TableHeader className="bg-background">
             <TableRow className="hover:bg-transparent">
-              <SortHead
-                field="timestamp"
-                label="When"
-                sort={sort}
-                order={order}
-                onSortChange={onSortChange}
-                className="w-24 pl-3"
-                align="left"
-              />
+              <TableHead className={cn(headCell, 'w-24 pl-3')}>Event</TableHead>
+              <SortHead field="title" label="Issue" sort={sort} order={order} onSortChange={onSortChange} />
               <SortHead
                 field="level"
                 label="Level"
@@ -132,7 +130,15 @@ export function EventList({
                 onSortChange={onSortChange}
                 className="w-20"
               />
-              <SortHead field="title" label="Issue" sort={sort} order={order} onSortChange={onSortChange} />
+              <SortHead
+                field="timestamp"
+                label="When"
+                sort={sort}
+                order={order}
+                onSortChange={onSortChange}
+                className="w-24"
+                align="left"
+              />
               <TableHead className={cn(headCell, 'w-20')}>Status</TableHead>
               <TableHead className={cn(headCell, 'w-28')}>Project</TableHead>
               <TableHead className={cn(headCell, 'hidden w-28 md:table-cell')}>Team</TableHead>
@@ -158,21 +164,29 @@ export function EventList({
                 }}
                 className="cursor-pointer"
               >
-                <TableCell className={cn(bodyCell, 'w-24 pl-3 text-xs text-muted-foreground')}>
+                <TableCell className={cn(bodyCell, 'w-24 pl-3 font-mono text-xs')}>
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <span>{formatCompactWhen(row.timestamp)}</span>
+                      <span>{eventKey(row.event_id)}</span>
                     </TooltipTrigger>
-                    <TooltipContent>{formatWhen(row.timestamp)}</TooltipContent>
+                    <TooltipContent>{row.event_id}</TooltipContent>
                   </Tooltip>
                 </TableCell>
-                <TableCell className={cn(bodyCell, 'w-20 text-xs capitalize')}>{row.level}</TableCell>
                 <TableCell className={cn(bodyCell, 'min-w-0 overflow-hidden whitespace-normal')}>
                   <span className="font-mono text-xs text-primary">{row.issue_public_id}</span>
                   <span className="block truncate text-sm font-medium">{row.issue_title}</span>
                   {row.platform ? (
                     <span className="block truncate text-xs text-muted-foreground">{row.platform}</span>
                   ) : null}
+                </TableCell>
+                <TableCell className={cn(bodyCell, 'w-20 text-xs capitalize')}>{row.level}</TableCell>
+                <TableCell className={cn(bodyCell, 'w-24 text-xs text-muted-foreground')}>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span>{formatCompactWhen(row.timestamp)}</span>
+                    </TooltipTrigger>
+                    <TooltipContent>{formatWhen(row.timestamp)}</TooltipContent>
+                  </Tooltip>
                 </TableCell>
                 <TableCell className={cn(bodyCell, 'w-20')}>
                   <StatusPill status={row.issue_status} />
