@@ -41,13 +41,13 @@ function project(partial: Pick<Project, 'id' | 'key' | 'name' | 'open_count'>): 
   }
 }
 
-function renderSidebar() {
+function renderSidebar(role?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
         <SidebarProvider>
-          <AppSidebar />
+          <AppSidebar role={role} />
         </SidebarProvider>
       </TooltipProvider>
     </QueryClientProvider>,
@@ -80,6 +80,16 @@ describe('AppSidebar', () => {
     expect(screen.getByLabelText('0 open')).toBeInTheDocument()
     expect(screen.getByText('PAY')).toBeInTheDocument()
     expect(screen.getByText('INV')).toBeInTheDocument()
+  })
+
+  it('shows Events between Issues and Settings', async () => {
+    renderSidebar('owner')
+    const issues = (await screen.findAllByRole('link', { name: 'Issues' }))[0]
+    const events = screen.getAllByRole('link', { name: 'Events' })[0]
+    const settings = screen.getAllByRole('link', { name: 'Settings' })[0]
+    expect(issues.compareDocumentPosition(events) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(events.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(events).toHaveAttribute('href', '/events')
   })
 
   it('links to the dashboard', async () => {

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { Bug, FolderKanban, LayoutDashboard, Settings } from 'lucide-react'
+import { Activity, Bug, FolderKanban, LayoutDashboard, Settings } from 'lucide-react'
 import { BrandMark } from '@/components/BrandMark'
 import { UserMenu } from '@/components/UserMenu'
 import {
@@ -37,6 +37,7 @@ export function AppSidebar({
   const currentKey = pathname.startsWith('/projects/') ? pathname.slice('/projects/'.length).split('/')[0] : ''
   const dashboardActive = pathname === '/dashboard'
   const issuesActive = pathname === '/issues' || pathname.startsWith('/issues/')
+  const eventsActive = pathname === '/events' || pathname.startsWith('/events/')
   const projectsSectionActive = pathname === '/projects' || pathname.startsWith('/projects/')
   const settingsActive = pathname.startsWith('/settings')
 
@@ -109,6 +110,14 @@ export function AppSidebar({
                   <Link to="/issues" activeOptions={{ exact: true }}>
                     <Bug />
                     <span>Issues</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={eventsActive} tooltip="Events">
+                  <Link to="/events" activeOptions={{ exact: true }}>
+                    <Activity />
+                    <span>Events</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
