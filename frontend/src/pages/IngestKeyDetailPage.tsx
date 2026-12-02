@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { ShieldOff } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Field, SelectBox } from '@/components/Field'
 import { ActionsMenu } from '@/components/PageToolbar'
 import { SettingsBreadcrumb } from '@/components/SettingsBreadcrumb'
@@ -22,6 +22,12 @@ export function IngestKeyDetailPage({ id }: { id: string }) {
   const keys = useQuery({ queryKey: ['ingest-keys'], queryFn: api.ingestKeys })
   const keyQ = useQuery({ queryKey: ['ingest-key', id], queryFn: () => api.ingestKey(id) })
   const key = keyQ.data
+  const [reach, setReach] = useState<IngestKey['reach']>('external')
+
+  useEffect(() => {
+    if (!key) return
+    setReach(key.reach)
+  }, [key])
 
   const archive = useMutation({
     mutationFn: () => api.archiveIngestKey(id),
@@ -31,12 +37,18 @@ export function IngestKeyDetailPage({ id }: { id: string }) {
     },
   })
   const saveReach = useMutation({
-    mutationFn: (reach: IngestKey['reach']) => api.updateIngestKeyReach(id, reach),
+    mutationFn: (next: IngestKey['reach']) => api.updateIngestKeyReach(id, next),
     onSuccess: (updated) => {
       qc.setQueryData(['ingest-key', id], updated)
       qc.invalidateQueries({ queryKey: ['ingest-keys'] })
     },
   })
+
+  function save() {
+    if (!key) return
+    if (reach !== key.reach && !confirm(reachChangeMessage(key, reach))) return
+    saveReach.mutate(reach)
+  }
 
   if (keyQ.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
   if (!key) return <p className="text-sm text-destructive">Ingest key not found.</p>
@@ -69,13 +81,9 @@ export function IngestKeyDetailPage({ id }: { id: string }) {
         <Field label="Reach">
           <SelectBox
             aria-label="Reach"
-            value={key.reach}
+            value={reach}
             disabled={saveReach.isPending}
-            onValueChange={(value) => {
-              const reach = value as IngestKey['reach']
-              if (reach === key.reach) return
-              if (confirm(reachChangeMessage(key, reach))) saveReach.mutate(reach)
-            }}
+            onValueChange={(value) => setReach(value as IngestKey['reach'])}
             options={reaches}
           />
         </Field>
@@ -89,7 +97,16 @@ export function IngestKeyDetailPage({ id }: { id: string }) {
           <p className="text-sm text-muted-foreground">Set INGEST_URL on the server to copy the internal DSN.</p>
         ) : null}
         {saveReach.error ? <p className="text-sm text-destructive">{saveReach.error.message}</p> : null}
+        {saveReach.isSuccess ? <p className="text-sm text-muted-foreground">Saved.</p> : null}
         {archive.error ? <p className="text-sm text-destructive">{archive.error.message}</p> : null}
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" onClick={() => navigate({ to: '/settings/ingest' })}>
+            Cancel
+          </Button>
+          <Button onClick={save} disabled={saveReach.isPending}>
+            {saveReach.isPending ? 'Saving…' : 'Save'}
+          </Button>
+        </div>
       </Card>
     </div>
   )

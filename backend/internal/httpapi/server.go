@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"bugdocket/docs"
+	"bugdocket/internal/linear"
 	"bugdocket/internal/slack"
 	"bugdocket/internal/store"
 
@@ -29,6 +30,7 @@ type Server struct {
 	UIDir     string
 	Log       *slog.Logger
 	Slack     *slack.Client
+	Linear    *linear.Client
 
 	slackOnce sync.Once
 	outbound  *slack.Sender
@@ -117,6 +119,10 @@ func (s *Server) Handler() http.Handler {
 	r.GET("/api/issues/:id/history", s.issueHistory)
 	r.GET("/api/issues/:id/trend", s.issueTrend)
 	r.GET("/api/issues/:id/assignees", s.issueAssignees)
+	r.GET("/api/issues/:id/linear", s.issueLinear)
+	r.POST("/api/issues/:id/linear", s.createLinearIssue)
+	r.GET("/api/linear/teams", s.linearTeams)
+	r.GET("/api/linear/projects", s.linearProjects)
 	r.GET("/api/issues/:id", s.issue)
 	r.PATCH("/api/issues/:id", s.patchIssue)
 	r.DELETE("/api/issues/:id", s.deleteIssue)

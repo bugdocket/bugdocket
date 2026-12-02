@@ -44,6 +44,10 @@ export type Person = components['schemas']['Person']
 export type Dashboard = components['schemas']['Dashboard']
 export type DashboardProject = components['schemas']['DashboardProject']
 export type DashboardAssignee = components['schemas']['DashboardAssignee']
+export type LinearTeam = components['schemas']['LinearTeam']
+export type LinearProject = components['schemas']['LinearProject']
+export type LinearDraft = components['schemas']['LinearDraft']
+export type CreateLinearIssueRequest = components['schemas']['CreateLinearIssueRequest']
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
@@ -148,6 +152,15 @@ export const api = {
     req<IssueBulkActionResult>('/api/issues', { method: 'DELETE', body: JSON.stringify({ ids }) }),
   dashboard: () => req<Dashboard>('/api/dashboard'),
   issueAssignees: (id: string) => req<Person[]>(`/api/issues/${id}/assignees`),
+  linearTeams: () => req<LinearTeam[]>('/api/linear/teams'),
+  linearProjects: (linearTeamId: string) =>
+    req<LinearProject[]>(`/api/linear/projects?linear_team_id=${encodeURIComponent(linearTeamId)}`),
+  issueLinear: (id: string) => req<LinearDraft>(`/api/issues/${encodeURIComponent(id)}/linear`),
+  createLinearIssue: (id: string, body: CreateLinearIssueRequest) =>
+    req<Issue>(`/api/issues/${encodeURIComponent(id)}/linear`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   org: () => req<Organisation>('/api/org'),
   updateOrg: (body: UpdateOrgRequest) => req<Organisation>('/api/org', { method: 'PATCH', body: JSON.stringify(body) }),
   users: () => req<UserAdmin[]>('/api/users'),

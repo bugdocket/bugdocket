@@ -719,6 +719,8 @@ type Issue struct {
 	AssigneeID            *string    `json:"assignee_id"`
 	Fingerprint           string     `json:"fingerprint"`
 	MutedUntil            *time.Time `json:"muted_until"`
+	LinearIssueURL        *string    `json:"linear_issue_url"`
+	LinearFile            string     `json:"linear_file"`
 }
 
 func parseProjectFilter(projectKeys []string) (keys []string, includeUnassigned bool) {
@@ -1147,10 +1149,20 @@ const issueSelect = `
 		SELECT i.id, i.public_id, i.project_id, p.name, p.key, t.name, i.status, i.title,
 		       i.exception_type, i.culprit, i.level, i.count, i.count_in_current_release,
 		       i.first_seen, i.last_seen, i.first_release, i.last_release, i.last_environment,
-		       i.environments, i.handled, i.assignee_id, i.fingerprint, i.muted_until
+		       i.environments, i.handled, i.assignee_id, i.fingerprint, i.muted_until,
+		       i.linear_issue_url,
+		       CASE
+		         WHEN i.project_id IS NULL THEN 'unassigned'
+		         WHEN nullif(i.linear_issue_id, '') IS NOT NULL AND i.linear_issue_url IS NULL THEN 'pending'
+		         WHEN o.linear_api_key IS NULL THEN 'no_key'
+		         WHEN coalesce(nullif(t.linear_team_id, ''), nullif(o.linear_team_id, '')) IS NULL THEN 'no_team'
+		         WHEN nullif(p.linear_project_id, '') IS NULL THEN 'no_mapping'
+		         ELSE 'ready'
+		       END
 		FROM issues i
 		LEFT JOIN projects p ON p.id = i.project_id
-		LEFT JOIN teams t ON t.id = p.team_id`
+		LEFT JOIN teams t ON t.id = p.team_id
+		LEFT JOIN organisations o ON o.id = i.organisation_id`
 
 func scanIssues(rows pgx.Rows) ([]Issue, error) {
 	var out []Issue
@@ -1161,6 +1173,7 @@ func scanIssues(rows pgx.Rows) ([]Issue, error) {
 			&i.ExceptionType, &i.Culprit, &i.Level, &i.Count, &i.CountInCurrentRelease,
 			&i.FirstSeen, &i.LastSeen, &i.FirstRelease, &i.LastRelease, &i.LastEnvironment,
 			&i.Environments, &i.Handled, &i.AssigneeID, &i.Fingerprint, &i.MutedUntil,
+			&i.LinearIssueURL, &i.LinearFile,
 		); err != nil {
 			return nil, err
 		}

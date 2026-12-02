@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { Ban, CircleCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Field, SelectBox } from '@/components/Field'
@@ -13,6 +14,7 @@ import { api, type User } from '@/lib/api'
 
 export function PersonDetailPage({ id }: { id: string }) {
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const userQ = useQuery({ queryKey: ['user', id], queryFn: () => api.user(id) })
   const teams = useQuery({ queryKey: ['teams'], queryFn: api.teams })
   const user = userQ.data
@@ -85,9 +87,14 @@ export function PersonDetailPage({ id }: { id: string }) {
         </Field>
         {save.error ? <p className="text-sm text-destructive">{save.error.message}</p> : null}
         {disable.error ? <p className="text-sm text-destructive">{disable.error.message}</p> : null}
-        <Button className="w-fit" onClick={() => save.mutate()} disabled={save.isPending}>
-          {save.isPending ? 'Saving…' : 'Save'}
-        </Button>
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" onClick={() => navigate({ to: '/settings/people' })}>
+            Cancel
+          </Button>
+          <Button onClick={() => save.mutate()} disabled={save.isPending}>
+            {save.isPending ? 'Saving…' : 'Save'}
+          </Button>
+        </div>
       </Card>
     </div>
   )

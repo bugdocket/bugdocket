@@ -68,6 +68,7 @@ const issue: Issue = {
   handled: false,
   fingerprint: 'fp',
   project_name: 'Ops Errors',
+  linear_file: 'unassigned',
 }
 
 function mockIssueApis(context: ContextGroup[] = [], extra: Partial<Issue> = {}) {
@@ -193,5 +194,15 @@ describe('IssuePage header', () => {
     expect(heading.parentElement?.parentElement).not.toHaveClass('flex-wrap')
     expect(actions.parentElement).toHaveClass('shrink-0')
     expect(heading.parentElement?.parentElement).toContainElement(actions.parentElement)
+  })
+
+  it('links the filed Linear issue under the title', async () => {
+    renderIssuePage([], {
+      linear_file: 'ready',
+      linear_issue_url: 'https://linear.app/acme/issue/PAY-142/cannot-read',
+    })
+    const link = await screen.findByRole('link', { name: 'Linear · PAY-142' })
+    expect(link).toHaveAttribute('href', 'https://linear.app/acme/issue/PAY-142/cannot-read')
+    expect(link).toHaveAttribute('target', '_blank')
   })
 })

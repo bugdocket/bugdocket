@@ -27,6 +27,11 @@ const issueTabs = [
 
 type Tab = (typeof eventTabs)[number]['id'] | (typeof issueTabs)[number]['id']
 
+function linearIdentifier(url: string) {
+  const match = /\/issue\/([A-Za-z0-9]+-\d+)/.exec(url)
+  return match?.[1] ?? 'Linear'
+}
+
 function TabGroup({ label, tabs }: { label: string; tabs: readonly { id: Tab; label: string }[] }) {
   return (
     <div role="presentation" className="flex flex-col gap-1">
@@ -172,6 +177,16 @@ export function IssuePage({ id }: { id: string }) {
         <div className="min-w-0 flex-1">
           <p className="font-mono text-xs text-muted-foreground">{issue.public_id}</p>
           <h1 className="text-xl font-semibold tracking-tight [overflow-wrap:anywhere]">{issue.title}</h1>
+          {issue.linear_issue_url ? (
+            <a
+              href={issue.linear_issue_url}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-1 inline-block text-sm text-muted-foreground hover:underline"
+            >
+              Linear · {linearIdentifier(issue.linear_issue_url)}
+            </a>
+          ) : null}
           {issue.culprit ? <CulpritLine culprit={issue.culprit} /> : null}
           <div className="mt-2 flex flex-wrap gap-1.5">
             {issue.team_name ? <Badge kind="Team">{issue.team_name}</Badge> : null}

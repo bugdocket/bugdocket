@@ -12,8 +12,9 @@ export function ProjectNotificationsPage({ projectKey }: { projectKey: string })
   const services = [{ id: 'slack', name: 'Slack', channel: project?.slack_channel_id }]
 
   return (
-    <div className="grid gap-3">
-      <p className="text-sm text-muted-foreground">
+    <div>
+      <h2 className="mb-1 text-lg font-semibold tracking-tight">Notifications</h2>
+      <p className="mb-4 text-sm text-muted-foreground">
         Override organisation notification settings for this project. Slack is available now; more services can
         land here later.
       </p>
