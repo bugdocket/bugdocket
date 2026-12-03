@@ -17,7 +17,7 @@ jobs:
         run: |
           set -uo pipefail
           pkg="orgs/${GITHUB_REPOSITORY_OWNER}/packages/container/${GITHUB_REPOSITORY#*/}"
-          gh api --method POST "$pkg/visibility" -f visibility=private || echo "visibility change skipped"
+          gh api --method PUT "$pkg/visibility" -f visibility=private || echo "visibility change skipped"
           ids=$(gh api --paginate "$pkg/versions" --jq '.[].id')
           if [ -z "$ids" ]; then
             echo "no package versions"
