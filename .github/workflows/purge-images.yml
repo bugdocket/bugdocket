@@ -15,13 +15,22 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -euo pipefail
-          ids=$(gh api --paginate "orgs/${GITHUB_REPOSITORY_OWNER}/packages/container/${GITHUB_REPOSITORY#*/}/versions" --jq '.[].id')
+          set -uo pipefail
+          pkg="orgs/${GITHUB_REPOSITORY_OWNER}/packages/container/${GITHUB_REPOSITORY#*/}"
+          gh api --method POST "$pkg/visibility" -f visibility=private || echo "visibility change skipped"
+          ids=$(gh api --paginate "$pkg/versions" --jq '.[].id')
           if [ -z "$ids" ]; then
             echo "no package versions"
             exit 0
           fi
+          fail=0
           for id in $ids; do
             echo "delete version $id"
-            gh api --method DELETE "orgs/${GITHUB_REPOSITORY_OWNER}/packages/container/${GITHUB_REPOSITORY#*/}/versions/${id}"
+            if ! gh api --method DELETE "$pkg/versions/${id}"; then
+              echo "kept version $id"
+              fail=1
+            fi
           done
+          echo "remaining versions:"
+          gh api --paginate "$pkg/versions" --jq '.[] | {id, tags: .metadata.container.tags}'
+          exit "$fail"
