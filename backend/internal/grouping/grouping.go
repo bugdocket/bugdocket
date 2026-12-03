@@ -91,6 +91,8 @@ func ParseSentryEvent(raw []byte) (ParsedEvent, error) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return ParsedEvent{}, fmt.Errorf("parse sentry event: %w", err)
 	}
+	// Postgres text and jsonb reject U+0000. PHP anonymous class names use it as a separator.
+	stripNUL(m)
 	p := ParsedEvent{Raw: m, Tags: map[string]string{}}
 	p.EventID = str(m["event_id"])
 	p.Timestamp = stringify(m["timestamp"])
@@ -137,6 +139,31 @@ func ParseSentryEvent(raw []byte) (ParsedEvent, error) {
 		p.Message = p.ExceptionType
 	}
 	return p, nil
+}
+
+func stripNUL(v any) {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, val := range t {
+			if s, ok := val.(string); ok {
+				if strings.Contains(s, "\x00") {
+					t[k] = strings.ReplaceAll(s, "\x00", "")
+				}
+				continue
+			}
+			stripNUL(val)
+		}
+	case []any:
+		for i, val := range t {
+			if s, ok := val.(string); ok {
+				if strings.Contains(s, "\x00") {
+					t[i] = strings.ReplaceAll(s, "\x00", "")
+				}
+				continue
+			}
+			stripNUL(val)
+		}
+	}
 }
 
 // textOf reads a Sentry message or logentry, which is either a string or an object.

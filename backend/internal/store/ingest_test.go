@@ -62,6 +62,17 @@ func TestIngestAcceptsSampleShapes(t *testing.T) {
 	}
 }
 
+func TestIngestKeepsEventWithNullByte(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, map[string]any{
+		"exception": exceptionValues("Exception", "class@anonymous\x00dummy.php"),
+	}))
+	issues := in.list("open", "", nil, nil)
+	if len(issues) != 1 || issues[0].Count != 1 {
+		t.Fatalf("issues %#v", issues)
+	}
+}
+
 func TestIngestGroupsAndAllocatesShortIDs(t *testing.T) {
 	in := setupInstall(t)
 	in.ingest(eventJSON(t, nil))

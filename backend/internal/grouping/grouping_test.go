@@ -1,6 +1,9 @@
 package grouping
 
 import (
+	"bytes"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -188,6 +191,28 @@ func TestParseSentryEventFingerprintInt(t *testing.T) {
 	}
 	if len(p.CustomFingerprint) != 3 || p.CustomFingerprint[1] != "123" {
 		t.Fatalf("fingerprint %#v", p.CustomFingerprint)
+	}
+}
+
+func TestParseStripsNullBytes(t *testing.T) {
+	t.Parallel()
+	raw := []byte(`{"exception":{"values":[{"type":"Exception","value":"class@anonymous\u0000dummy.php","stacktrace":{"frames":[{"filename":"dummy.php","function":"run\u0000name","in_app":true}]}}]}}`)
+	p, err := ParseSentryEvent(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(p.Message, "\x00") || strings.Contains(p.Culprit, "\x00") {
+		t.Fatalf("message %q culprit %q", p.Message, p.Culprit)
+	}
+	if p.Message != "class@anonymousdummy.php" {
+		t.Fatalf("message %q", p.Message)
+	}
+	stored, err := json.Marshal(p.Raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(stored, []byte(`\u0000`)) || bytes.Contains(stored, []byte{0}) {
+		t.Fatalf("payload %s", stored)
 	}
 }
 
