@@ -73,6 +73,42 @@ func TestIngestKeepsEventWithNullByte(t *testing.T) {
 	}
 }
 
+func TestIngestIgnoresUnstorableTimestamp(t *testing.T) {
+	in := setupInstall(t)
+	before := time.Now().UTC().Add(-time.Minute)
+	in.ingest(eventJSON(t, map[string]any{
+		"timestamp": 1e12,
+		"exception": exceptionValues("HugeTime", "future"),
+	}))
+	in.ingest(eventJSON(t, map[string]any{
+		"timestamp": 1e15,
+		"exception": exceptionValues("HugeTime", "overflow"),
+	}))
+	issues := in.listQuery(IssueListQuery{Statuses: []string{"open"}, Envs: []string{"all"}, Page: 1, PageSize: 100}).Items
+	if len(issues) != 2 {
+		t.Fatalf("issues %d", len(issues))
+	}
+	for _, iss := range issues {
+		if iss.LastSeen.Before(before) || iss.LastSeen.Year() > 9999 {
+			t.Fatalf("last_seen %s", iss.LastSeen)
+		}
+	}
+}
+
+func TestIngestLastSeenDoesNotMoveBackward(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, nil))
+	old := time.Now().UTC().Add(-48 * time.Hour).Truncate(time.Second)
+	in.ingest(eventJSON(t, map[string]any{"timestamp": float64(old.Unix())}))
+	issues := in.list("open", "", nil, nil)
+	if len(issues) != 1 || issues[0].Count != 2 {
+		t.Fatalf("issues %#v", issues)
+	}
+	if issues[0].LastSeen.Before(time.Now().UTC().Add(-time.Hour)) {
+		t.Fatalf("last_seen moved backward to %s", issues[0].LastSeen)
+	}
+}
+
 func TestIngestGroupsAndAllocatesShortIDs(t *testing.T) {
 	in := setupInstall(t)
 	in.ingest(eventJSON(t, nil))

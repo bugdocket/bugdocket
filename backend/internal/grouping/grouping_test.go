@@ -156,6 +156,12 @@ func TestParseSentryEventSampleShapes(t *testing.T) {
 			culprit: "probe.py in main",
 		},
 		{
+			name:    "earlier exception keeps the fingerprint",
+			raw:     `{"exception":{"values":[{"type":"AppError","value":"boom","stacktrace":{"frames":[{"filename":"app.py","function":"run","in_app":true}]}},{"type":"Wrapped","value":"wrap"}]},"threads":{"values":[{"crashed":true,"stacktrace":{"frames":[{"filename":"thread.py","function":"other","in_app":true}]}}]}}`,
+			typ:     "Wrapped",
+			message: "wrap",
+		},
+		{
 			name:    "mechanism type",
 			raw:     `{"exception":{"values":[{"mechanism":{"type":"NSError"},"stacktrace":{"frames":[{"filename":"app.m","function":"main","in_app":true}]}}]}}`,
 			typ:     "NSError",
@@ -204,7 +210,7 @@ func TestParseStripsNullBytes(t *testing.T) {
 	if strings.Contains(p.Message, "\x00") || strings.Contains(p.Culprit, "\x00") {
 		t.Fatalf("message %q culprit %q", p.Message, p.Culprit)
 	}
-	if p.Message != "class@anonymousdummy.php" {
+	if p.Message != "class@anonymous\\0dummy.php" {
 		t.Fatalf("message %q", p.Message)
 	}
 	stored, err := json.Marshal(p.Raw)
@@ -230,6 +236,12 @@ func TestEventTime(t *testing.T) {
 	fromStr, ok := EventTime("1726558445.5")
 	if !ok || !fromStr.Equal(want) {
 		t.Fatalf("numeric string %s", fromStr)
+	}
+	if _, ok := EventTime(1e12); ok {
+		t.Fatal("1e12 is year 33658 and must not be stored")
+	}
+	if _, ok := EventTime(1e15); ok {
+		t.Fatal("1e15 is outside the stored timestamp range")
 	}
 	if _, ok := EventTime(""); ok {
 		t.Fatal("empty string should be missing")
@@ -261,5 +273,20 @@ func TestDisplaySampleShapes(t *testing.T) {
 	}
 	if headers.Request == nil || headers.Request.Headers["Accept"] != "text/html, application/json" {
 		t.Fatalf("headers %#v", headers.Request)
+	}
+	pairs, err := DisplayFromPayload([]byte(`{"exception":{"values":[{"type":"E","value":"v"}]},"request":{"method":"GET","url":"http://example.test/","headers":[["Accept",["text/html","application/json"]]]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pairs.Request == nil || pairs.Request.Headers["Accept"] != "text/html, application/json" {
+		t.Fatalf("header pairs %#v", pairs.Request)
+	}
+	crumbs, err := DisplayFromPayload([]byte(`{"message":"hi","breadcrumbs":{"values":[{"timestamp":1726558445.5,"message":"click"}]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTS, ok := EventTime(1726558445.5)
+	if !ok || len(crumbs.Breadcrumbs) != 1 || crumbs.Breadcrumbs[0].Timestamp != wantTS.Format(time.RFC3339Nano) {
+		t.Fatalf("breadcrumb %#v", crumbs.Breadcrumbs)
 	}
 }

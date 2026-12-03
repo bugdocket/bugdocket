@@ -333,7 +333,7 @@ func parseBreadcrumbs(v any) []DisplayBreadcrumb {
 			continue
 		}
 		b := DisplayBreadcrumb{
-			Timestamp: stringify(bm["timestamp"]),
+			Timestamp: eventTimeText(bm["timestamp"]),
 			Type:      str(bm["type"]),
 			Category:  str(bm["category"]),
 			Level:     str(bm["level"]),
@@ -385,10 +385,10 @@ func stringMap(v any) map[string]string {
 			switch pair := item.(type) {
 			case []any:
 				if len(pair) >= 2 {
-					out[stringify(pair[0])] = stringify(pair[1])
+					out[stringify(pair[0])] = fieldString(pair[1])
 				}
 			case map[string]any:
-				out[str(pair["key"])] = stringify(pair["value"])
+				out[str(pair["key"])] = fieldString(pair["value"])
 			}
 		}
 	}

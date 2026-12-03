@@ -91,7 +91,8 @@ func ParseSentryEvent(raw []byte) (ParsedEvent, error) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return ParsedEvent{}, fmt.Errorf("parse sentry event: %w", err)
 	}
-	// Postgres text and jsonb reject U+0000. PHP anonymous class names use it as a separator.
+	// Postgres text and jsonb reject U+0000. PHP anonymous class names use it as a
+	// separator, so keep a visible "\0" instead of gluing the two parts together.
 	stripNUL(m)
 	p := ParsedEvent{Raw: m, Tags: map[string]string{}}
 	p.EventID = str(m["event_id"])
@@ -110,7 +111,8 @@ func ParseSentryEvent(raw []byte) (ParsedEvent, error) {
 	}
 
 	frames := []Frame{}
-	if records := exceptionRecords(m["exception"]); len(records) > 0 {
+	records := exceptionRecords(m["exception"])
+	if len(records) > 0 {
 		last := records[len(records)-1]
 		p.ExceptionType = str(last["type"])
 		if p.ExceptionType == "" {
@@ -126,9 +128,10 @@ func ParseSentryEvent(raw []byte) (ParsedEvent, error) {
 		}
 		frames = framesOf(last["stacktrace"])
 	}
-	// A message event can carry its stack at the top level or on a thread
-	// (attach_stacktrace / capture_stacktrace) instead of on an exception.
-	if len(frames) == 0 {
+	// A message event can carry its stack at the top level or on a thread.
+	// Use that only when the exception chain has no frames, so a thread stack
+	// does not replace an earlier exception's frames in the fingerprint.
+	if len(frames) == 0 && !exceptionChainHasFrames(records) {
 		frames = framesOf(fallbackStack(m))
 	}
 	if p.ExceptionType == "" && (p.Message != "" || len(frames) > 0) {
@@ -147,7 +150,7 @@ func stripNUL(v any) {
 		for k, val := range t {
 			if s, ok := val.(string); ok {
 				if strings.Contains(s, "\x00") {
-					t[k] = strings.ReplaceAll(s, "\x00", "")
+					t[k] = strings.ReplaceAll(s, "\x00", `\0`)
 				}
 				continue
 			}
@@ -157,7 +160,7 @@ func stripNUL(v any) {
 		for i, val := range t {
 			if s, ok := val.(string); ok {
 				if strings.Contains(s, "\x00") {
-					t[i] = strings.ReplaceAll(s, "\x00", "")
+					t[i] = strings.ReplaceAll(s, "\x00", `\0`)
 				}
 				continue
 			}
@@ -202,6 +205,15 @@ func exceptionRecords(v any) []map[string]any {
 		}
 	}
 	return out
+}
+
+func exceptionChainHasFrames(records []map[string]any) bool {
+	for _, em := range records {
+		if len(framesOf(em["stacktrace"])) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func mechanismType(em map[string]any) string {
@@ -303,12 +315,19 @@ func EventTime(v any) (time.Time, bool) {
 	}
 }
 
+func eventTimeText(v any) string {
+	if t, ok := EventTime(v); ok {
+		return t.Format(time.RFC3339Nano)
+	}
+	return stringify(v)
+}
+
 func eventTimeString(s string) (time.Time, bool) {
 	if s == "" {
 		return time.Time{}, false
 	}
 	if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
-		return t.UTC(), true
+		return storableEventTime(t.UTC())
 	}
 	if f, err := strconv.ParseFloat(s, 64); err == nil {
 		return unixSeconds(f)
@@ -326,7 +345,17 @@ func unixSeconds(f float64) (time.Time, bool) {
 		sec++
 		ns -= 1e9
 	}
-	return time.Unix(int64(sec), ns).UTC(), true
+	return storableEventTime(time.Unix(int64(sec), ns).UTC())
+}
+
+// storableEventTime keeps timestamps Postgres timestamptz can store without
+// sorting an issue centuries into the future. 1e12 seconds is year 33658 and
+// would pin last_seen; 1e15 is past the type's upper bound and the insert fails.
+func storableEventTime(t time.Time) (time.Time, bool) {
+	if t.Year() < 1970 || t.Year() > 9999 {
+		return time.Time{}, false
+	}
+	return t, true
 }
 
 func parseFrames(v any) []Frame {
@@ -392,10 +421,10 @@ func parseTags(v any) map[string]string {
 			switch pair := item.(type) {
 			case []any:
 				if len(pair) >= 2 {
-					out[stringify(pair[0])] = stringify(pair[1])
+					out[stringify(pair[0])] = fieldString(pair[1])
 				}
 			case map[string]any:
-				out[str(pair["key"])] = stringify(pair["value"])
+				out[str(pair["key"])] = fieldString(pair["value"])
 			}
 		}
 	}

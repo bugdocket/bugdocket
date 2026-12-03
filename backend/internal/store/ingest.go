@@ -285,7 +285,7 @@ func touchIssue(ctx context.Context, tx pgx.Tx, out upsertState, handled bool, m
 				WHEN coalesce(last_release, '') IS NOT DISTINCT FROM $2 THEN count_in_current_release + 1
 				ELSE 1
 			END,
-			last_seen = $3,
+			last_seen = GREATEST(last_seen, $3),
 			last_release = COALESCE($4, last_release),
 			last_environment = COALESCE($5, last_environment),
 			environments = CASE
