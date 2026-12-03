@@ -56,7 +56,7 @@ describe('IssuesBackLink', () => {
 })
 
 const issue: Issue = {
-  id: '00000000-0000-0000-0000-000000000009',
+  id: '9',
   public_id: 'OPS-9',
   status: 'open',
   title: 'product has no suppliers configured',

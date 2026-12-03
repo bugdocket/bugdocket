@@ -53,9 +53,9 @@ erDiagram
 ```mermaid
 erDiagram
     api_tokens {
-        uuid id PK
-        uuid organisation_id FK
-        uuid user_id FK
+        bigint id PK
+        bigint organisation_id FK
+        bigint user_id FK
         text name
         text token_prefix
         bytea token_hash
@@ -69,12 +69,12 @@ erDiagram
         timestamptz attempted_at
     }
     events {
-        uuid id PK
-        uuid issue_id FK
-        uuid project_id FK
-        uuid organisation_id FK
-        uuid ingest_key_id FK
-        uuid routing_rule_id FK
+        bigint id PK
+        bigint issue_id FK
+        bigint project_id FK
+        bigint organisation_id FK
+        bigint ingest_key_id FK
+        bigint routing_rule_id FK
         uuid event_id
         timestamptz timestamp
         timestamptz received_at
@@ -86,46 +86,46 @@ erDiagram
         jsonb payload
     }
     ingest_keys {
-        uuid id PK
-        uuid organisation_id FK
+        bigint id PK
+        bigint organisation_id FK
         text name
         integer dsn_id
         text public_key
         text secret_key
+        text reach
         timestamptz archived_at
         timestamptz created_at
         timestamptz updated_at
-        text reach
     }
     invite_teams {
-        uuid organisation_id FK
-        uuid invite_id PK, FK
-        uuid team_id PK, FK
+        bigint organisation_id FK
+        bigint invite_id PK, FK
+        bigint team_id PK, FK
     }
     invites {
-        uuid id PK
-        uuid organisation_id FK
+        bigint id PK
+        bigint organisation_id FK
         citext email
         text role
         bytea token_hash
-        uuid created_by FK
+        bigint created_by FK
         timestamptz expires_at
         timestamptz accepted_at
         timestamptz created_at
     }
     issue_history {
-        uuid id PK
-        uuid organisation_id FK
-        uuid issue_id FK
+        bigint id PK
+        bigint organisation_id FK
+        bigint issue_id FK
         text kind
-        uuid actor_id FK
+        bigint actor_id FK
         jsonb detail
         timestamptz created_at
     }
     issues {
-        uuid id PK
-        uuid organisation_id FK
-        uuid project_id FK
+        bigint id PK
+        bigint organisation_id FK
+        bigint project_id FK
         text public_id
         text fingerprint
         integer short_id
@@ -143,7 +143,7 @@ erDiagram
         text last_environment
         text_array environments
         boolean handled
-        uuid assignee_id FK
+        bigint assignee_id FK
         text linear_issue_id
         text linear_issue_url
         timestamptz linear_created_at
@@ -157,36 +157,38 @@ erDiagram
         timestamptz updated_at
     }
     organisation_members {
-        uuid organisation_id PK, FK
-        uuid user_id PK, FK
+        bigint organisation_id PK, FK
+        bigint user_id PK, FK
         text role
         timestamptz disabled_at
         timestamptz created_at
     }
     organisations {
-        uuid id PK
+        bigint id PK
         text name
         text linear_api_key
+        text linear_team_id
+        text linear_team_name
         text slack_bot_token
         text slack_channel_id
         boolean slack_notify_resolved
         boolean slack_notify_assigned
         boolean slack_notify_muted
-        uuid default_project_id FK
+        bigint default_project_id FK
         integer next_unassigned_short_id
         timestamptz created_at
         timestamptz updated_at
-        text linear_team_id
-        text linear_team_name
     }
     projects {
-        uuid id PK
-        uuid organisation_id FK
-        uuid team_id FK
+        bigint id PK
+        bigint organisation_id FK
+        bigint team_id FK
         text name
         text slug
         text key
         integer next_short_id
+        text linear_project_id
+        text linear_project_name
         text slack_channel_id
         text_array slack_quiet_environments
         boolean slack_notify_resolved
@@ -195,13 +197,11 @@ erDiagram
         timestamptz archived_at
         timestamptz created_at
         timestamptz updated_at
-        text linear_project_id
-        text linear_project_name
     }
     routing_rules {
-        uuid id PK
-        uuid organisation_id FK
-        uuid project_id FK
+        bigint id PK
+        bigint organisation_id FK
+        bigint project_id FK
         text name
         integer position
         boolean enabled
@@ -210,33 +210,33 @@ erDiagram
         timestamptz updated_at
     }
     sessions {
-        uuid id PK
-        uuid organisation_id FK
-        uuid user_id FK
+        bigint id PK
+        bigint organisation_id FK
+        bigint user_id FK
         bytea token_hash
         timestamptz expires_at
         timestamptz created_at
         timestamptz last_seen_at
     }
     team_members {
-        uuid organisation_id FK
-        uuid team_id PK, FK
-        uuid user_id PK, FK
+        bigint organisation_id FK
+        bigint team_id PK, FK
+        bigint user_id PK, FK
         timestamptz created_at
     }
     teams {
-        uuid id PK
-        uuid organisation_id FK
+        bigint id PK
+        bigint organisation_id FK
         text name
         text slug
         text linear_team_id
+        text linear_team_name
         timestamptz archived_at
         timestamptz created_at
         timestamptz updated_at
-        text linear_team_name
     }
     users {
-        uuid id PK
+        bigint id PK
         citext email
         text name
         text password_hash

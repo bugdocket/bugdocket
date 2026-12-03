@@ -52,10 +52,19 @@ func TestMigrateDay1HasCurrentSchema(t *testing.T) {
 		{"organisations", "slack_bot_token"},
 		{"organisations", "slack_notify_muted"},
 		{"projects", "slack_quiet_environments"},
+		{"ingest_keys", "reach"},
+		{"organisations", "linear_team_id"},
+		{"projects", "linear_project_id"},
 	} {
 		if !hasColumn(t, url, col[0], col[1]) {
 			t.Fatalf("expected %s.%s in 001", col[0], col[1])
 		}
+	}
+	if got := columnType(t, url, "organisations", "id"); got != "bigint" {
+		t.Fatalf("organisations.id type %s", got)
+	}
+	if got := columnType(t, url, "events", "event_id"); got != "uuid" {
+		t.Fatalf("events.event_id type %s", got)
 	}
 	if !hasTable(t, url, "auth_attempts") {
 		t.Fatal("expected auth_attempts")
@@ -92,6 +101,24 @@ func hasTable(t *testing.T, url, table string) bool {
 		t.Fatal(err)
 	}
 	return n == 1
+}
+
+func columnType(t *testing.T, url, table, column string) string {
+	t.Helper()
+	db, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var typ string
+	err = db.QueryRow(`
+		SELECT data_type FROM information_schema.columns
+		WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2`,
+		table, column).Scan(&typ)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return typ
 }
 
 func hasColumn(t *testing.T, url, table, column string) bool {
