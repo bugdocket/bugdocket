@@ -1,8 +1,6 @@
 package store
 
 import (
-	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"regexp"
@@ -10,10 +8,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"bugdocket/migrations"
-
-	"github.com/pressly/goose/v3"
 )
 
 func TestIngestGroupsAndAllocatesShortIDs(t *testing.T) {
@@ -367,89 +361,6 @@ func TestIngestReach(t *testing.T) {
 	}
 	if _, err := in.store.UpdateIngestKeyReach(in.ctx, in.user.OrganisationID, keys[0].ID, "vpc", publicURL, ingestURL); !errors.Is(err, ErrBadRequest) {
 		t.Fatalf("bad reach: %v", err)
-	}
-}
-
-func TestExistingIngestKeySurvivesReachMigration(t *testing.T) {
-	dbURL := newDatabase(t)
-	ctx := context.Background()
-	migrateUpTo(t, dbURL, 2)
-
-	before, err := Connect(ctx, dbURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var cols int
-	if err := before.pool.QueryRow(ctx, `
-		SELECT count(*) FROM information_schema.columns
-		WHERE table_name = 'ingest_keys' AND column_name = 'reach'`).Scan(&cols); err != nil {
-		t.Fatal(err)
-	}
-	if cols != 0 {
-		t.Fatal("reach column exists before the migration")
-	}
-	var orgID string
-	if err := before.pool.QueryRow(ctx, `INSERT INTO organisations (name) VALUES ('Old') RETURNING id`).Scan(&orgID); err != nil {
-		t.Fatal(err)
-	}
-	pub, sec, err := randomKeyPair()
-	if err != nil {
-		t.Fatal(err)
-	}
-	sealed, err := before.sealSecret(sec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var dsnID int
-	if err := before.pool.QueryRow(ctx, `
-		INSERT INTO ingest_keys (organisation_id, name, public_key, secret_key)
-		VALUES ($1, 'Default', $2, $3) RETURNING dsn_id`, orgID, pub, sealed).Scan(&dsnID); err != nil {
-		t.Fatal(err)
-	}
-	before.Close()
-
-	if err := Migrate(ctx, dbURL); err != nil {
-		t.Fatal(err)
-	}
-	after, err := Connect(ctx, dbURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(after.Close)
-	var reach string
-	if err := after.pool.QueryRow(ctx, `SELECT reach FROM ingest_keys WHERE dsn_id = $1`, dsnID).Scan(&reach); err != nil {
-		t.Fatal(err)
-	}
-	if reach != ReachExternal {
-		t.Fatalf("upgraded key reach %q", reach)
-	}
-	publicURL := "https://bugs.example.com"
-	keys, err := after.ListIngestKeys(ctx, orgID, publicURL, "https://ingest.internal")
-	if err != nil || len(keys) != 1 || keys[0].DSN == "" || keys[0].InternalDSN != "" || !strings.Contains(keys[0].DSN, "bugs.example.com") {
-		t.Fatalf("upgraded dsn: %+v %v", keys, err)
-	}
-	raw := eventJSON(t, nil)
-	if _, err := after.Ingest(ctx, dsnID, pub, sec, raw, ListenerPrivate); !errors.Is(err, ErrIngestReach) {
-		t.Fatalf("upgraded key on private listener: %v", err)
-	}
-	if _, err := after.Ingest(ctx, dsnID, pub, sec, eventJSON(t, nil), ListenerPublic); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func migrateUpTo(t *testing.T, dbURL string, version int64) {
-	t.Helper()
-	db, err := sql.Open("pgx", dbURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.UpTo(context.Background(), version); err != nil {
-		t.Fatal(err)
 	}
 }
 

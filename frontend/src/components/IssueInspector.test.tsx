@@ -22,7 +22,7 @@ vi.mock('@/lib/api', () => ({
 import { api } from '@/lib/api'
 
 const issue = {
-  id: '00000000-0000-0000-0000-000000000001',
+  id: '1',
   public_id: 'APP-1',
   status: 'open',
   title: 'ValueError: boom',

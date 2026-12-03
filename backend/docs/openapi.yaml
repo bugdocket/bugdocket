@@ -524,7 +524,6 @@ paths:
           description: Invite id from GET /api/invites, not the secret token
           schema:
             type: string
-            format: uuid
       responses:
         "200":
           description: OK
@@ -1124,7 +1123,7 @@ paths:
               type: string
         - name: assignee
           in: query
-          description: Repeat for multiple people. User uuid, or `unassigned` for issues with no assignee.
+          description: Repeat for multiple people. User id, or `unassigned` for issues with no assignee.
           style: form
           explode: true
           schema:
@@ -1703,7 +1702,6 @@ components:
       required: true
       schema:
         type: string
-        format: uuid
   responses:
     Error:
       description: Error
@@ -1738,10 +1736,8 @@ components:
       properties:
         id:
           type: string
-          format: uuid
         organisation_id:
           type: string
-          format: uuid
         email:
           type: string
         name:
@@ -1771,7 +1767,6 @@ components:
       properties:
         id:
           type: string
-          format: uuid
         name:
           type: string
         token_prefix:
@@ -1859,12 +1854,10 @@ components:
       properties:
         id:
           type: string
-          format: uuid
         name:
           type: string
         default_project_id:
           type: string
-          format: uuid
           nullable: true
         linear_api_key:
           type: string
@@ -1920,7 +1913,6 @@ components:
       properties:
         id:
           type: string
-          format: uuid
         name:
           type: string
         email:
@@ -1961,7 +1953,6 @@ components:
       properties:
         id:
           type: string
-          format: uuid
         email:
           type: string
         role:
@@ -2020,7 +2011,6 @@ components:
       properties:
         id:
           type: string
-          format: uuid
         name:
           type: string
         slug:
@@ -2059,7 +2049,6 @@ components:
       properties:
         id:
           type: string
-          format: uuid
         name:
           type: string
         slug:
@@ -2068,7 +2057,6 @@ components:
           type: string
         team_id:
           type: string
-          format: uuid
         team_name:
           type: string
         is_default:
@@ -2142,7 +2130,6 @@ components:
       properties:
         id:
           type: string
-          format: uuid
         name:
           type: string
         dsn_id:
@@ -2212,12 +2199,10 @@ components:
       properties:
         id:
           type: string
-          format: uuid
         name:
           type: string
         project_id:
           type: string
-          format: uuid
         project_name:
           type: string
         position:
@@ -2359,12 +2344,10 @@ components:
       properties:
         id:
           type: string
-          format: uuid
         public_id:
           type: string
         project_id:
           type: string
-          format: uuid
           nullable: true
         project_name:
           type: string
@@ -2755,7 +2738,6 @@ components:
       properties:
         id:
           type: string
-          format: uuid
         kind:
           type: string
           enum: [first_seen, resolved, unresolved, muted, unmuted, regression, assigned, unassigned, moved, archived, unarchived]
@@ -2834,11 +2816,9 @@ components:
           enum: [open, muted, resolved, archived]
         assignee_id:
           type: string
-          format: uuid
           nullable: true
         project_id:
           type: string
-          format: uuid
           nullable: true
         muted_until:
           type: string
@@ -2951,7 +2931,6 @@ components:
       properties:
         id:
           type: string
-          format: uuid
           nullable: true
         key:
           type: string
@@ -2972,7 +2951,6 @@ components:
       properties:
         id:
           type: string
-          format: uuid
           nullable: true
         name:
           type: string
@@ -2993,7 +2971,6 @@ components:
       properties:
         id:
           type: string
-          format: uuid
         name:
           type: string
         email:

@@ -91,6 +91,10 @@ func Connect(ctx context.Context, url string) (*Store, error) {
 	if err != nil {
 		return nil, wrap("parse database url", err)
 	}
+	cfg.AfterConnect = func(_ context.Context, conn *pgx.Conn) error {
+		registerIDCodec(conn.TypeMap())
+		return nil
+	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, wrap("connect database", err)
@@ -835,7 +839,7 @@ func parseEnvFilter(raw []string) (names []string, all, prod bool) {
 	return names, false, prod
 }
 
-var assigneeIDRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+var assigneeIDRe = regexp.MustCompile(`^[1-9][0-9]*$`)
 
 const (
 	defaultIssuePageSize = 25

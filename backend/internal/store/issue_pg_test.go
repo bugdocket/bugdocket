@@ -444,7 +444,7 @@ func TestAssignAndMoveIssue(t *testing.T) {
 	if who.AssigneeID != eng.ID || who.AssigneeEmail != eng.Email {
 		t.Fatalf("unassign detail %+v", who)
 	}
-	bogus := "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+	bogus := "999999"
 	if _, _, err := in.store.AssignIssue(in.ctx, in.user, "APP-1", &bogus); !errors.Is(err, ErrBadRequest) {
 		t.Fatalf("bad assignee: %v", err)
 	}

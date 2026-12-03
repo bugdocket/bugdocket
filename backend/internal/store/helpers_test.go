@@ -47,17 +47,17 @@ func TestParseAssigneeFilter(t *testing.T) {
 		t.Fatalf("empty: %v %v", ids, unassigned)
 	}
 	ids, unassigned = parseAssigneeFilter([]string{
-		"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+		"12",
 		"unassigned",
-		"not-a-uuid",
-		"AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
-		" bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb ",
+		"not-an-id",
+		"00000000-0000-0000-0000-000000000001",
+		" 34 ",
 	})
-	if !unassigned || len(ids) != 2 || ids[0] != "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" || ids[1] != "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb" {
+	if !unassigned || len(ids) != 2 || ids[0] != "12" || ids[1] != "34" {
 		t.Fatalf("mixed: %v unassigned=%v", ids, unassigned)
 	}
-	ids, unassigned = parseAssigneeFilter([]string{"unassigned,cccccccc-cccc-cccc-cccc-cccccccccccc"})
-	if !unassigned || len(ids) != 1 {
+	ids, unassigned = parseAssigneeFilter([]string{"unassigned,56"})
+	if !unassigned || len(ids) != 1 || ids[0] != "56" {
 		t.Fatalf("csv: %v unassigned=%v", ids, unassigned)
 	}
 }

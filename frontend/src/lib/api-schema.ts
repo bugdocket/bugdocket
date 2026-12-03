@@ -743,9 +743,7 @@ export interface components {
             id: string;
         };
         User: {
-            /** Format: uuid */
             id: string;
-            /** Format: uuid */
             organisation_id: string;
             email: string;
             name: string;
@@ -761,7 +759,6 @@ export interface components {
             new_password?: string;
         };
         APIToken: {
-            /** Format: uuid */
             id: string;
             name: string;
             token_prefix: string;
@@ -804,10 +801,8 @@ export interface components {
             user: components["schemas"]["User"];
         };
         Organisation: {
-            /** Format: uuid */
             id: string;
             name: string;
-            /** Format: uuid */
             default_project_id?: string | null;
             linear_api_key?: string | null;
             linear_team_id?: string | null;
@@ -831,7 +826,6 @@ export interface components {
             slack_notify_muted?: boolean;
         };
         UserAdmin: {
-            /** Format: uuid */
             id: string;
             name: string;
             email: string;
@@ -851,7 +845,6 @@ export interface components {
             team_ids?: string[];
         };
         Invite: {
-            /** Format: uuid */
             id: string;
             email: string;
             /** @enum {string} */
@@ -881,7 +874,6 @@ export interface components {
             password: string;
         };
         Team: {
-            /** Format: uuid */
             id: string;
             name: string;
             slug: string;
@@ -901,12 +893,10 @@ export interface components {
             archived?: boolean;
         };
         Project: {
-            /** Format: uuid */
             id: string;
             name: string;
             slug: string;
             key: string;
-            /** Format: uuid */
             team_id: string;
             team_name: string;
             is_default: boolean;
@@ -938,7 +928,6 @@ export interface components {
             archived?: boolean;
         };
         IngestKey: {
-            /** Format: uuid */
             id: string;
             name: string;
             dsn_id: number;
@@ -980,10 +969,8 @@ export interface components {
             all: components["schemas"]["RuleCondition"][];
         };
         RoutingRule: {
-            /** Format: uuid */
             id: string;
             name: string;
-            /** Format: uuid */
             project_id: string;
             project_name: string;
             position: number;
@@ -1040,10 +1027,8 @@ export interface components {
             page_size: number;
         };
         Issue: {
-            /** Format: uuid */
             id: string;
             public_id: string;
-            /** Format: uuid */
             project_id?: string | null;
             project_name?: string | null;
             project_key?: string | null;
@@ -1233,7 +1218,6 @@ export interface components {
             distinct: number;
         };
         HistoryEntry: {
-            /** Format: uuid */
             id: string;
             /** @enum {string} */
             kind: "first_seen" | "resolved" | "unresolved" | "muted" | "unmuted" | "regression" | "assigned" | "unassigned" | "moved" | "archived" | "unarchived";
@@ -1270,9 +1254,7 @@ export interface components {
         IssuePatch: {
             /** @enum {string} */
             status?: "open" | "muted" | "resolved" | "archived";
-            /** Format: uuid */
             assignee_id?: string | null;
-            /** Format: uuid */
             project_id?: string | null;
             /**
              * Format: date-time
@@ -1321,7 +1303,6 @@ export interface components {
             daily: components["schemas"]["TrendBucket"][];
         };
         DashboardProject: {
-            /** Format: uuid */
             id?: string | null;
             key?: string | null;
             name: string;
@@ -1331,7 +1312,6 @@ export interface components {
             archived: number;
         };
         DashboardAssignee: {
-            /** Format: uuid */
             id?: string | null;
             name: string;
             email?: string | null;
@@ -1340,7 +1320,6 @@ export interface components {
             count: number;
         };
         Person: {
-            /** Format: uuid */
             id: string;
             name: string;
             email: string;
@@ -2525,7 +2504,7 @@ export interface operations {
                 env?: string[];
                 /** @description Repeat for multiple keys (APP, PAY). `unassigned` includes issues with no project. Empty means all. */
                 project?: string[];
-                /** @description Repeat for multiple people. User uuid, or `unassigned` for issues with no assignee. */
+                /** @description Repeat for multiple people. User id, or `unassigned` for issues with no assignee. */
                 assignee?: string[];
                 /** @description 1-based page. Defaults to 1. */
                 page?: number;
