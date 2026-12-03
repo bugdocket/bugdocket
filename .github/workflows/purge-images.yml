@@ -1,0 +1,27 @@
+name: Purge images
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete every container version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ids=$(gh api --paginate "orgs/${GITHUB_REPOSITORY_OWNER}/packages/container/${GITHUB_REPOSITORY#*/}/versions" --jq '.[].id')
+          if [ -z "$ids" ]; then
+            echo "no package versions"
+            exit 0
+          fi
+          for id in $ids; do
+            echo "delete version $id"
+            gh api --method DELETE "orgs/${GITHUB_REPOSITORY_OWNER}/packages/container/${GITHUB_REPOSITORY#*/}/versions/${id}"
+          done
