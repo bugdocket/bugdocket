@@ -160,10 +160,8 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 	issueHandled := parsed.Handled != nil && *parsed.Handled
 	now := time.Now().UTC()
 	out.TS = now
-	if parsed.Timestamp != "" {
-		if t, parseErr := time.Parse(time.RFC3339Nano, parsed.Timestamp); parseErr == nil {
-			out.TS = t
-		}
+	if t, ok := grouping.EventTime(parsed.Raw["timestamp"]); ok {
+		out.TS = t
 	}
 
 	handled, mutedUntil, found, err := lockIssue(ctx, tx, orgID, projectID, fp, &out)
@@ -287,7 +285,7 @@ func touchIssue(ctx context.Context, tx pgx.Tx, out upsertState, handled bool, m
 				WHEN coalesce(last_release, '') IS NOT DISTINCT FROM $2 THEN count_in_current_release + 1
 				ELSE 1
 			END,
-			last_seen = $3,
+			last_seen = GREATEST(last_seen, $3),
 			last_release = COALESCE($4, last_release),
 			last_environment = COALESCE($5, last_environment),
 			environments = CASE

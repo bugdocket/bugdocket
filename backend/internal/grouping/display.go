@@ -110,6 +110,19 @@ func DisplayFromParsed(p ParsedEvent) DisplayEvent {
 		Exceptions:  parseExceptions(m["exception"]),
 		Payload:     m,
 	}
+	if !hasDisplayFrames(d.Exceptions) {
+		if extra := parseDisplayFrames(frameList(fallbackStack(m))); len(extra) > 0 {
+			if len(d.Exceptions) == 0 {
+				d.Exceptions = []DisplayException{{
+					Type:   p.ExceptionType,
+					Value:  p.Message,
+					Frames: extra,
+				}}
+			} else {
+				d.Exceptions[len(d.Exceptions)-1].Frames = extra
+			}
+		}
+	}
 	if d.Culprit == "" {
 		d.Culprit = str(m["culprit"])
 	}
@@ -188,39 +201,51 @@ func DeducedTags(p ParsedEvent) map[string]string {
 }
 
 func parseExceptions(v any) []DisplayException {
-	root, ok := v.(map[string]any)
-	if !ok {
+	records := exceptionRecords(v)
+	if len(records) == 0 {
 		return nil
 	}
-	values, ok := root["values"].([]any)
-	if !ok {
-		return nil
-	}
-	out := make([]DisplayException, 0, len(values))
-	for _, item := range values {
-		em, ok := item.(map[string]any)
-		if !ok {
-			continue
-		}
+	out := make([]DisplayException, 0, len(records))
+	for _, em := range records {
 		ex := DisplayException{
 			Type:   str(em["type"]),
 			Value:  str(em["value"]),
 			Module: str(em["module"]),
+		}
+		if ex.Type == "" {
+			ex.Type = mechanismType(em)
 		}
 		if mech, ok := em["mechanism"].(map[string]any); ok {
 			if h, ok := mech["handled"].(bool); ok {
 				ex.Handled = &h
 			}
 		}
-		if st, ok := em["stacktrace"].(map[string]any); ok {
-			ex.Frames = parseDisplayFrames(st["frames"])
-		}
+		ex.Frames = parseDisplayFrames(frameList(em["stacktrace"]))
 		if ex.Frames == nil {
 			ex.Frames = []DisplayFrame{}
 		}
 		out = append(out, ex)
 	}
 	return out
+}
+
+func frameList(v any) any {
+	if m, ok := v.(map[string]any); ok {
+		return m["frames"]
+	}
+	if _, ok := v.([]any); ok {
+		return v
+	}
+	return nil
+}
+
+func hasDisplayFrames(ex []DisplayException) bool {
+	for _, e := range ex {
+		if len(e.Frames) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func parseDisplayFrames(v any) []DisplayFrame {
@@ -308,7 +333,7 @@ func parseBreadcrumbs(v any) []DisplayBreadcrumb {
 			continue
 		}
 		b := DisplayBreadcrumb{
-			Timestamp: stringify(bm["timestamp"]),
+			Timestamp: eventTimeText(bm["timestamp"]),
 			Type:      str(bm["type"]),
 			Category:  str(bm["category"]),
 			Level:     str(bm["level"]),
@@ -353,17 +378,17 @@ func stringMap(v any) map[string]string {
 	switch t := v.(type) {
 	case map[string]any:
 		for k, val := range t {
-			out[k] = stringify(val)
+			out[k] = fieldString(val)
 		}
 	case []any:
 		for _, item := range t {
 			switch pair := item.(type) {
 			case []any:
 				if len(pair) >= 2 {
-					out[stringify(pair[0])] = stringify(pair[1])
+					out[stringify(pair[0])] = fieldString(pair[1])
 				}
 			case map[string]any:
-				out[str(pair["key"])] = stringify(pair["value"])
+				out[str(pair["key"])] = fieldString(pair["value"])
 			}
 		}
 	}

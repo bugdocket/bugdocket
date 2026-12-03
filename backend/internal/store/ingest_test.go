@@ -10,6 +10,105 @@ import (
 	"time"
 )
 
+func TestIngestAcceptsSampleShapes(t *testing.T) {
+	in := setupInstall(t)
+	when := time.Now().UTC().Add(-48 * time.Hour).Truncate(time.Second)
+	in.ingest(eventJSON(t, map[string]any{
+		"timestamp": float64(when.Unix()),
+		"exception": []any{map[string]any{
+			"type":  "*errors.errorString",
+			"value": "error connecting to job database",
+			"stacktrace": map[string]any{"frames": []any{
+				map[string]any{"filename": "main.go", "function": "main", "in_app": true},
+			}},
+		}},
+	}))
+	in.ingest([]byte(`{"platform":"java","level":"error","message":{"formatted":"videos timed out"},"timestamp":"` + when.Format(time.RFC3339Nano) + `"}`))
+	in.ingest([]byte(`{"platform":"python","level":"info","message":"capture_message attach_stacktrace","threads":{"values":[{"current":true,"stacktrace":{"frames":[{"filename":"probe.py","function":"main","in_app":true}]}}]}}`))
+
+	issues := in.listQuery(IssueListQuery{Statuses: []string{"open"}, Envs: []string{"all"}, Page: 1, PageSize: 100}).Items
+	if len(issues) != 3 {
+		t.Fatalf("issues %d", len(issues))
+	}
+	var goIssue Issue
+	var foundMsg, foundStack bool
+	for _, iss := range issues {
+		if iss.ExceptionType != nil && *iss.ExceptionType == "*errors.errorString" {
+			goIssue = iss
+		}
+		d := in.detail(iss.PublicID)
+		if d.Event == nil {
+			t.Fatalf("%s has no event", iss.PublicID)
+		}
+		if d.Event.Message == "videos timed out" {
+			foundMsg = true
+		}
+		if len(d.Event.Exceptions) == 1 && len(d.Event.Exceptions[0].Frames) == 1 && d.Event.Exceptions[0].Frames[0].Filename == "probe.py" {
+			foundStack = true
+		}
+	}
+	if goIssue.PublicID == "" {
+		t.Fatal("missing go exception")
+	}
+	if d := when.Sub(goIssue.LastSeen); d < -time.Second || d > time.Second {
+		t.Fatalf("unix timestamp last_seen %s want %s", goIssue.LastSeen, when)
+	}
+	detail := in.detail(goIssue.PublicID)
+	if detail.Event == nil || len(detail.Event.Exceptions) != 1 || detail.Event.Exceptions[0].Frames[0].Filename != "main.go" {
+		t.Fatalf("go frames %#v", detail.Event)
+	}
+	if !foundMsg || !foundStack {
+		t.Fatalf("message %v stack %v", foundMsg, foundStack)
+	}
+}
+
+func TestIngestKeepsEventWithNullByte(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, map[string]any{
+		"exception": exceptionValues("Exception", "class@anonymous\x00dummy.php"),
+	}))
+	issues := in.list("open", "", nil, nil)
+	if len(issues) != 1 || issues[0].Count != 1 {
+		t.Fatalf("issues %#v", issues)
+	}
+}
+
+func TestIngestIgnoresUnstorableTimestamp(t *testing.T) {
+	in := setupInstall(t)
+	before := time.Now().UTC().Add(-time.Minute)
+	in.ingest(eventJSON(t, map[string]any{
+		"timestamp": 1e12,
+		"exception": exceptionValues("HugeTime", "future"),
+	}))
+	in.ingest(eventJSON(t, map[string]any{
+		"timestamp": 1e15,
+		"exception": exceptionValues("HugeTime", "overflow"),
+	}))
+	issues := in.listQuery(IssueListQuery{Statuses: []string{"open"}, Envs: []string{"all"}, Page: 1, PageSize: 100}).Items
+	if len(issues) != 2 {
+		t.Fatalf("issues %d", len(issues))
+	}
+	for _, iss := range issues {
+		if iss.LastSeen.Before(before) || iss.LastSeen.Year() > 9999 {
+			t.Fatalf("last_seen %s", iss.LastSeen)
+		}
+	}
+}
+
+func TestIngestLastSeenDoesNotMoveBackward(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, nil))
+	old := time.Now().UTC().Add(-48 * time.Hour).Truncate(time.Second)
+	in.ingest(eventJSON(t, map[string]any{"timestamp": float64(old.Unix())}))
+	issues := in.list("open", "", nil, nil)
+	if len(issues) != 1 || issues[0].Count != 2 {
+		t.Fatalf("issues %#v", issues)
+	}
+	if issues[0].LastSeen.Before(time.Now().UTC().Add(-time.Hour)) {
+		t.Fatalf("last_seen moved backward to %s", issues[0].LastSeen)
+	}
+}
+
 func TestIngestGroupsAndAllocatesShortIDs(t *testing.T) {
 	in := setupInstall(t)
 	in.ingest(eventJSON(t, nil))
