@@ -1,6 +1,9 @@
 package grouping
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestNormaliseMessage(t *testing.T) {
 	t.Parallel()
@@ -104,5 +107,134 @@ func TestDisplayFromPayload(t *testing.T) {
 	}
 	if len(d.Exceptions[0].Frames) != 1 || d.Exceptions[0].Frames[0].Lineno == nil || *d.Exceptions[0].Frames[0].Lineno != 10 {
 		t.Fatalf("frames %#v", d.Exceptions[0].Frames)
+	}
+}
+
+func TestParseSentryEventSampleShapes(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		raw     string
+		typ     string
+		message string
+		culprit string
+	}{
+		{
+			name:    "exception list",
+			raw:     `{"exception":[{"type":"*errors.errorString","value":"job database","stacktrace":{"frames":[{"filename":"main.go","function":"main","in_app":true}]}}]}`,
+			typ:     "*errors.errorString",
+			message: "job database",
+			culprit: "main.go in main",
+		},
+		{
+			name:    "message object",
+			raw:     `{"message":{"formatted":"videos timed out"}}`,
+			typ:     "Error",
+			message: "videos timed out",
+		},
+		{
+			name:    "logentry string",
+			raw:     `{"logentry":"plain log","exception":[{"type":"T","value":"v"}]}`,
+			typ:     "T",
+			message: "plain log",
+		},
+		{
+			name:    "top-level stacktrace",
+			raw:     `{"message":"task failed","stacktrace":{"frames":[{"filename":"typo3.php","function":"run","in_app":true}]}}`,
+			typ:     "Error",
+			message: "task failed",
+			culprit: "typo3.php in run",
+		},
+		{
+			name:    "thread stack",
+			raw:     `{"message":"hello","threads":{"values":[{"current":true,"stacktrace":{"frames":[{"filename":"probe.py","function":"main","in_app":true}]}}]}}`,
+			typ:     "Error",
+			message: "hello",
+			culprit: "probe.py in main",
+		},
+		{
+			name:    "mechanism type",
+			raw:     `{"exception":{"values":[{"mechanism":{"type":"NSError"},"stacktrace":{"frames":[{"filename":"app.m","function":"main","in_app":true}]}}]}}`,
+			typ:     "NSError",
+			message: "NSError",
+			culprit: "app.m in main",
+		},
+		{
+			name:    "null frames",
+			raw:     `{"exception":{"values":[{"type":"E","value":"v","stacktrace":{"frames":null}}]}}`,
+			typ:     "E",
+			message: "v",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p, err := ParseSentryEvent([]byte(tc.raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p.ExceptionType != tc.typ || p.Message != tc.message || p.Culprit != tc.culprit {
+				t.Fatalf("type %q message %q culprit %q", p.ExceptionType, p.Message, p.Culprit)
+			}
+		})
+	}
+}
+
+func TestParseSentryEventFingerprintInt(t *testing.T) {
+	t.Parallel()
+	raw := []byte(`{"fingerprint":["celery",123,"sentry.tasks.store.process_event"],"exception":{"values":[{"type":"E","value":"v"}]}}`)
+	p, err := ParseSentryEvent(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.CustomFingerprint) != 3 || p.CustomFingerprint[1] != "123" {
+		t.Fatalf("fingerprint %#v", p.CustomFingerprint)
+	}
+}
+
+func TestEventTime(t *testing.T) {
+	t.Parallel()
+	rfc, ok := EventTime("2024-12-12T16:19:37.131907238Z")
+	if !ok || !rfc.Equal(time.Date(2024, 12, 12, 16, 19, 37, 131907238, time.UTC)) {
+		t.Fatalf("rfc3339 %s ok=%v", rfc, ok)
+	}
+	unix, ok := EventTime(1726558445.5)
+	want := time.Unix(1726558445, 5e8).UTC()
+	if !ok || !unix.Equal(want) {
+		t.Fatalf("unix %s want %s", unix, want)
+	}
+	fromStr, ok := EventTime("1726558445.5")
+	if !ok || !fromStr.Equal(want) {
+		t.Fatalf("numeric string %s", fromStr)
+	}
+	if _, ok := EventTime(""); ok {
+		t.Fatal("empty string should be missing")
+	}
+	if _, ok := EventTime(nil); ok {
+		t.Fatal("nil should be missing")
+	}
+}
+
+func TestDisplaySampleShapes(t *testing.T) {
+	t.Parallel()
+	list, err := DisplayFromPayload([]byte(`{"exception":[{"type":"*errors.errorString","value":"job database","stacktrace":{"frames":[{"filename":"main.go","function":"main","in_app":true}]}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Exceptions) != 1 || len(list.Exceptions[0].Frames) != 1 || list.Exceptions[0].Frames[0].Filename != "main.go" {
+		t.Fatalf("exception list %#v", list.Exceptions)
+	}
+	thread, err := DisplayFromPayload([]byte(`{"message":"hello","threads":{"values":[{"current":true,"stacktrace":{"frames":[{"filename":"probe.py","function":"main","in_app":true}]}}]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(thread.Exceptions) != 1 || thread.Exceptions[0].Frames[0].Filename != "probe.py" || thread.Exceptions[0].Value != "hello" {
+		t.Fatalf("thread stack %#v", thread.Exceptions)
+	}
+	headers, err := DisplayFromPayload([]byte(`{"exception":{"values":[{"type":"E","value":"v"}]},"request":{"method":"GET","url":"http://example.test/","headers":{"Accept":["text/html","application/json"]}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if headers.Request == nil || headers.Request.Headers["Accept"] != "text/html, application/json" {
+		t.Fatalf("headers %#v", headers.Request)
 	}
 }
