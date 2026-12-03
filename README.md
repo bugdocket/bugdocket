@@ -1,6 +1,6 @@
 # bugdocket
 
-Self-hosted error tracker. Source-available under the [PolyForm Shield License 1.0.0](LICENSE): you may run it to track your own applications; you may not use it to provide a competing error tracker, including a hosted one. This is not an OSI open-source licence.
+Self-hosted error tracker. Open source under the [MIT License](LICENSE).
 
 Paste a DSN into a Sentry client SDK. The first exception is an issue: grouped, counted, with a release and a stack, in a state you can mute, resolve, or assign. bugdocket does not store traces, replays, or logs. It is not affiliated with Functional Software, Inc. (Sentry).
 
