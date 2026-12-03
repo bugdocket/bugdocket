@@ -1,12 +1,10 @@
 # Contributing
 
 By opening a pull request or otherwise submitting a patch, you license your
-contribution under the same PolyForm Shield License 1.0.0 that covers this
-repository (see [LICENSE](LICENSE)). Do not submit code you cannot offer on
-those terms.
+contribution under the MIT License that covers this repository (see
+[LICENSE](LICENSE)). Do not submit code you cannot offer on those terms.
 
-This is source-available software, not OSI open source. Do not describe a
-fork as “bugdocket” ([TRADEMARK.md](TRADEMARK.md)).
+Do not describe a fork as “bugdocket” ([TRADEMARK.md](TRADEMARK.md)).
 
 ## Commits
 

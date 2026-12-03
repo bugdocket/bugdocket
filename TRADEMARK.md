@@ -2,8 +2,8 @@
 
 “bugdocket” and the bugdocket favicon are trademarks of Nick Melis.
 
-The PolyForm Shield License 1.0.0 covers the software. It does **not** grant
-permission to use the bugdocket name, logo, or other marks.
+The MIT License covers the software. It does **not** grant permission to use
+the bugdocket name, logo, or other marks.
 
 ## Permitted
 

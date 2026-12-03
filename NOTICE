@@ -1,6 +1,3 @@
-Required Notice: Copyright 2026 Nick Melis
-Licensor Line of Business: hosted error tracking
-
 Third-party software
 --------------------
 
@@ -24,4 +21,4 @@ Linear is a trademark of Linear Orbit, Inc. Storing a Linear API key does not
 imply affiliation or endorsement.
 
 The bugdocket name and mark are described in TRADEMARK.md. They are not
-licensed under PolyForm Shield.
+licensed under the MIT License.
