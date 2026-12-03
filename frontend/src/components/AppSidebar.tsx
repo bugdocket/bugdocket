@@ -47,7 +47,7 @@ export function AppSidebar({
         <Link
           to="/dashboard"
           aria-label="bugdocket"
-          className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sidebar-foreground group-data-[collapsible=icon]:px-0"
+          className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sidebar-foreground group-data-[collapsible=icon]:px-0"
         >
           <BrandMark />
           <span className="truncate text-xl font-semibold tracking-tight group-data-[collapsible=icon]:hidden">

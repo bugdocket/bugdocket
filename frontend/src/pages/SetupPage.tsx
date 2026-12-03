@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
+import { BrandMark } from '@/components/BrandMark'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -41,8 +42,11 @@ export function SetupPage() {
 
   return (
     <div className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-4">
-      <h1 className="mb-2 font-semibold tracking-tight">bugdocket</h1>
-      <p className="mb-6 text-sm text-muted-foreground">
+      <div className="mb-2 flex items-center justify-center gap-1.5 text-primary dark:text-foreground">
+        <BrandMark tone="page" />
+        <h1 className="text-xl font-semibold tracking-tight">bugdocket</h1>
+      </div>
+      <p className="mb-6 text-center text-sm text-muted-foreground">
         Your name and a new password, then the first team and project.
       </p>
       <Card>
