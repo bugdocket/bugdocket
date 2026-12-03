@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Bugdocket">
+  <rect width="1024" height="1024" rx="152" fill="#1f3a5f"/>
+  <path fill="#1f3a5f" d="M152 128H421L896 603V872A24 24 0 0 1 872 896H152A24 24 0 0 1 128 872V152A24 24 0 0 1 152 128Z"/>
+  <path fill="#c45c26" d="M602 128H872A24 24 0 0 1 896 152V422L602 128Z"/>
+</svg>

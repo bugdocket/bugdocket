@@ -9,28 +9,17 @@ export function BrandMark({
 }) {
   const page = tone === 'page'
   return (
-    <svg
-      viewBox="83 71 196 196"
-      width={22}
-      height={22}
-      aria-hidden
-      className={cn('size-[22px] shrink-0', className)}
-    >
-      <path
-        d="M118 78h92l62 62v92a28 28 0 0 1-28 28H118a28 28 0 0 1-28-28V106a28 28 0 0 1 28-28z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={14}
-        strokeLinejoin="round"
-        strokeLinecap="round"
+    <span className={cn('inline-grid size-[22px] shrink-0', className)} aria-hidden>
+      <img
+        src="/logo-light.svg"
+        alt=""
+        className={cn('col-start-1 row-start-1 size-full', page ? 'dark:hidden' : 'hidden')}
       />
-      <path
-        d="M210 78l62 62H210z"
-        className={page ? 'fill-none stroke-current' : 'fill-accent'}
-        strokeWidth={page ? 14 : undefined}
-        strokeLinejoin="round"
-        strokeLinecap="round"
+      <img
+        src="/logo-dark.svg"
+        alt=""
+        className={cn('col-start-1 row-start-1 size-full', page ? 'hidden dark:block' : 'block')}
       />
-    </svg>
+    </span>
   )
 }

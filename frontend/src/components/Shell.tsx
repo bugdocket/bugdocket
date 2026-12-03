@@ -21,7 +21,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <SidebarInset className="min-w-0 overflow-auto">
           <div className="flex h-12 items-center gap-2 border-b border-border px-3 md:hidden">
             <SidebarTrigger />
-            <Link to="/dashboard" className="flex min-w-0 items-center gap-2 text-foreground">
+            <Link to="/dashboard" className="flex min-w-0 items-center gap-1.5 text-primary dark:text-foreground">
               <BrandMark tone="page" />
               <span className="truncate text-xl font-semibold tracking-tight">bugdocket</span>
             </Link>

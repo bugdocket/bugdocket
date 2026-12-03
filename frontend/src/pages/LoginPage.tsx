@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
+import { BrandMark } from '@/components/BrandMark'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -26,7 +27,10 @@ export function LoginPage() {
 
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4">
-      <h1 className="mb-6 font-semibold tracking-tight">bugdocket</h1>
+      <div className="mb-6 flex items-center justify-center gap-1.5 text-primary dark:text-foreground">
+        <BrandMark tone="page" />
+        <h1 className="text-xl font-semibold tracking-tight">bugdocket</h1>
+      </div>
       <Card>
         <form
           className="grid gap-3"
