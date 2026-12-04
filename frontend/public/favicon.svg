@@ -2,4 +2,6 @@
   <rect width="1024" height="1024" rx="152" fill="#1f3a5f"/>
   <path fill="#1f3a5f" d="M152 128H421L896 603V872A24 24 0 0 1 872 896H152A24 24 0 0 1 128 872V152A24 24 0 0 1 152 128Z"/>
   <path fill="#c45c26" d="M602 128H872A24 24 0 0 1 896 152V422L602 128Z"/>
+  <rect x="254" y="448" width="312" height="128" rx="64" fill="#c45c26"/>
+  <rect x="254" y="658" width="528" height="128" rx="64" fill="#c45c26"/>
 </svg>
