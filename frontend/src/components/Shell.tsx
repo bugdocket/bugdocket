@@ -23,7 +23,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <SidebarTrigger />
             <Link to="/dashboard" className="flex min-w-0 items-center gap-1.5 text-primary dark:text-foreground">
               <BrandMark tone="page" />
-              <span className="truncate text-xl font-semibold tracking-tight">bugdocket</span>
+              <span className="truncate text-[22px] leading-7 font-semibold tracking-tight">bugdocket</span>
             </Link>
           </div>
           <div className="min-w-0 p-6">{children}</div>
