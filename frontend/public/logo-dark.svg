@@ -1,4 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Bugdocket">
   <path fill="#ffffff" fill-rule="evenodd" d="M152 0H872A152 152 0 0 1 1024 152V872A152 152 0 0 1 872 1024H152A152 152 0 0 1 0 872V152A152 152 0 0 1 152 0ZM152 128H421L896 603V872A24 24 0 0 1 872 896H152A24 24 0 0 1 128 872V152A24 24 0 0 1 152 128Z"/>
   <path fill="#c45c26" d="M602 128H872A24 24 0 0 1 896 152V422L602 128Z"/>
+  <rect x="254" y="448" width="312" height="128" rx="64" fill="#ffffff"/>
+  <rect x="254" y="658" width="528" height="128" rx="64" fill="#ffffff"/>
 </svg>
