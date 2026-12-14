@@ -96,6 +96,8 @@ docker run --rm -p 8080:8080 -e DATABASE_URL -e SECRET_KEY -e PUBLIC_URL=http://
 
 The manual Release workflow publishes a GitHub Release and `ghcr.io/bugdocket/bugdocket` (`:latest` and `:vX.Y.Z`) for `linux/amd64` and `linux/arm64`.
 
+[bugdocket-compose](https://github.com/bugdocket/bugdocket-compose) runs that image with Postgres 17 and Caddy. The install guide is [www.bugdocket.com/docs/install-compose](https://www.bugdocket.com/docs/install-compose).
+
 Cloud (ECS or analogue): your own Postgres; `DATABASE_URL` and `SECRET_KEY`; `PUBLIC_URL=https://bugs.example.com` (the HTTPS name on the public load balancer); `FRONTEND_ORIGIN` only if the UI is a different HTTPS origin. Leave `TRUSTED_PROXIES` at the RFC1918 default unless the load balancer is not in those ranges.
 
 To keep error traffic on a private network, set `INGEST_LISTEN` (a second port on the task) and `INGEST_URL` (the private origin in front of that port). Point an internal load balancer at `INGEST_LISTEN` and do not publish that port on the public load balancer. Each ingest key is external (public listener), internal (private listener), or both. Existing keys stay external. An internal key is refused on the public listener even when the private port is not open.
