@@ -207,7 +207,7 @@ export function EventDetails({
         </IssuePanel>
       ) : null}
       {event.breadcrumbs?.length ? (
-        <IssuePanel title="Breadcrumbs" icon={ListTree} collapsible>
+        <IssuePanel title="Breadcrumbs" icon={ListTree} collapsible corner={false}>
           <ol className="grid gap-2">
             {event.breadcrumbs.map((b, i) => (
               <li key={i} className="border-l-2 border-border pl-3 font-mono text-xs">
@@ -240,7 +240,7 @@ function StackTracePanel({
 }) {
   const [open, setOpen] = useState(false)
   return (
-    <IssuePanel title="Stack trace" icon={List} collapsible open={open} onOpenChange={setOpen}>
+    <IssuePanel title="Stack trace" icon={List} collapsible open={open} onOpenChange={setOpen} corner={false}>
       {open ? <Stack key={eventId} exceptions={exceptions} /> : null}
     </IssuePanel>
   )
