@@ -261,8 +261,7 @@ function ProjectList({ rows }: { rows: DashboardProject[] }) {
   return (
     <div className="grid min-w-0 gap-3">
       <h3 className="text-sm font-medium">By project</h3>
-      <div className="relative min-w-0 overflow-hidden rounded-lg border border-border bg-card">
-        <CornerMark />
+      <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-card">
         {rows.map((p) => {
           const total = projectTotal(p)
           return (
@@ -308,8 +307,7 @@ function AssigneeList({ rows }: { rows: DashboardAssignee[] }) {
   return (
     <div className="grid min-w-0 gap-3">
       <h3 className="text-sm font-medium">Assigned (open issues)</h3>
-      <div className="relative min-w-0 overflow-hidden rounded-lg border border-border bg-card">
-        <CornerMark />
+      <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-card">
         {rows.map((a) => (
           <button
             key={a.id ?? 'unassigned'}

@@ -119,7 +119,7 @@ describe('DashboardPage', () => {
     expect(screen.getByLabelText('Events ingested per day, last 30 days')).toBeInTheDocument()
     expect(screen.getByText('PAY')).toBeInTheDocument()
     expect(screen.getByText('Alice')).toBeInTheDocument()
-    expect(container.getElementsByClassName('corner-mark')).toHaveLength(11)
+    expect(container.getElementsByClassName('corner-mark')).toHaveLength(9)
     expect(screen.getByTitle('Alice')).toHaveAttribute('src', '/api/users/u1/avatar')
     expect(screen.getByText('Engineering')).toBeInTheDocument()
   })
