@@ -162,6 +162,8 @@ func (s *Store) dashboardIngest(ctx context.Context, user User, w ingestWindows,
 		w.prevWeekStart, w.prevWeekEnd,
 		w.prevMonthStart, w.prevMonthEnd,
 	)
+	// The oldest counter starts at the previous month. Bounding the scan there
+	// lets events_org_received_idx stop, instead of reading every event.
 	return s.pool.QueryRow(ctx, `
 		SELECT
 			count(*) FILTER (WHERE e.received_at >= $`+itoa(n+1)+`),
@@ -171,7 +173,8 @@ func (s *Store) dashboardIngest(ctx context.Context, user User, w ingestWindows,
 			count(*) FILTER (WHERE e.received_at >= $`+itoa(n+3)+`),
 			count(*) FILTER (WHERE e.received_at >= $`+itoa(n+8)+` AND e.received_at < $`+itoa(n+9)+`)
 		FROM events e
-		WHERE `+cond, args...).Scan(
+		WHERE `+cond+`
+			AND e.received_at >= $`+itoa(n+8), args...).Scan(
 		&out.Ingested.Today, &out.Ingested.TodayPrev,
 		&out.Ingested.ThisWeek, &out.Ingested.ThisWeekPrev,
 		&out.Ingested.ThisMonth, &out.Ingested.ThisMonthPrev,
