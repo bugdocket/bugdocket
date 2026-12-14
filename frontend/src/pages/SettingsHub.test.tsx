@@ -9,7 +9,7 @@ vi.mock('@tanstack/react-router', () => ({
 
 describe('SettingsHub', () => {
   it('groups settings into categorized cards', () => {
-    render(<SettingsHub />)
+    const { container } = render(<SettingsHub />)
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Workspace' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Directory' })).toBeInTheDocument()
@@ -21,5 +21,6 @@ describe('SettingsHub', () => {
     expect(screen.getByRole('link', { name: /^People/ })).toHaveAttribute('href', '/settings/people')
     expect(screen.getByRole('link', { name: /^Ingest keys/ })).toHaveAttribute('href', '/settings/ingest')
     expect(screen.getByRole('link', { name: /^Routing/ })).toHaveAttribute('href', '/settings/rules')
+    expect(container.getElementsByClassName('corner-mark')).toHaveLength(7)
   })
 })
