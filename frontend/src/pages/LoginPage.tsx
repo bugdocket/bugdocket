@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { BrandMark } from '@/components/BrandMark'
+import { CornerMark } from '@/components/CornerMark'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -31,7 +32,8 @@ export function LoginPage() {
         <BrandMark tone="page" />
         <h1 className="text-xl font-semibold tracking-tight">bugdocket</h1>
       </div>
-      <Card>
+      <Card className="relative">
+        <CornerMark />
         <form
           className="grid gap-3"
           onSubmit={(e) => {

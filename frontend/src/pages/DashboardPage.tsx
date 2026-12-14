@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { ArrowDown, ArrowUp, Minus } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, XAxis } from 'recharts'
+import { CornerMark } from '@/components/CornerMark'
 import { PageToolbar } from '@/components/PageToolbar'
 import { Shell } from '@/components/Shell'
 import { StatusPill } from '@/components/StatusPill'
@@ -110,7 +111,8 @@ function IngestCard({
 }) {
   const { fill, pct, dir } = ingestCompare(value, prior)
   return (
-    <Card className="grid gap-3 p-4">
+    <Card className="relative grid gap-3 p-4">
+      <CornerMark />
       <p className="text-sm text-muted-foreground">{label}</p>
       <div className="grid gap-1">
         <p className="text-2xl font-semibold tracking-tight tabular-nums">{value.toLocaleString()}</p>
@@ -175,7 +177,8 @@ function IngestDelta({
 
 function IngestDailyChart({ days }: { days: TrendBucket[] }) {
   return (
-    <Card className="grid gap-3 p-4">
+    <Card className="relative grid gap-3 p-4">
+      <CornerMark />
       <p className="text-sm font-medium">Last 30 days</p>
       <ChartContainer
         config={ingestChartConfig}
@@ -230,10 +233,16 @@ function StatCard({
   )
   const box = 'grid gap-1 p-4'
   if (!to) {
-    return <Card className={box}>{inner}</Card>
+    return (
+      <Card className={cn('relative', box)}>
+        <CornerMark />
+        {inner}
+      </Card>
+    )
   }
   return (
-    <Card className="p-0">
+    <Card className="relative p-0">
+      <CornerMark />
       <button
         type="button"
         className={cn(box, 'w-full rounded-lg text-left hover:bg-muted/50')}
@@ -252,7 +261,8 @@ function ProjectList({ rows }: { rows: DashboardProject[] }) {
   return (
     <div className="grid min-w-0 gap-3">
       <h3 className="text-sm font-medium">By project</h3>
-      <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-card">
+      <div className="relative min-w-0 overflow-hidden rounded-lg border border-border bg-card">
+        <CornerMark />
         {rows.map((p) => {
           const total = projectTotal(p)
           return (
@@ -298,7 +308,8 @@ function AssigneeList({ rows }: { rows: DashboardAssignee[] }) {
   return (
     <div className="grid min-w-0 gap-3">
       <h3 className="text-sm font-medium">Assigned (open issues)</h3>
-      <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-card">
+      <div className="relative min-w-0 overflow-hidden rounded-lg border border-border bg-card">
+        <CornerMark />
         {rows.map((a) => (
           <button
             key={a.id ?? 'unassigned'}
