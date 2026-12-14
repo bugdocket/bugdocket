@@ -96,13 +96,7 @@ docker run --rm -p 8080:8080 -e DATABASE_URL -e SECRET_KEY -e PUBLIC_URL=http://
 
 The manual Release workflow publishes a GitHub Release and `ghcr.io/bugdocket/bugdocket` (`:latest` and `:vX.Y.Z`) for `linux/amd64` and `linux/arm64`.
 
-[`deploy/compose.yaml`](deploy/compose.yaml) runs that image with Postgres 17 and Caddy. Copy [`deploy/.env.example`](deploy/.env.example) to `deploy/.env`, set `SECRET_KEY`, `POSTGRES_PASSWORD`, `PUBLIC_URL`, and `SITE_ADDRESS`, then from `deploy/`:
-
-```bash
-docker compose up -d
-```
-
-The install guide is [www.bugdocket.com/docs/install-compose](https://www.bugdocket.com/docs/install-compose).
+[bugdocket-compose](https://github.com/bugdocket/bugdocket-compose) runs that image with Postgres 17 and Caddy. The install guide is [www.bugdocket.com/docs/install-compose](https://www.bugdocket.com/docs/install-compose).
 
 Cloud (ECS or analogue): your own Postgres; `DATABASE_URL` and `SECRET_KEY`; `PUBLIC_URL=https://bugs.example.com` (the HTTPS name on the public load balancer); `FRONTEND_ORIGIN` only if the UI is a different HTTPS origin. Leave `TRUSTED_PROXIES` at the RFC1918 default unless the load balancer is not in those ranges.
 
