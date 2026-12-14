@@ -103,7 +103,7 @@ describe('DashboardPage', () => {
 
   it('renders ingest and issue sections with click-through', async () => {
     vi.mocked(api.dashboard).mockResolvedValue(sampleDash())
-    renderPage()
+    const { container } = renderPage()
     expect(await screen.findByRole('heading', { name: 'Events ingested' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Issues' })).toBeInTheDocument()
     expect(screen.queryByText('Windows are UTC.')).not.toBeInTheDocument()
@@ -119,6 +119,7 @@ describe('DashboardPage', () => {
     expect(screen.getByLabelText('Events ingested per day, last 30 days')).toBeInTheDocument()
     expect(screen.getByText('PAY')).toBeInTheDocument()
     expect(screen.getByText('Alice')).toBeInTheDocument()
+    expect(container.getElementsByClassName('corner-mark')).toHaveLength(9)
     expect(screen.getByTitle('Alice')).toHaveAttribute('src', '/api/users/u1/avatar')
     expect(screen.getByText('Engineering')).toBeInTheDocument()
   })
@@ -134,8 +135,9 @@ describe('DashboardPage', () => {
 
   it('shows empty lists when there are no issues', async () => {
     vi.mocked(api.dashboard).mockResolvedValue(emptyDash())
-    renderPage()
+    const { container } = renderPage()
     expect(await screen.findAllByText('No issues yet.')).toHaveLength(2)
+    expect(container.getElementsByClassName('corner-mark')).toHaveLength(9)
     expect(screen.getByRole('button', { name: 'Open: 0 issues' })).toBeInTheDocument()
     expect(screen.getByLabelText('same as yesterday')).toBeInTheDocument()
     expect(screen.getByText('0 yesterday')).toBeInTheDocument()
