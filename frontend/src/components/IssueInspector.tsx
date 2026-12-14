@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { ArrowUpRight } from 'lucide-react'
+import { CornerMark } from '@/components/CornerMark'
 import { Button } from '@/components/ui/button'
 import { StatusPill } from '@/components/StatusPill'
 import { IssueActions } from '@/components/IssueActions'
@@ -19,7 +20,8 @@ export function IssueInspector({ issue, fromProject }: { issue: Issue; fromProje
   const frames = ex?.frames?.filter((f) => f.filename || f.abs_path).slice(-2) ?? []
 
   return (
-    <aside className="hidden w-60 shrink-0 rounded-lg border border-border bg-card p-3 md:block">
+    <aside className="relative hidden w-60 shrink-0 rounded-lg border border-border bg-card p-3 md:block">
+      <CornerMark />
       <p className="font-mono text-xs text-accent">{issue.public_id}</p>
       <h2 className="mt-1 text-sm font-semibold tracking-tight">{issue.title}</h2>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
