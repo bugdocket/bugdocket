@@ -79,7 +79,7 @@ function mockIssueApis(context: ContextGroup[] = [], extra: Partial<Issue> = {})
   vi.mocked(api.issueTags).mockResolvedValue([])
   vi.mocked(api.issueHistory).mockResolvedValue([])
   vi.mocked(api.projects).mockResolvedValue([])
-  vi.mocked(api.bootstrap).mockResolvedValue({ needs_setup: false, user: null })
+  vi.mocked(api.bootstrap).mockResolvedValue({ needs_setup: false, user: null, version: 'dev' })
 }
 
 function renderIssuePage(context: ContextGroup[] = [], extra: Partial<Issue> = {}) {

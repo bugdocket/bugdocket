@@ -14,7 +14,7 @@ Stuck, or the first issue showed up? [Ask here, I answer](https://github.com/bug
 
 ## Install
 
-Clone [bugdocket-compose](https://github.com/bugdocket/bugdocket-compose), set a secret, and start it. The image is [`ghcr.io/bugdocket/bugdocket`](https://github.com/bugdocket/bugdocket/pkgs/container/bugdocket). Pin the release tag.
+Clone [bugdocket-compose](https://github.com/bugdocket/bugdocket-compose), set a secret, and start it. The image is [`ghcr.io/bugdocket/bugdocket`](https://github.com/bugdocket/bugdocket/pkgs/container/bugdocket). Pin the release tag. The image records `VERSION` (default `dev`), and About and `/api/health` show it.
 
 The [quickstart](https://www.bugdocket.com/docs/quickstart/) goes from that file to the first issue. The [Compose guide](https://www.bugdocket.com/docs/install-compose/) is the same path in detail. A single container, AWS, and Google Cloud are under [Install](https://www.bugdocket.com/docs/install/).
 

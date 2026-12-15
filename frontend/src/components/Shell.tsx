@@ -17,6 +17,7 @@ export function Shell({ children }: { children: ReactNode }) {
           role={boot.data?.user?.role}
           user={boot.data?.user ?? undefined}
           avatarRev={boot.dataUpdatedAt}
+          version={boot.data?.version}
         />
         <SidebarInset className="min-w-0 overflow-auto">
           <div className="flex h-12 items-center gap-2 border-b border-border px-3 md:hidden">

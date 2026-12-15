@@ -15,6 +15,7 @@ import (
 	"bugdocket/internal/linear"
 	"bugdocket/internal/slack"
 	"bugdocket/internal/store"
+	"bugdocket/internal/version"
 )
 
 func main() {
@@ -26,6 +27,7 @@ func main() {
 }
 
 func run(log *slog.Logger) error {
+	log.Info("bugdocket", "version", version.Version)
 	dbURL, err := store.ResolveDatabaseURL()
 	if err != nil {
 		log.Error("database url", "err", err)
