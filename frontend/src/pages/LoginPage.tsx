@@ -53,6 +53,7 @@ export function LoginPage() {
           </Button>
         </form>
       </Card>
+      {boot.data?.version ? <p className="mt-4 text-center text-xs text-muted-foreground">{boot.data.version}</p> : null}
     </div>
   )
 }

@@ -17,6 +17,7 @@ import (
 	"bugdocket/internal/linear"
 	"bugdocket/internal/slack"
 	"bugdocket/internal/store"
+	"bugdocket/internal/version"
 
 	"github.com/gin-gonic/gin"
 )
@@ -216,7 +217,7 @@ func (s *Server) logRequests() gin.HandlerFunc {
 }
 
 func (s *Server) health(c *gin.Context) {
-	writeJSON(c, http.StatusOK, gin.H{"status": "ok"})
+	writeJSON(c, http.StatusOK, gin.H{"status": "ok", "version": version.Version})
 }
 
 func (s *Server) restrictUntilSetup() gin.HandlerFunc {
@@ -260,7 +261,7 @@ func (s *Server) bootstrap(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
-	body := gin.H{"needs_setup": needs, "user": nil}
+	body := gin.H{"needs_setup": needs, "user": nil, "version": version.Version}
 	if needs {
 		email, err := s.Store.SetupLoginEmail(c.Request.Context())
 		if err != nil {

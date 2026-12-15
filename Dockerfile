@@ -12,13 +12,14 @@ RUN npm run build
 
 FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS build
 ARG TARGETOS TARGETARCH
+ARG VERSION=dev
 WORKDIR /src
 RUN apk add --no-cache ca-certificates
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/ ./
 ENV CGO_ENABLED=0
-RUN GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /bugdocket ./cmd/server
+RUN GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X bugdocket/internal/version.Version=${VERSION}" -o /bugdocket ./cmd/server
 
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
