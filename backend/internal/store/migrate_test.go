@@ -33,6 +33,15 @@ func TestMigrateAppliesAllAndIsIdempotent(t *testing.T) {
 	if !hasColumn(t, url, "issues", "slack_ts") {
 		t.Fatal("expected issues.slack_ts after all migrations")
 	}
+	for _, name := range []string{
+		"events_org_received_idx",
+		"events_project_idx",
+		"events_routing_rule_idx",
+	} {
+		if !hasIndex(t, url, name) {
+			t.Fatalf("expected index %s", name)
+		}
+	}
 	if got, want := gooseVersion(t, url), latestMigrationVersion(t); got != want {
 		t.Fatalf("goose version %d, want %d", got, want)
 	}
@@ -119,6 +128,23 @@ func columnType(t *testing.T, url, table, column string) string {
 		t.Fatal(err)
 	}
 	return typ
+}
+
+func hasIndex(t *testing.T, url, name string) bool {
+	t.Helper()
+	db, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var n int
+	err = db.QueryRow(`
+		SELECT count(*) FROM pg_indexes
+		WHERE schemaname = 'public' AND indexname = $1`, name).Scan(&n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n == 1
 }
 
 func hasColumn(t *testing.T, url, table, column string) bool {

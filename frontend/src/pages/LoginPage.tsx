@@ -29,7 +29,7 @@ export function LoginPage() {
     <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4">
       <div className="mb-6 flex items-center justify-center gap-1.5 text-primary dark:text-foreground">
         <BrandMark tone="page" />
-        <h1 className="text-xl font-semibold tracking-tight">bugdocket</h1>
+        <h1 className="text-[22px] leading-7 font-semibold tracking-tight">bugdocket</h1>
       </div>
       <Card>
         <form
