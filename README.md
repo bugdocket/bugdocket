@@ -4,6 +4,8 @@ Self-hosted error tracker. Open source under the [MIT License](LICENSE).
 
 Paste a DSN into a Sentry client SDK. The first exception is an issue: grouped, counted, with a release and a stack, in a state you can mute, resolve, or assign. bugdocket does not store traces, replays, or logs. It is not affiliated with Functional Software, Inc. (Sentry).
 
+Stuck, or the first issue showed up? [Ask here, I answer](https://github.com/bugdocket/bugdocket/discussions/49).
+
 `make dev` starts a loopback-only Postgres container when `DATABASE_URL` is unset, and writes a local `SECRET_KEY` to `.local/secret_key` when that env is unset. Those are laptop helpers, not how you run the app in production. Production is: bring your own Postgres, set `DATABASE_URL` and `SECRET_KEY`, and set `PUBLIC_URL` to the HTTPS origin users hit (typically an ALB). Losing `SECRET_KEY` means re-entering Slack and Linear keys and rotating ingest DSNs.
 
 ## Run
