@@ -50,6 +50,7 @@ describe('ProjectSlackPage', () => {
   beforeEach(() => {
     vi.mocked(api.bootstrap).mockResolvedValue({
       needs_setup: false,
+      version: 'dev',
       user: {
         id: 'u1',
         organisation_id: 'o1',
