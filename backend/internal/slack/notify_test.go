@@ -169,11 +169,10 @@ func TestPostIssue(t *testing.T) {
 	if !strings.Contains(text, "New issue PAY-12") {
 		t.Fatalf("text %q", text)
 	}
-	raw, _ := json.Marshal(body["blocks"])
-	s := string(raw)
-	for _, want := range []string{"PAY-12", "Payments", "checkout", "production", "1.2.0", "cart.go:9", "Open in bugdocket"} {
+	s := cardJSON(t, body)
+	for _, want := range []string{"PAY-12", "Payments", "checkout", "production", "1.2.0", "cart.go:9", "Open in bugdocket", `"type":"button"`, `"type":"divider"`, colorNew} {
 		if !strings.Contains(s, want) {
-			t.Fatalf("blocks missing %q: %s", want, s)
+			t.Fatalf("card missing %q: %s", want, s)
 		}
 	}
 }
@@ -240,6 +239,9 @@ func TestPostIssueOmitsEmptyLink(t *testing.T) {
 	}
 	if !strings.Contains(body["text"].(string), "Regression") {
 		t.Fatalf("text %v", body["text"])
+	}
+	if !strings.Contains(cardJSON(t, body), colorRegression) {
+		t.Fatalf("regression colour missing: %s", raw)
 	}
 }
 

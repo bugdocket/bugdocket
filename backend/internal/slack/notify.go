@@ -180,70 +180,7 @@ func (c *Client) postThreadAction(ctx context.Context, job NotifyJob) (PostResul
 }
 
 func (c *Client) postIssueCard(ctx context.Context, job NotifyJob) (PostResult, error) {
-	heading := actionHeading(job)
-	fallback := heading + " " + job.PublicID
-	if HasMessageField(job.Fields, FieldTitle) && job.Title != "" {
-		fallback += ": " + job.Title
-	}
-	blocks := []any{
-		map[string]any{
-			"type": "header",
-			"text": map[string]any{"type": "plain_text", "text": truncateRunes(heading, 150), "emoji": true},
-		},
-	}
-	title := "*" + job.PublicID + "*"
-	if HasMessageField(job.Fields, FieldTitle) && job.Title != "" {
-		title += "\n" + job.Title
-	}
-	blocks = append(blocks, map[string]any{
-		"type": "section",
-		"text": map[string]any{"type": "mrkdwn", "text": title},
-	})
-	var fields []any
-	addField := func(label, value string) {
-		if strings.TrimSpace(value) == "" {
-			return
-		}
-		fields = append(fields, map[string]any{
-			"type": "mrkdwn",
-			"text": "*" + label + "*\n" + value,
-		})
-	}
-	if HasMessageField(job.Fields, FieldTeam) {
-		addField("Team", job.Team)
-	}
-	if HasMessageField(job.Fields, FieldService) {
-		addField("Service", job.Service)
-	}
-	if HasMessageField(job.Fields, FieldEnvironment) {
-		addField("Environment", job.Environment)
-	}
-	if HasMessageField(job.Fields, FieldRelease) {
-		addField("Release", job.Release)
-	}
-	if HasMessageField(job.Fields, FieldFrame) {
-		addField("Frame", job.Frame)
-	}
-	if HasMessageField(job.Fields, FieldAssignee) {
-		addField("Assignee", job.Assignee)
-	}
-	if HasMessageField(job.Fields, FieldCount) && job.Count > 0 {
-		addField("Count", fmt.Sprintf("%d", job.Count))
-	}
-	if len(fields) > 0 {
-		blocks = append(blocks, map[string]any{"type": "section", "fields": fields})
-	}
-	if HasMessageField(job.Fields, FieldLink) && job.Link != "" {
-		blocks = append(blocks, map[string]any{
-			"type": "section",
-			"text": map[string]any{"type": "mrkdwn", "text": "<" + job.Link + "|Open in bugdocket>"},
-		})
-	}
-	return c.postMessage(ctx, job.Token, map[string]any{
-		"channel": job.Channel,
-		"text":    fallback,
-		"blocks":  blocks,
-	})
+	return c.postMessage(ctx, job.Token, issueCardPayload(job))
 }
 
 func (c *Client) postMessage(ctx context.Context, token string, payload map[string]any) (PostResult, error) {
