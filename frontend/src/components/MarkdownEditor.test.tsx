@@ -13,4 +13,9 @@ describe('MarkdownEditor', () => {
     expect(box.querySelector('a')).toHaveAttribute('href', 'http://localhost/issues/APP-1')
     expect(box.querySelector('strong')).toHaveTextContent('Project:')
   })
+
+  it('uses the given label', () => {
+    render(<MarkdownEditor value="" onChange={() => {}} label="Comment" />)
+    expect(screen.getByRole('textbox', { name: 'Comment' })).toBeInTheDocument()
+  })
 })

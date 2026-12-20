@@ -33,6 +33,9 @@ vi.mock('@/lib/api', () => ({
     issueTags: vi.fn(),
     issueContext: vi.fn(),
     issueHistory: vi.fn(),
+    createIssueComment: vi.fn(),
+    updateIssueComment: vi.fn(),
+    deleteIssueComment: vi.fn(),
     issueDetail: vi.fn(),
     projects: vi.fn(),
     bootstrap: vi.fn(),
@@ -123,6 +126,32 @@ describe('IssuePage tabs', () => {
     expect(await screen.findByText('No tags on retained events yet.')).toBeInTheDocument()
     expect(api.issueTags).toHaveBeenCalledWith('OPS-9')
     expect(api.issueDetail).not.toHaveBeenCalled()
+  })
+
+  it('loads history and the comment box on the History tab', async () => {
+    mockIssueApis()
+    vi.mocked(api.issueHistory).mockResolvedValue([
+      {
+        id: '4',
+        kind: 'commented',
+        actor_email: 'ada@example.com',
+        created_at: '2026-01-02T00:00:00Z',
+        body: 'retry later',
+        can_edit: true,
+        can_delete: true,
+      },
+    ])
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <IssuePage id="OPS-9" />
+      </QueryClientProvider>,
+    )
+
+    fireEvent.mouseDown(await screen.findByRole('tab', { name: 'History' }))
+    expect(await screen.findByRole('button', { name: 'Comment' })).toBeInTheDocument()
+    expect(screen.getByText('retry later')).toBeInTheDocument()
+    expect(api.issueHistory).toHaveBeenCalledWith('OPS-9')
   })
 
   it('does not scroll to a context key when Tags is opened from the tab', async () => {

@@ -40,4 +40,8 @@ describe('historyLabel', () => {
     expect(historyLabel(entry('muted', { muted_until: '2026-01-02T00:00:00Z' }))).toMatch(/^Muted until /)
     expect(historyLabel(entry('unmuted', { reason: 'expired' }))).toBe('Mute expired')
   })
+
+  it('labels a comment', () => {
+    expect(historyLabel(entry('commented'))).toBe('Comment')
+  })
 })

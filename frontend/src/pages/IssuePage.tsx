@@ -9,7 +9,7 @@ import { EventDetails } from '@/components/issue/EventDetails'
 import { seenCountLabel, seenReleaseSuffix, shortCulprit } from '@/components/issue/summary'
 import { EventList } from '@/components/issue/EventList'
 import { GroupingPanel } from '@/components/issue/GroupingPanel'
-import { HistoryList } from '@/components/issue/HistoryList'
+import { IssueHistory } from '@/components/issue/IssueHistory'
 import { TagBreakdown } from '@/components/issue/TagBreakdown'
 import { IssueActions } from '@/components/IssueActions'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -261,7 +261,11 @@ export function IssuePage({ id }: { id: string }) {
           <GroupingPanel grouping={groupingFrom(issue, event)} />
         </TabsContent>
         <TabsContent value="history" className="mt-6 min-w-0">
-          {historyQ.isLoading ? <PaneLoading /> : <HistoryList history={historyQ.data ?? []} />}
+          {historyQ.isLoading ? (
+            <PaneLoading />
+          ) : (
+            <IssueHistory issueId={issue.public_id} history={historyQ.data ?? []} />
+          )}
         </TabsContent>
       </Tabs>
     </Shell>
