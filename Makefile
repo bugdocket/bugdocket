@@ -5,6 +5,7 @@
 .DEFAULT_GOAL := dev
 
 IMAGE ?= bugdocket:local
+VERSION ?= dev
 
 dev:
 	./scripts/dev.sh
@@ -13,7 +14,7 @@ stop:
 	./scripts/stop.sh
 
 image:
-	docker build -t $(IMAGE) .
+	docker build --build-arg VERSION=$(VERSION) -t $(IMAGE) .
 
 generate-api:
 	cd frontend && npm run generate:api

@@ -777,6 +777,7 @@ export interface components {
         };
         Bootstrap: {
             needs_setup: boolean;
+            version: string;
             login_email?: string;
             user: components["schemas"]["User"] | null;
         };
@@ -1362,6 +1363,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         status: string;
+                        version: string;
                     };
                 };
             };

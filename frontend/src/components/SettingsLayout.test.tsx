@@ -42,6 +42,7 @@ describe('SettingsLayout', () => {
   it('blocks members from organisation settings', async () => {
     vi.mocked(api.bootstrap).mockResolvedValue({
       needs_setup: false,
+      version: 'dev',
       user: { ...owner, role: 'member', email: 'member@example.com', name: 'Member' },
     })
     render(wrap(<SettingsLayout />))
@@ -50,7 +51,7 @@ describe('SettingsLayout', () => {
   })
 
   it('renders settings pages for owners', async () => {
-    vi.mocked(api.bootstrap).mockResolvedValue({ needs_setup: false, user: owner })
+    vi.mocked(api.bootstrap).mockResolvedValue({ needs_setup: false, version: 'dev', user: owner })
     render(wrap(<SettingsLayout />))
     expect(await screen.findByText('settings-outlet')).toBeInTheDocument()
   })

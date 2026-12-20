@@ -78,3 +78,19 @@ func TestIngestWindowsAtPreviousElapsed(t *testing.T) {
 		t.Fatalf("prev month start %s", w.prevMonthStart)
 	}
 }
+
+func TestPreviousMonthStartsTheIngestScan(t *testing.T) {
+	t.Parallel()
+	// dashboardIngest bounds the events scan at prevMonthStart. That instant has
+	// to be at or before every window the six counters read.
+	start := time.Date(2024, 1, 1, 0, 30, 0, 0, time.UTC)
+	for i := 0; i < 800; i++ {
+		now := start.AddDate(0, 0, i).Add(15 * time.Hour)
+		w := ingestWindowsAt(now)
+		for _, bound := range []time.Time{w.today, w.week, w.month, w.prevDayStart, w.prevWeekStart} {
+			if w.prevMonthStart.After(bound) {
+				t.Fatalf("prev month %s is after %s at %s", w.prevMonthStart, bound, now)
+			}
+		}
+	}
+}

@@ -31,9 +31,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [status]
+                required: [status, version]
                 properties:
                   status:
+                    type: string
+                  version:
                     type: string
   /api/bootstrap:
     get:
@@ -1797,10 +1799,12 @@ components:
           description: Current account password
     Bootstrap:
       type: object
-      required: [needs_setup, user]
+      required: [needs_setup, user, version]
       properties:
         needs_setup:
           type: boolean
+        version:
+          type: string
         login_email:
           type: string
         user:

@@ -26,10 +26,12 @@ export function AppSidebar({
   role,
   user,
   avatarRev,
+  version,
 }: {
   role?: string
   user?: User
   avatarRev?: number
+  version?: string
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
@@ -50,7 +52,7 @@ export function AppSidebar({
           className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sidebar-foreground group-data-[collapsible=icon]:px-0"
         >
           <BrandMark />
-          <span className="truncate text-xl font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
+          <span className="truncate text-[22px] leading-7 font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
             bugdocket
           </span>
         </Link>
@@ -137,7 +139,7 @@ export function AppSidebar({
       </SidebarContent>
       {user?.email ? (
         <SidebarFooter>
-          <UserMenu email={user.email} name={user.name} hasAvatar={user.has_avatar} avatarRev={avatarRev} />
+          <UserMenu email={user.email} name={user.name} hasAvatar={user.has_avatar} avatarRev={avatarRev} version={version} />
         </SidebarFooter>
       ) : null}
     </Sidebar>
