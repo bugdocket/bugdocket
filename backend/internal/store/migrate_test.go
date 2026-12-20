@@ -30,6 +30,12 @@ func TestMigrateAppliesAllAndIsIdempotent(t *testing.T) {
 	if !hasColumn(t, url, "organisations", "slack_notify_muted") {
 		t.Fatal("expected organisations.slack_notify_muted after all migrations")
 	}
+	if !hasColumn(t, url, "organisations", "slack_message_fields") {
+		t.Fatal("expected organisations.slack_message_fields after all migrations")
+	}
+	if !hasColumn(t, url, "projects", "slack_message_fields") {
+		t.Fatal("expected projects.slack_message_fields after all migrations")
+	}
 	if !hasColumn(t, url, "issues", "slack_ts") {
 		t.Fatal("expected issues.slack_ts after all migrations")
 	}
@@ -60,7 +66,9 @@ func TestMigrateDay1HasCurrentSchema(t *testing.T) {
 		{"issue_history", "detail"},
 		{"organisations", "slack_bot_token"},
 		{"organisations", "slack_notify_muted"},
+		{"organisations", "slack_message_fields"},
 		{"projects", "slack_quiet_environments"},
+		{"projects", "slack_message_fields"},
 		{"ingest_keys", "reach"},
 		{"organisations", "linear_team_id"},
 		{"projects", "linear_project_id"},

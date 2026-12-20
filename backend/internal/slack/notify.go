@@ -94,6 +94,7 @@ type NotifyJob struct {
 	Link        string
 	ThreadTS    string
 	MuteUntil   *time.Time
+	Fields      []string
 }
 
 // PostResult is the Slack channel id and message ts from chat.postMessage.
@@ -181,7 +182,7 @@ func (c *Client) postThreadAction(ctx context.Context, job NotifyJob) (PostResul
 func (c *Client) postIssueCard(ctx context.Context, job NotifyJob) (PostResult, error) {
 	heading := actionHeading(job)
 	fallback := heading + " " + job.PublicID
-	if job.Title != "" {
+	if HasMessageField(job.Fields, FieldTitle) && job.Title != "" {
 		fallback += ": " + job.Title
 	}
 	blocks := []any{
@@ -191,7 +192,7 @@ func (c *Client) postIssueCard(ctx context.Context, job NotifyJob) (PostResult, 
 		},
 	}
 	title := "*" + job.PublicID + "*"
-	if job.Title != "" {
+	if HasMessageField(job.Fields, FieldTitle) && job.Title != "" {
 		title += "\n" + job.Title
 	}
 	blocks = append(blocks, map[string]any{
@@ -208,19 +209,31 @@ func (c *Client) postIssueCard(ctx context.Context, job NotifyJob) (PostResult, 
 			"text": "*" + label + "*\n" + value,
 		})
 	}
-	addField("Team", job.Team)
-	addField("Service", job.Service)
-	addField("Environment", job.Environment)
-	addField("Release", job.Release)
-	addField("Frame", job.Frame)
-	addField("Assignee", job.Assignee)
-	if job.Count > 0 {
+	if HasMessageField(job.Fields, FieldTeam) {
+		addField("Team", job.Team)
+	}
+	if HasMessageField(job.Fields, FieldService) {
+		addField("Service", job.Service)
+	}
+	if HasMessageField(job.Fields, FieldEnvironment) {
+		addField("Environment", job.Environment)
+	}
+	if HasMessageField(job.Fields, FieldRelease) {
+		addField("Release", job.Release)
+	}
+	if HasMessageField(job.Fields, FieldFrame) {
+		addField("Frame", job.Frame)
+	}
+	if HasMessageField(job.Fields, FieldAssignee) {
+		addField("Assignee", job.Assignee)
+	}
+	if HasMessageField(job.Fields, FieldCount) && job.Count > 0 {
 		addField("Count", fmt.Sprintf("%d", job.Count))
 	}
 	if len(fields) > 0 {
 		blocks = append(blocks, map[string]any{"type": "section", "fields": fields})
 	}
-	if job.Link != "" {
+	if HasMessageField(job.Fields, FieldLink) && job.Link != "" {
 		blocks = append(blocks, map[string]any{
 			"type": "section",
 			"text": map[string]any{"type": "mrkdwn", "text": "<" + job.Link + "|Open in bugdocket>"},

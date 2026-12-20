@@ -178,6 +178,44 @@ func TestPostIssue(t *testing.T) {
 	}
 }
 
+func TestPostIssueHonoursMessageFields(t *testing.T) {
+	t.Parallel()
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	t.Cleanup(srv.Close)
+	cli := New()
+	cli.HTTP = srv.Client()
+	cli.BaseURL = srv.URL
+	if _, err := cli.PostIssue(context.Background(), NotifyJob{
+		Token: "xoxb-ok", Channel: "#alerts", Kind: KindNew, PublicID: "PAY-12",
+		Title: "boom", Team: "Payments", Service: "checkout", Environment: "production",
+		Release: "1.2.0", Frame: "cart.go:9", Count: 3, Assignee: "Ada",
+		Link: "http://localhost:5173/issues/PAY-12", Fields: []string{FieldTeam, FieldCount},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(body)
+	s := string(raw)
+	for _, want := range []string{"PAY-12", "Payments", "Count"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("blocks missing %q: %s", want, s)
+		}
+	}
+	for _, skip := range []string{"boom", "checkout", "production", "1.2.0", "cart.go:9", "Ada", "Open in bugdocket"} {
+		if strings.Contains(s, skip) {
+			t.Fatalf("blocks still have %q: %s", skip, s)
+		}
+	}
+	if strings.Contains(body["text"].(string), "boom") {
+		t.Fatalf("fallback still has title: %v", body["text"])
+	}
+}
+
 func TestPostIssueOmitsEmptyLink(t *testing.T) {
 	t.Parallel()
 	var body map[string]any

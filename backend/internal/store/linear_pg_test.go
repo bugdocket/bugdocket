@@ -31,7 +31,7 @@ func TestLinearFileStatesAndSecondCreate(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := "lin_api_e2e"
-	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, org.DefaultProjectID, &key, nil, nil, org.SlackBotToken, org.SlackChannelID, false, false, false); err != nil {
+	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, org.DefaultProjectID, &key, nil, nil, org.SlackBotToken, org.SlackChannelID, false, false, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got = in.issue("APP-1"); got.LinearFile != "no_team" {
@@ -39,7 +39,7 @@ func TestLinearFileStatesAndSecondCreate(t *testing.T) {
 	}
 
 	teamID, teamName := "eng", "Engineering"
-	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, org.DefaultProjectID, &key, &teamID, &teamName, org.SlackBotToken, org.SlackChannelID, false, false, false); err != nil {
+	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, org.DefaultProjectID, &key, &teamID, &teamName, org.SlackBotToken, org.SlackChannelID, false, false, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got = in.issue("APP-1"); got.LinearFile != "no_mapping" {
@@ -47,7 +47,7 @@ func TestLinearFileStatesAndSecondCreate(t *testing.T) {
 	}
 
 	p := in.project("APP")
-	if _, err := in.store.UpdateProject(in.ctx, in.user.OrganisationID, p.ID, p.Name, p.TeamID, "", nil, nil, nil, nil, "checkout", "Checkout"); err != nil {
+	if _, err := in.store.UpdateProject(in.ctx, in.user.OrganisationID, p.ID, p.Name, p.TeamID, "", nil, nil, nil, nil, nil, "checkout", "Checkout"); err != nil {
 		t.Fatal(err)
 	}
 	if got = in.issue("APP-1"); got.LinearFile != "ready" {

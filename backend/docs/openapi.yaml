@@ -1854,7 +1854,7 @@ components:
           $ref: "#/components/schemas/User"
     Organisation:
       type: object
-      required: [id, name, slack_notify_resolved, slack_notify_assigned, slack_notify_muted]
+      required: [id, name, slack_notify_resolved, slack_notify_assigned, slack_notify_muted, slack_message_fields]
       properties:
         id:
           type: string
@@ -1884,6 +1884,8 @@ components:
           type: boolean
         slack_notify_muted:
           type: boolean
+        slack_message_fields:
+          $ref: "#/components/schemas/SlackMessageFields"
     UpdateOrgRequest:
       type: object
       required: [name]
@@ -1911,6 +1913,16 @@ components:
           type: boolean
         slack_notify_muted:
           type: boolean
+        slack_message_fields:
+          description: Omit to leave the stored list. Issue id and new/regression heading always post.
+          $ref: "#/components/schemas/SlackMessageFields"
+    SlackMessageField:
+      type: string
+      enum: [title, team, service, environment, release, frame, assignee, count, link]
+    SlackMessageFields:
+      type: array
+      items:
+        $ref: "#/components/schemas/SlackMessageField"
     UserAdmin:
       type: object
       required: [id, name, email, role, disabled, has_avatar, team_ids, team_names, created_at]
@@ -2085,6 +2097,11 @@ components:
         slack_notify_muted:
           type: boolean
           nullable: true
+        slack_message_fields:
+          description: Null uses the organisation list.
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SlackMessageFields"
         linear_project_id:
           type: string
           nullable: true
@@ -2123,6 +2140,11 @@ components:
         slack_notify_muted:
           type: boolean
           nullable: true
+        slack_message_fields:
+          description: Omit to leave the stored value. Null uses the organisation list. An empty array includes only the issue id and heading.
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SlackMessageFields"
         linear_project_id:
           type: string
           description: Omit to leave the stored mapping. An empty string clears it. A new id is checked with Linear.
