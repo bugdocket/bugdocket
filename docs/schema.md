@@ -8,8 +8,8 @@ Regenerate after a migration: `make erd` (Postgres must be up).
 
 ```mermaid
 erDiagram
-    organisations ||--o{ api_tokens : organisation_id
     organisation_members ||--o{ api_tokens : organisation_id
+    organisations ||--o{ api_tokens : organisation_id
     organisation_members ||--o{ api_tokens : user_id
     users ||--o{ api_tokens : user_id
     issues ||--o{ events : issue_id
@@ -23,6 +23,9 @@ erDiagram
     teams ||--o{ invite_teams : team_id
     organisations ||--o{ invites : organisation_id
     users ||--o{ invites : created_by
+    organisations ||--o{ issue_comments : organisation_id
+    issues ||--o{ issue_comments : issue_id
+    users |o--o{ issue_comments : author_id
     organisations ||--o{ issue_history : organisation_id
     issues ||--o{ issue_history : issue_id
     users |o--o{ issue_history : actor_id
@@ -112,6 +115,15 @@ erDiagram
         timestamptz expires_at
         timestamptz accepted_at
         timestamptz created_at
+    }
+    issue_comments {
+        bigint id PK
+        bigint organisation_id FK
+        bigint issue_id FK
+        bigint author_id FK
+        text body
+        timestamptz created_at
+        timestamptz updated_at
     }
     issue_history {
         bigint id PK
@@ -249,8 +261,8 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
     }
-    organisations ||--o{ api_tokens : organisation_id
     organisation_members ||--o{ api_tokens : organisation_id
+    organisations ||--o{ api_tokens : organisation_id
     organisation_members ||--o{ api_tokens : user_id
     users ||--o{ api_tokens : user_id
     issues ||--o{ events : issue_id
@@ -264,6 +276,9 @@ erDiagram
     teams ||--o{ invite_teams : team_id
     organisations ||--o{ invites : organisation_id
     users ||--o{ invites : created_by
+    organisations ||--o{ issue_comments : organisation_id
+    issues ||--o{ issue_comments : issue_id
+    users |o--o{ issue_comments : author_id
     organisations ||--o{ issue_history : organisation_id
     issues ||--o{ issue_history : issue_id
     users |o--o{ issue_history : actor_id

@@ -1,0 +1,186 @@
+package store
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+func TestIssueComments(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, nil))
+	author := in.invite("author-"+testEmail(t), "member", []string{in.team("Engineering").ID})
+	other := in.invite("other-"+testEmail(t), "member", []string{in.team("Engineering").ID})
+
+	if _, err := in.store.CreateIssueComment(in.ctx, author, "APP-1", "   "); !errors.Is(err, ErrBadRequest) {
+		t.Fatalf("empty: %v", err)
+	}
+	if _, err := in.store.CreateIssueComment(in.ctx, author, "APP-1", strings.Repeat("a", maxCommentBytes+1)); !errors.Is(err, ErrBadRequest) {
+		t.Fatalf("too long: %v", err)
+	}
+
+	created, err := in.store.CreateIssueComment(in.ctx, author, "APP-1", "  **retry** the worker  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.Kind != "commented" || created.Body == nil || *created.Body != "**retry** the worker" {
+		t.Fatalf("created %+v", created)
+	}
+	if !created.CanEdit || !created.CanDelete {
+		t.Fatalf("author flags %+v", created)
+	}
+
+	if _, _, err := in.store.SetIssueStatus(in.ctx, in.user, "APP-1", "resolve", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	history, err := in.store.GetIssueHistory(in.ctx, author, "APP-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) < 3 || history[0].Kind != "resolved" {
+		t.Fatalf("merged history %+v", history)
+	}
+	var found bool
+	for _, h := range history {
+		if h.Kind == "commented" {
+			found = true
+			if h.Body == nil || *h.Body != "**retry** the worker" || !h.CanEdit {
+				t.Fatalf("comment row %+v", h)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("comment missing from history")
+	}
+
+	asOther, err := in.store.GetIssueHistory(in.ctx, other, "APP-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range asOther {
+		if h.Kind == "commented" && (h.CanEdit || h.CanDelete) {
+			t.Fatalf("other member should not edit %+v", h)
+		}
+	}
+	if _, err := in.store.UpdateIssueComment(in.ctx, other, "APP-1", created.ID, "nope"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("other edit: %v", err)
+	}
+	if err := in.store.DeleteIssueComment(in.ctx, other, "APP-1", created.ID); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("other delete: %v", err)
+	}
+
+	edited, err := in.store.UpdateIssueComment(in.ctx, author, "APP-1", created.ID, "fixed in 1.4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if edited.Body == nil || *edited.Body != "fixed in 1.4" {
+		t.Fatalf("edited %+v", edited)
+	}
+	if edited.UpdatedAt == nil || !edited.UpdatedAt.After(edited.CreatedAt) {
+		t.Fatalf("updated_at %+v", edited)
+	}
+
+	ownerEdit, err := in.store.UpdateIssueComment(in.ctx, in.user, "APP-1", created.ID, "owner rewrite")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ownerEdit.Body == nil || *ownerEdit.Body != "owner rewrite" {
+		t.Fatalf("owner edit %+v", ownerEdit)
+	}
+
+	if err := in.store.DeleteIssueComment(in.ctx, in.user, "APP-1", created.ID); err != nil {
+		t.Fatal(err)
+	}
+	after, err := in.store.GetIssueHistory(in.ctx, in.user, "APP-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range after {
+		if h.Kind == "commented" {
+			t.Fatalf("comment still present %+v", h)
+		}
+	}
+}
+
+func TestIssueCommentVisibilityAndDeleteCascade(t *testing.T) {
+	in := setupInstall(t)
+	support, err := in.store.CreateTeam(in.ctx, in.user.OrganisationID, in.user.ID, "Support")
+	if err != nil {
+		t.Fatal(err)
+	}
+	outsider := in.invite("out-"+testEmail(t), "member", []string{support.ID})
+	in.ingest(eventJSON(t, nil))
+	created, err := in.store.CreateIssueComment(in.ctx, in.user, "APP-1", "keep until delete")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := in.store.GetIssueHistory(in.ctx, outsider, "APP-1"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("outsider history: %v", err)
+	}
+	if _, err := in.store.CreateIssueComment(in.ctx, outsider, "APP-1", "nope"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("outsider create: %v", err)
+	}
+
+	if err := in.store.DeleteIssue(in.ctx, in.user, "APP-1"); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := in.store.pool.QueryRow(in.ctx, `SELECT count(*) FROM issue_comments WHERE id = $1`, created.ID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("comments after issue delete: %d", n)
+	}
+}
+
+func TestIssueCommentsFollowProjectMerge(t *testing.T) {
+	in := setupInstall(t)
+	pay, err := in.store.CreateProject(in.ctx, in.user.OrganisationID, in.team("Engineering").ID, "Payments", "PAY")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.ingest(eventJSON(t, nil))
+	moved, err := in.store.MoveIssue(in.ctx, in.user, "APP-1", &pay.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.ingest(eventJSON(t, nil))
+	unassigned, err := in.store.MoveIssue(in.ctx, in.user, moved.PublicID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.store.CreateIssueComment(in.ctx, in.user, "APP-2", "from project"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.store.CreateIssueComment(in.ctx, in.user, unassigned.PublicID, "from unassigned"); err != nil {
+		t.Fatal(err)
+	}
+
+	org, err := in.store.GetOrg(in.ctx, in.user.OrganisationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, &pay.ID, nil, nil, nil, nil, nil, false, false, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	app := in.project("APP")
+	if err := in.store.ArchiveProject(in.ctx, in.user.OrganisationID, app.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	history, err := in.store.GetIssueHistory(in.ctx, in.user, unassigned.PublicID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bodies []string
+	for _, h := range history {
+		if h.Kind == "commented" && h.Body != nil {
+			bodies = append(bodies, *h.Body)
+		}
+	}
+	if len(bodies) != 2 {
+		t.Fatalf("merged comments %v history %+v", bodies, history)
+	}
+}

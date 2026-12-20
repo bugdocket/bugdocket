@@ -100,13 +100,17 @@ type ContextGroup struct {
 	Distinct int        `json:"distinct"`
 }
 
-// HistoryEntry is API JSON for one issue activity row (muted, resolved, …).
+// HistoryEntry is API JSON for one issue activity row (muted, resolved, comment, …).
 type HistoryEntry struct {
 	ID         string          `json:"id"`
 	Kind       string          `json:"kind"`
 	ActorEmail *string         `json:"actor_email"`
 	Detail     json.RawMessage `json:"detail,omitempty"`
 	CreatedAt  time.Time       `json:"created_at"`
+	Body       *string         `json:"body,omitempty"`
+	UpdatedAt  *time.Time      `json:"updated_at,omitempty"`
+	CanEdit    bool            `json:"can_edit,omitempty"`
+	CanDelete  bool            `json:"can_delete,omitempty"`
 }
 
 // Person is API JSON for a live org member in assignee pickers and filters.
@@ -238,7 +242,7 @@ func (s *Store) GetIssueDetail(ctx context.Context, user User, publicID, eventID
 	if err != nil {
 		return zero, err
 	}
-	history, err := s.issueHistory(ctx, issue.ID)
+	history, err := s.issueHistory(ctx, issue.ID, user)
 	if err != nil {
 		return zero, err
 	}
@@ -474,7 +478,7 @@ func tagPriority(k string) int {
 	return len(order) + 1
 }
 
-func (s *Store) issueHistory(ctx context.Context, issueID string) ([]HistoryEntry, error) {
+func (s *Store) issueHistory(ctx context.Context, issueID string, user User) ([]HistoryEntry, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT h.id, h.kind, u.email, h.detail, h.created_at
 		FROM issue_history h
@@ -493,10 +497,27 @@ func (s *Store) issueHistory(ctx context.Context, issueID string) ([]HistoryEntr
 		}
 		out = append(out, e)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	comments, err := s.issueComments(ctx, issueID, user)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, comments...)
+	sort.SliceStable(out, func(i, j int) bool {
+		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].CreatedAt.After(out[j].CreatedAt)
+		}
+		if out[i].Kind != out[j].Kind {
+			return out[i].Kind > out[j].Kind
+		}
+		return out[i].ID > out[j].ID
+	})
 	if out == nil {
 		out = []HistoryEntry{}
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func (s *Store) issueTrend(ctx context.Context, issueID string) ([]TrendBucket, error) {
@@ -1066,7 +1087,7 @@ func (s *Store) BulkIssueAction(ctx context.Context, user User, ids []string, ac
 	return out, jobs, nil
 }
 
-// DeleteIssue removes an issue and cascaded events/history.
+// DeleteIssue removes an issue and cascaded events, history, and comments.
 func (s *Store) DeleteIssue(ctx context.Context, user User, publicID string) error {
 	issue, err := s.lookupIssue(ctx, user, publicID)
 	if err != nil {

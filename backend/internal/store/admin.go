@@ -894,6 +894,9 @@ func unassignProjectIssues(ctx context.Context, tx pgx.Tx, projectID string) err
 		if _, err := tx.Exec(ctx, `UPDATE issue_history SET issue_id = $2 WHERE issue_id = $1`, c.src, c.dst); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, `UPDATE issue_comments SET issue_id = $2 WHERE issue_id = $1`, c.src, c.dst); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE issues SET
 				count = count + $2,

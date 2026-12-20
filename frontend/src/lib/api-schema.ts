@@ -674,6 +674,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/issues/{id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a comment */
+        post: operations["createIssueComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/issues/{id}/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a comment */
+        delete: operations["deleteIssueComment"];
+        options?: never;
+        head?: never;
+        /** Edit a comment */
+        patch: operations["updateIssueComment"];
+        trace?: never;
+    };
     "/api/issues/{id}/trend": {
         parameters: {
             query?: never;
@@ -1228,16 +1263,30 @@ export interface components {
             total: number;
             distinct: number;
         };
+        IssueCommentBody: {
+            body: string;
+        };
         HistoryEntry: {
             id: string;
             /** @enum {string} */
-            kind: "first_seen" | "resolved" | "unresolved" | "muted" | "unmuted" | "regression" | "assigned" | "unassigned" | "moved" | "archived" | "unarchived";
+            kind: "first_seen" | "resolved" | "unresolved" | "muted" | "unmuted" | "regression" | "assigned" | "unassigned" | "moved" | "archived" | "unarchived" | "commented";
             actor_email?: string | null;
             detail?: {
                 [key: string]: unknown;
             } | null;
             /** Format: date-time */
             created_at: string;
+            /** @description Markdown body when kind is commented. */
+            body?: string;
+            /**
+             * Format: date-time
+             * @description Last edit time when kind is commented.
+             */
+            updated_at?: string;
+            /** @description True when the caller may edit this comment. */
+            can_edit?: boolean;
+            /** @description True when the caller may delete this comment. */
+            can_delete?: boolean;
         };
         GroupingInfo: {
             fingerprint: string;
@@ -2952,6 +3001,90 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createIssueComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueCommentBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryEntry"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteIssueComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                comment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateIssueComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                comment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueCommentBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryEntry"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
         };
     };

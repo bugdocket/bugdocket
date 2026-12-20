@@ -39,6 +39,9 @@ func TestMigrateAppliesAllAndIsIdempotent(t *testing.T) {
 	if !hasColumn(t, url, "issues", "slack_ts") {
 		t.Fatal("expected issues.slack_ts after all migrations")
 	}
+	if !hasTable(t, url, "issue_comments") {
+		t.Fatal("expected issue_comments after all migrations")
+	}
 	for _, name := range []string{
 		"events_org_received_idx",
 		"events_project_idx",
@@ -88,6 +91,9 @@ func TestMigrateDay1HasCurrentSchema(t *testing.T) {
 	}
 	if !hasTable(t, url, "organisation_members") {
 		t.Fatal("expected organisation_members")
+	}
+	if !hasTable(t, url, "issue_comments") {
+		t.Fatal("expected issue_comments")
 	}
 	if hasColumn(t, url, "users", "organisation_id") {
 		t.Fatal("users must not have organisation_id")
