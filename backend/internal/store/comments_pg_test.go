@@ -101,6 +101,71 @@ func TestIssueComments(t *testing.T) {
 			t.Fatalf("comment still present %+v", h)
 		}
 	}
+
+	own, err := in.store.CreateIssueComment(in.ctx, author, "APP-1", "author delete")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := in.store.DeleteIssueComment(in.ctx, author, "APP-1", own.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestIssueCommentMissingAndWrongIssue(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, nil))
+	in.ingest(eventJSON(t, map[string]any{
+		"exception": exceptionValues("KeyError", "missing"),
+	}))
+	created, err := in.store.CreateIssueComment(in.ctx, in.user, "APP-1", "on first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.store.UpdateIssueComment(in.ctx, in.user, "APP-1", "999999", "nope"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing update: %v", err)
+	}
+	if err := in.store.DeleteIssueComment(in.ctx, in.user, "APP-1", "999999"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing delete: %v", err)
+	}
+	if _, err := in.store.UpdateIssueComment(in.ctx, in.user, "APP-2", created.ID, "moved"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("wrong issue update: %v", err)
+	}
+	if err := in.store.DeleteIssueComment(in.ctx, in.user, "APP-2", created.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("wrong issue delete: %v", err)
+	}
+}
+
+func TestIssueCommentOrphanAuthor(t *testing.T) {
+	in := setupInstall(t)
+	in.ingest(eventJSON(t, nil))
+	member := in.invite("member-"+testEmail(t), "member", []string{in.team("Engineering").ID})
+	created, err := in.store.CreateIssueComment(in.ctx, member, "APP-1", "left behind")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.store.pool.Exec(in.ctx, `UPDATE issue_comments SET author_id = NULL WHERE id = $1`, created.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	history, err := in.store.GetIssueHistory(in.ctx, member, "APP-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range history {
+		if h.Kind == "commented" && (h.CanEdit || h.CanDelete) {
+			t.Fatalf("member should not change an ownerless comment %+v", h)
+		}
+	}
+	if _, err := in.store.UpdateIssueComment(in.ctx, member, "APP-1", created.ID, "nope"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("member orphan edit: %v", err)
+	}
+	edited, err := in.store.UpdateIssueComment(in.ctx, in.user, "APP-1", created.ID, "owner kept it")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if edited.Body == nil || *edited.Body != "owner kept it" || !edited.CanEdit {
+		t.Fatalf("owner orphan edit %+v", edited)
+	}
 }
 
 func TestIssueCommentVisibilityAndDeleteCascade(t *testing.T) {
