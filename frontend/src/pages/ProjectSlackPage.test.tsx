@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProjectSlackPage } from './ProjectSlackPage'
@@ -113,6 +113,24 @@ describe('ProjectSlackPage', () => {
     expect(screen.getByPlaceholderText('use organisation default')).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Notify when resolved or reopened' })).toHaveTextContent(
       'Use organisation default (Off)',
+    )
+  })
+
+  it('saves inherit as an empty channel and null notify flags', async () => {
+    vi.mocked(api.updateProject).mockResolvedValue(project)
+    render(wrap(<ProjectSlackPage projectKey="APP" />))
+    expect(await screen.findByPlaceholderText('Use organisation default (#alerts)')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(api.updateProject).toHaveBeenCalledWith(
+        'p1',
+        expect.objectContaining({
+          slack_channel_id: '',
+          slack_notify_resolved: null,
+          slack_notify_assigned: null,
+          slack_notify_muted: null,
+        }),
+      ),
     )
   })
 })
