@@ -19,11 +19,30 @@ function parseFlag(v: string): boolean | null {
   return null
 }
 
-const flagOptions = [
-  { value: 'inherit', label: 'Use organisation default' },
-  { value: 'on', label: 'On' },
-  { value: 'off', label: 'Off' },
-]
+function inheritLabel(orgDefault: boolean | undefined): string {
+  if (orgDefault === true) return 'Use organisation default (On)'
+  if (orgDefault === false) return 'Use organisation default (Off)'
+  return 'Use organisation default'
+}
+
+function flagOptions(orgDefault: boolean | undefined) {
+  return [
+    { value: 'inherit', label: inheritLabel(orgDefault) },
+    { value: 'on', label: 'On' },
+    { value: 'off', label: 'Off' },
+  ]
+}
+
+function channelHelp(orgChannel: string, orgReady: boolean): string {
+  if (!orgReady) return 'Channel id or #name. Leave empty to use the organisation default.'
+  if (orgChannel) return `Channel id or #name. Leave empty to use the organisation default, ${orgChannel}.`
+  return 'Channel id or #name. Leave empty to use the organisation default. Set a default channel in organisation Slack settings.'
+}
+
+function channelPlaceholder(orgChannel: string): string {
+  if (orgChannel) return `Use organisation default (${orgChannel})`
+  return 'use organisation default'
+}
 
 export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
   const qc = useQueryClient()
@@ -32,6 +51,9 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
   const project = projects.data?.find((p) => p.key === projectKey)
   const owner = boot.data?.user?.role === 'owner'
+  const org = useQuery({ queryKey: ['org'], queryFn: api.org, enabled: owner })
+  const orgChannel = org.data?.slack_channel_id?.trim() ?? ''
+  const orgReady = Boolean(org.data)
   const [slack, setSlack] = useState('')
   const [quiet, setQuiet] = useState('')
   const [notifyResolved, setNotifyResolved] = useState('inherit')
@@ -75,12 +97,10 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
         <Input
           value={slack}
           onChange={(e) => setSlack(e.target.value)}
-          placeholder="use organisation default"
+          placeholder={channelPlaceholder(orgChannel)}
           disabled={!owner}
         />
-        <p className="text-xs text-muted-foreground">
-          Channel id or #name. Leave empty to use the organisation default.
-        </p>
+        <p className="text-xs text-muted-foreground">{channelHelp(orgChannel, orgReady)}</p>
       </Field>
       <Field label="Quiet Slack environments (optional)">
         <Input
@@ -96,30 +116,32 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
       </Field>
       <Field label="Notify when resolved or reopened">
         <SelectBox
+          aria-label="Notify when resolved or reopened"
           value={notifyResolved}
           onValueChange={setNotifyResolved}
           disabled={!owner}
-          options={flagOptions}
+          options={flagOptions(org.data?.slack_notify_resolved)}
         />
       </Field>
       <Field label="Notify when assigned or unassigned">
         <SelectBox
+          aria-label="Notify when assigned or unassigned"
           value={notifyAssigned}
           onValueChange={setNotifyAssigned}
           disabled={!owner}
-          options={flagOptions}
+          options={flagOptions(org.data?.slack_notify_assigned)}
         />
       </Field>
       <Field label="Notify when muted or unmuted">
         <SelectBox
+          aria-label="Notify when muted or unmuted"
           value={notifyMuted}
           onValueChange={setNotifyMuted}
           disabled={!owner}
-          options={flagOptions}
+          options={flagOptions(org.data?.slack_notify_muted)}
         />
         <p className="text-xs text-muted-foreground">
-          Organisation defaults are off. Inherit uses those defaults. Quiet environments do not apply. Replies
-          go in the original Slack thread. Mute says how long for.
+          Quiet environments do not apply. Replies go in the original Slack thread. Mute says how long for.
         </p>
       </Field>
       {save.error ? <p className="text-sm text-destructive">{save.error.message}</p> : null}
