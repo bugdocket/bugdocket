@@ -135,4 +135,12 @@ describe('IngestKeyDetailPage', () => {
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/settings/ingest' }))
     confirm.mockRestore()
   })
+
+  it('stays on the page when save fails', async () => {
+    vi.mocked(api.updateIngestKeyReach).mockRejectedValue(new Error('reach is invalid'))
+    render(wrap(<IngestKeyDetailPage id="k1" />))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('reach is invalid')).toBeInTheDocument()
+    expect(navigate).not.toHaveBeenCalled()
+  })
 })

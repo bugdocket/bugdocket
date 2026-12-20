@@ -115,4 +115,25 @@ describe('TeamDetailPage Linear team', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/settings/teams' }))
   })
+
+  it('stays on the page when save fails', async () => {
+    vi.mocked(api.org).mockResolvedValue({
+      id: 'o1',
+      name: 'Acme',
+      default_project_id: null,
+      slack_bot_token: null,
+      slack_channel_id: null,
+      slack_notify_resolved: false,
+      slack_notify_assigned: false,
+      slack_notify_muted: false,
+      linear_api_key: 'lin_api_e2e',
+      linear_team_id: 'eng',
+      linear_team_name: 'Engineering',
+    })
+    vi.mocked(api.updateTeam).mockRejectedValue(new Error('name is required'))
+    render(wrap(<TeamDetailPage id="t1" />))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('name is required')
+    expect(navigate).not.toHaveBeenCalled()
+  })
 })

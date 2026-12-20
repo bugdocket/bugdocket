@@ -153,4 +153,25 @@ describe('ProjectLinearPage', () => {
       }),
     )
   })
+
+  it('stays on the page when save fails', async () => {
+    vi.mocked(api.org).mockResolvedValue({
+      id: 'o1',
+      name: 'Acme',
+      default_project_id: null,
+      slack_bot_token: null,
+      slack_channel_id: null,
+      slack_notify_resolved: false,
+      slack_notify_assigned: false,
+      slack_notify_muted: false,
+      linear_api_key: 'lin_api_e2e',
+      linear_team_id: 'eng',
+      linear_team_name: 'Engineering',
+    })
+    vi.mocked(api.updateProject).mockRejectedValue(new Error('project mapping failed'))
+    render(wrap(<ProjectLinearPage projectKey="APP" />))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('project mapping failed')).toBeInTheDocument()
+    expect(navigate).not.toHaveBeenCalled()
+  })
 })
