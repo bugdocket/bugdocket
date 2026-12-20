@@ -49,6 +49,7 @@ describe('TeamDetailPage Linear team', () => {
       { id: 'eng', name: 'Engineering' },
       { id: 'plat', name: 'Platform' },
     ])
+    vi.mocked(api.updateTeam).mockResolvedValue(team)
   })
 
   it('is disabled until the organisation has a Linear API key', async () => {
@@ -94,5 +95,24 @@ describe('TeamDetailPage Linear team', () => {
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Linear team' })).toBeEnabled())
     expect(screen.getByRole('combobox', { name: 'Linear team' })).toHaveTextContent('Organisation default (Engineering)')
     expect(screen.getByText('Issues on this team are filed to this Linear team.')).toBeInTheDocument()
+  })
+
+  it('returns to the teams list after a successful save', async () => {
+    vi.mocked(api.org).mockResolvedValue({
+      id: 'o1',
+      name: 'Acme',
+      default_project_id: null,
+      slack_bot_token: null,
+      slack_channel_id: null,
+      slack_notify_resolved: false,
+      slack_notify_assigned: false,
+      slack_notify_muted: false,
+      linear_api_key: 'lin_api_e2e',
+      linear_team_id: 'eng',
+      linear_team_name: 'Engineering',
+    })
+    render(wrap(<TeamDetailPage id="t1" />))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/settings/teams' }))
   })
 })

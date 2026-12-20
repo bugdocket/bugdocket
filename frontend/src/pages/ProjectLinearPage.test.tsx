@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProjectLinearPage } from './ProjectLinearPage'
 
+const navigate = vi.fn()
+
 vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigate,
   Link: ({ children, to }: { children?: ReactNode; to?: string }) => <a href={String(to ?? '#')}>{children}</a>,
 }))
 
@@ -50,6 +52,7 @@ describe('ProjectLinearPage', () => {
   afterEach(cleanup)
 
   beforeEach(() => {
+    navigate.mockReset()
     vi.mocked(api.bootstrap).mockResolvedValue({
       needs_setup: false,
       version: 'dev',
@@ -124,5 +127,30 @@ describe('ProjectLinearPage', () => {
     expect(picker).toBeEnabled()
     expect(picker).toHaveTextContent('Checkout')
     expect(api.linearProjects).toHaveBeenCalledWith('eng')
+  })
+
+  it('returns to the project integrations list after a successful save', async () => {
+    vi.mocked(api.org).mockResolvedValue({
+      id: 'o1',
+      name: 'Acme',
+      default_project_id: null,
+      slack_bot_token: null,
+      slack_channel_id: null,
+      slack_notify_resolved: false,
+      slack_notify_assigned: false,
+      slack_notify_muted: false,
+      linear_api_key: 'lin_api_e2e',
+      linear_team_id: 'eng',
+      linear_team_name: 'Engineering',
+    })
+    vi.mocked(api.updateProject).mockResolvedValue(project)
+    render(wrap(<ProjectLinearPage projectKey="APP" />))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith({
+        to: '/projects/$key/detail/integrations',
+        params: { key: 'APP' },
+      }),
+    )
   })
 })

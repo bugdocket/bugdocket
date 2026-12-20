@@ -98,6 +98,9 @@ describe('ProjectDetailPage', () => {
         linear_project_id: 'checkout',
       }),
     )
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith({ to: '/projects/$key/detail', params: { key: 'APP' } }),
+    )
   })
 
   it('returns to the project hub', async () => {

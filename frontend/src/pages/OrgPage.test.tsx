@@ -80,5 +80,6 @@ describe('OrgPage', () => {
         slack_message_fields: ['title', 'team', 'service', 'environment', 'release', 'frame', 'assignee', 'count', 'link'],
       }),
     )
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/settings' }))
   })
 })

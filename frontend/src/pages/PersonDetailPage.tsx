@@ -32,6 +32,7 @@ export function PersonDetailPage({ id }: { id: string }) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['users'] })
       qc.invalidateQueries({ queryKey: ['user', id] })
+      navigate({ to: '/settings/people' })
     },
   })
   const disable = useMutation({
