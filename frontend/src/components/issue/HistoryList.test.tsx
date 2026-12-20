@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest'
-import { historyLabel } from './HistoryList'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { HistoryList, historyLabel } from './HistoryList'
 import type { HistoryEntry } from '@/lib/api'
+
+vi.mock('@/components/MarkdownView', () => ({
+  MarkdownView: ({ value }: { value: string }) => <div>{value}</div>,
+}))
 
 function entry(kind: HistoryEntry['kind'], detail?: HistoryEntry['detail']): HistoryEntry {
   return { id: '1', kind, created_at: '2026-01-01T00:00:00Z', detail }
@@ -43,5 +48,32 @@ describe('historyLabel', () => {
 
   it('labels a comment', () => {
     expect(historyLabel(entry('commented'))).toBe('Comment')
+  })
+})
+
+describe('HistoryList comments', () => {
+  afterEach(cleanup)
+
+  const comment: HistoryEntry = {
+    id: '4',
+    kind: 'commented',
+    actor_email: 'ada@example.com',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-02T00:00:00Z',
+    body: 'retry later',
+    can_edit: true,
+    can_delete: true,
+  }
+
+  it('marks an edited comment and can cancel delete', async () => {
+    const onDelete = vi.fn()
+    render(<HistoryList history={[comment]} onDelete={onDelete} />)
+    expect(screen.getByText('retry later')).toBeInTheDocument()
+    expect(screen.getByText(/edited/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Delete this comment?')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onDelete).not.toHaveBeenCalled()
+    expect(screen.getByText('retry later')).toBeInTheDocument()
   })
 })

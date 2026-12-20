@@ -96,4 +96,21 @@ describe('IssueHistory', () => {
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
   })
+
+  it('does not post a blank comment', () => {
+    renderHistory([resolved])
+    expect(screen.getByRole('button', { name: 'Comment' })).toBeDisabled()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Comment' }), { target: { value: '   ' } })
+    expect(screen.getByRole('button', { name: 'Comment' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Comment' }))
+    expect(api.createIssueComment).not.toHaveBeenCalled()
+  })
+
+  it('shows the API error when a comment cannot be saved', async () => {
+    vi.mocked(api.createIssueComment).mockRejectedValue(new Error('comment required'))
+    renderHistory([resolved])
+    fireEvent.change(screen.getByRole('textbox', { name: 'Comment' }), { target: { value: 'looked at the stack' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Comment' }))
+    expect(await screen.findByText('comment required')).toBeInTheDocument()
+  })
 })
