@@ -94,6 +94,7 @@ type NotifyJob struct {
 	Link        string
 	ThreadTS    string
 	MuteUntil   *time.Time
+	Fields      []string
 }
 
 // PostResult is the Slack channel id and message ts from chat.postMessage.
@@ -179,58 +180,7 @@ func (c *Client) postThreadAction(ctx context.Context, job NotifyJob) (PostResul
 }
 
 func (c *Client) postIssueCard(ctx context.Context, job NotifyJob) (PostResult, error) {
-	heading := actionHeading(job)
-	fallback := heading + " " + job.PublicID
-	if job.Title != "" {
-		fallback += ": " + job.Title
-	}
-	blocks := []any{
-		map[string]any{
-			"type": "header",
-			"text": map[string]any{"type": "plain_text", "text": truncateRunes(heading, 150), "emoji": true},
-		},
-	}
-	title := "*" + job.PublicID + "*"
-	if job.Title != "" {
-		title += "\n" + job.Title
-	}
-	blocks = append(blocks, map[string]any{
-		"type": "section",
-		"text": map[string]any{"type": "mrkdwn", "text": title},
-	})
-	var fields []any
-	addField := func(label, value string) {
-		if strings.TrimSpace(value) == "" {
-			return
-		}
-		fields = append(fields, map[string]any{
-			"type": "mrkdwn",
-			"text": "*" + label + "*\n" + value,
-		})
-	}
-	addField("Team", job.Team)
-	addField("Service", job.Service)
-	addField("Environment", job.Environment)
-	addField("Release", job.Release)
-	addField("Frame", job.Frame)
-	addField("Assignee", job.Assignee)
-	if job.Count > 0 {
-		addField("Count", fmt.Sprintf("%d", job.Count))
-	}
-	if len(fields) > 0 {
-		blocks = append(blocks, map[string]any{"type": "section", "fields": fields})
-	}
-	if job.Link != "" {
-		blocks = append(blocks, map[string]any{
-			"type": "section",
-			"text": map[string]any{"type": "mrkdwn", "text": "<" + job.Link + "|Open in bugdocket>"},
-		})
-	}
-	return c.postMessage(ctx, job.Token, map[string]any{
-		"channel": job.Channel,
-		"text":    fallback,
-		"blocks":  blocks,
-	})
+	return c.postMessage(ctx, job.Token, issueCardPayload(job))
 }
 
 func (c *Client) postMessage(ctx context.Context, token string, payload map[string]any) (PostResult, error) {

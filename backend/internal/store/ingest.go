@@ -328,6 +328,7 @@ type slackIssueDest struct {
 	Assignee        string
 	SlackChannel    string
 	SlackTS         string
+	MessageFields   []string
 }
 
 func (s *Store) slackIssueDest(ctx context.Context, issueID string) (slackIssueDest, error) {
@@ -337,12 +338,14 @@ func (s *Store) slackIssueDest(ctx context.Context, issueID string) (slackIssueD
 	var mutedUntil *time.Time
 	var orgResolved, orgAssigned, orgMuted bool
 	var projResolved, projAssigned, projMuted *bool
+	var orgFields, projectFields []string
 	err := s.pool.QueryRow(ctx, `
 		SELECT o.slack_bot_token, o.slack_channel_id, p.slack_channel_id,
 			coalesce(p.slack_quiet_environments, '{}'),
 			i.public_id, i.title, i.count, p.name, t.name,
 			o.slack_notify_resolved, o.slack_notify_assigned, o.slack_notify_muted,
 			p.slack_notify_resolved, p.slack_notify_assigned, p.slack_notify_muted,
+			o.slack_message_fields, p.slack_message_fields,
 			i.last_environment, i.last_release, i.culprit,
 			coalesce(nullif(btrim(au.name), ''), au.email),
 			i.slack_channel, i.slack_ts, i.muted_until
@@ -354,6 +357,7 @@ func (s *Store) slackIssueDest(ctx context.Context, issueID string) (slackIssueD
 		WHERE i.id = $1`, issueID).Scan(
 		&token, &orgChannel, &projectChannel, &d.Quiet, &d.PublicID, &d.Title, &d.Count, &projectName, &teamName,
 		&orgResolved, &orgAssigned, &orgMuted, &projResolved, &projAssigned, &projMuted,
+		&orgFields, &projectFields,
 		&lastEnv, &lastRel, &culprit, &assigneeName, &slackChannel, &slackTS, &mutedUntil)
 	if err != nil {
 		return d, err
@@ -372,6 +376,7 @@ func (s *Store) slackIssueDest(ctx context.Context, issueID string) (slackIssueD
 	d.NotifyResolved = coalesceBool(projResolved, orgResolved)
 	d.NotifyAssigned = coalesceBool(projAssigned, orgAssigned)
 	d.NotifyMuted = coalesceBool(projMuted, orgMuted)
+	d.MessageFields = slack.ResolveMessageFields(orgFields, projectFields)
 	d.MutedUntil = mutedUntil
 	d.LastEnvironment = deref(lastEnv)
 	d.LastRelease = deref(lastRel)
@@ -433,6 +438,7 @@ func (s *Store) slackNotifyJob(ctx context.Context, up upsertState, parsed group
 		Release:     parsed.Release,
 		Frame:       parsed.InAppFrame,
 		Count:       d.Count,
+		Fields:      d.MessageFields,
 	}
 	if job.Frame == "" {
 		job.Frame = parsed.Culprit
@@ -487,6 +493,7 @@ func (s *Store) slackActionJob(ctx context.Context, issueID string, kind slack.K
 		Assignee:    d.Assignee,
 		ThreadTS:    d.SlackTS,
 		MuteUntil:   d.MutedUntil,
+		Fields:      d.MessageFields,
 	}, nil
 }
 

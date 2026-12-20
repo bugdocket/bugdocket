@@ -4,10 +4,12 @@ import { CircleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Field, SecretInput } from '@/components/Field'
 import { SettingsBreadcrumb } from '@/components/SettingsBreadcrumb'
+import { SlackMessageFields } from '@/components/SlackMessageFields'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
+import { defaultSlackMessageFields, type SlackMessageField } from '@/lib/slack-message-fields'
 
 export function SlackPage() {
   const qc = useQueryClient()
@@ -18,6 +20,7 @@ export function SlackPage() {
   const [notifyResolved, setNotifyResolved] = useState(false)
   const [notifyAssigned, setNotifyAssigned] = useState(false)
   const [notifyMuted, setNotifyMuted] = useState(false)
+  const [messageFields, setMessageFields] = useState<SlackMessageField[]>(defaultSlackMessageFields)
 
   useEffect(() => {
     if (!org.data) return
@@ -26,6 +29,7 @@ export function SlackPage() {
     setNotifyResolved(org.data.slack_notify_resolved)
     setNotifyAssigned(org.data.slack_notify_assigned)
     setNotifyMuted(org.data.slack_notify_muted)
+    setMessageFields(org.data.slack_message_fields ?? defaultSlackMessageFields)
   }, [org.data])
 
   const save = useMutation({
@@ -40,6 +44,7 @@ export function SlackPage() {
         slack_notify_resolved: notifyResolved,
         slack_notify_assigned: notifyAssigned,
         slack_notify_muted: notifyMuted,
+        slack_message_fields: messageFields,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['org'] })
@@ -109,6 +114,13 @@ export function SlackPage() {
           <p className="text-xs text-muted-foreground">
             New issues and regressions always notify. These extras reply in that Slack thread and add or remove
             an emoji on the original. They are off unless you turn them on. A project can override each one.
+          </p>
+        </Field>
+        <Field label="Include in the Slack message">
+          <SlackMessageFields value={messageFields} onChange={setMessageFields} />
+          <p className="text-xs text-muted-foreground">
+            The issue id and whether it is new or a regression are always included. Empty values are skipped.
+            A project can use this list or set its own.
           </p>
         </Field>
         {save.error ? (

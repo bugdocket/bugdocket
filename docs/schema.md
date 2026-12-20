@@ -178,6 +178,7 @@ erDiagram
         integer next_unassigned_short_id
         timestamptz created_at
         timestamptz updated_at
+        text_array slack_message_fields
     }
     projects {
         bigint id PK
@@ -197,6 +198,7 @@ erDiagram
         timestamptz archived_at
         timestamptz created_at
         timestamptz updated_at
+        text_array slack_message_fields
     }
     routing_rules {
         bigint id PK

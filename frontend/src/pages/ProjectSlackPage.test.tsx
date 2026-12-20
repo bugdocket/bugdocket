@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Project } from '@/lib/api'
 import { ProjectSlackPage } from './ProjectSlackPage'
 
 vi.mock('@tanstack/react-router', () => ({
@@ -20,7 +21,7 @@ vi.mock('@/lib/api', () => ({
 
 import { api } from '@/lib/api'
 
-const project = {
+const project: Project = {
   id: 'p1',
   name: 'App',
   slug: 'app',
@@ -31,10 +32,11 @@ const project = {
   archived: false,
   open_count: 1,
   slack_channel_id: null,
-  slack_quiet_environments: ['staging', 'test'] as string[],
+  slack_quiet_environments: ['staging', 'test'],
   slack_notify_resolved: null,
   slack_notify_assigned: null,
   slack_notify_muted: null,
+  slack_message_fields: null,
   linear_project_id: null,
   linear_project_name: null,
 }
@@ -48,6 +50,7 @@ describe('ProjectSlackPage', () => {
   afterEach(cleanup)
 
   beforeEach(() => {
+    project.slack_message_fields = null
     vi.mocked(api.bootstrap).mockResolvedValue({
       needs_setup: false,
       version: 'dev',
@@ -70,10 +73,12 @@ describe('ProjectSlackPage', () => {
       slack_notify_resolved: true,
       slack_notify_assigned: false,
       slack_notify_muted: true,
+      slack_message_fields: ['title', 'team', 'count'],
       linear_api_key: null,
       linear_team_id: null,
       linear_team_name: null,
     })
+    vi.mocked(api.updateProject).mockResolvedValue(project)
   })
 
   it('shows the organisation Slack defaults when the project inherits them', async () => {
@@ -101,6 +106,7 @@ describe('ProjectSlackPage', () => {
       slack_notify_resolved: false,
       slack_notify_assigned: false,
       slack_notify_muted: false,
+      slack_message_fields: ['title', 'team', 'count'],
       linear_api_key: null,
       linear_team_id: null,
       linear_team_name: null,
@@ -118,7 +124,6 @@ describe('ProjectSlackPage', () => {
   })
 
   it('saves inherit as an empty channel and null notify flags', async () => {
-    vi.mocked(api.updateProject).mockResolvedValue(project)
     render(wrap(<ProjectSlackPage projectKey="APP" />))
     expect(await screen.findByPlaceholderText('Use organisation default (#alerts)')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -130,7 +135,40 @@ describe('ProjectSlackPage', () => {
           slack_notify_resolved: null,
           slack_notify_assigned: null,
           slack_notify_muted: null,
+          slack_message_fields: null,
         }),
+      ),
+    )
+  })
+
+  it('inherits organisation message fields until the project overrides them', async () => {
+    render(wrap(<ProjectSlackPage projectKey="APP" />))
+    expect(await screen.findByRole('combobox', { name: 'Slack message fields' })).toHaveTextContent(
+      'Use organisation default',
+    )
+    expect(screen.queryByRole('checkbox', { name: 'Title' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(api.updateProject).toHaveBeenCalledWith(
+        'p1',
+        expect.objectContaining({ slack_message_fields: null }),
+      ),
+    )
+  })
+
+  it('saves a custom field list for the project', async () => {
+    project.slack_message_fields = ['title', 'team', 'count']
+    vi.mocked(api.projects).mockResolvedValue([project])
+    render(wrap(<ProjectSlackPage projectKey="APP" />))
+    expect(await screen.findByRole('combobox', { name: 'Slack message fields' })).toHaveTextContent(
+      'Custom for this project',
+    )
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Title' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(api.updateProject).toHaveBeenCalledWith(
+        'p1',
+        expect.objectContaining({ slack_message_fields: ['team', 'count'] }),
       ),
     )
   })

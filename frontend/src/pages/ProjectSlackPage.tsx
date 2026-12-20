@@ -2,10 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { Field, SelectBox } from '@/components/Field'
+import { SlackMessageFields } from '@/components/SlackMessageFields'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
+import { defaultSlackMessageFields, type SlackMessageField } from '@/lib/slack-message-fields'
 
 function flagValue(v: boolean | null | undefined): string {
   if (v === true) return 'on'
@@ -44,6 +46,11 @@ function channelPlaceholder(orgChannel: string): string {
   return 'use organisation default'
 }
 
+const messageFieldOptions = [
+  { value: 'inherit', label: 'Use organisation default' },
+  { value: 'custom', label: 'Custom for this project' },
+]
+
 export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
@@ -59,6 +66,8 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
   const [notifyResolved, setNotifyResolved] = useState('inherit')
   const [notifyAssigned, setNotifyAssigned] = useState('inherit')
   const [notifyMuted, setNotifyMuted] = useState('inherit')
+  const [messageMode, setMessageMode] = useState('inherit')
+  const [messageFields, setMessageFields] = useState<SlackMessageField[]>(defaultSlackMessageFields)
 
   useEffect(() => {
     if (!project) return
@@ -67,7 +76,18 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
     setNotifyResolved(flagValue(project.slack_notify_resolved))
     setNotifyAssigned(flagValue(project.slack_notify_assigned))
     setNotifyMuted(flagValue(project.slack_notify_muted))
+    if (project.slack_message_fields != null) {
+      setMessageMode('custom')
+      setMessageFields(project.slack_message_fields)
+    } else {
+      setMessageMode('inherit')
+    }
   }, [project])
+
+  useEffect(() => {
+    if (project?.slack_message_fields != null) return
+    setMessageFields(org.data?.slack_message_fields ?? defaultSlackMessageFields)
+  }, [org.data, project])
 
   const save = useMutation({
     mutationFn: () =>
@@ -82,6 +102,7 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
         slack_notify_resolved: parseFlag(notifyResolved),
         slack_notify_assigned: parseFlag(notifyAssigned),
         slack_notify_muted: parseFlag(notifyMuted),
+        slack_message_fields: messageMode === 'custom' ? messageFields : null,
         linear_project_id: project!.linear_project_id ?? '',
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
@@ -142,6 +163,27 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
         />
         <p className="text-xs text-muted-foreground">
           Quiet environments do not apply. Replies go in the original Slack thread. Mute says how long for.
+        </p>
+      </Field>
+      <Field label="Slack message fields">
+        <SelectBox
+          aria-label="Slack message fields"
+          value={messageMode}
+          onValueChange={(v) => {
+            setMessageMode(v)
+            if (v === 'custom' && project.slack_message_fields == null) {
+              setMessageFields(org.data?.slack_message_fields ?? defaultSlackMessageFields)
+            }
+          }}
+          disabled={!owner}
+          options={messageFieldOptions}
+        />
+        {messageMode === 'custom' ? (
+          <SlackMessageFields value={messageFields} onChange={setMessageFields} disabled={!owner} />
+        ) : null}
+        <p className="text-xs text-muted-foreground">
+          Inherit uses the organisation list. Custom chooses which issue fields this project includes. The
+          issue id and whether it is new or a regression are always included.
         </p>
       </Field>
       {save.error ? <p className="text-sm text-destructive">{save.error.message}</p> : null}
