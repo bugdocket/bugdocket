@@ -89,6 +89,12 @@ func TestMigrateDay1HasCurrentSchema(t *testing.T) {
 	if !hasTable(t, url, "auth_attempts") {
 		t.Fatal("expected auth_attempts")
 	}
+	if !hasTable(t, url, "grouping_rewrite_rules") {
+		t.Fatal("expected grouping_rewrite_rules")
+	}
+	if !hasTable(t, url, "grouping_fingerprint_rules") {
+		t.Fatal("expected grouping_fingerprint_rules")
+	}
 	if !hasTable(t, url, "organisation_members") {
 		t.Fatal("expected organisation_members")
 	}
