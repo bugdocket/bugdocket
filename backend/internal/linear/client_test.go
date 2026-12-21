@@ -114,3 +114,57 @@ func TestCreateIssueOmitsPriorityAndState(t *testing.T) {
 		t.Fatalf("input %#v", vars)
 	}
 }
+
+func TestCreateCommentPostsIssueAndBody(t *testing.T) {
+	var got map[string]any
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Errorf("body: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{"commentCreate":{"success":true,"comment":{"id":"cmt_1"}}}}`))
+	}))
+	t.Cleanup(ts.Close)
+	c := New()
+	c.BaseURL = ts.URL
+	c.HTTP = ts.Client()
+	id, err := c.CreateComment(context.Background(), "lin_api_e2e", "iss_1", "From Bugdocket · Ada\n\nLooked at the stack")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id != "cmt_1" {
+		t.Fatalf("id %q", id)
+	}
+	vars := got["variables"].(map[string]any)["input"].(map[string]any)
+	if vars["issueId"] != "iss_1" || !strings.Contains(vars["body"].(string), "From Bugdocket") {
+		t.Fatalf("input %#v", vars)
+	}
+}
+
+func TestUpdateCommentPostsIDAndBody(t *testing.T) {
+	var got map[string]any
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Errorf("body: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{"commentUpdate":{"success":true,"comment":{"id":"cmt_1"}}}}`))
+	}))
+	t.Cleanup(ts.Close)
+	c := New()
+	c.BaseURL = ts.URL
+	c.HTTP = ts.Client()
+	if err := c.UpdateComment(context.Background(), "lin_api_e2e", "cmt_1", "From Bugdocket · Ada\n\nLooked again"); err != nil {
+		t.Fatal(err)
+	}
+	vars := got["variables"].(map[string]any)
+	if vars["id"] != "cmt_1" {
+		t.Fatalf("id %#v", vars["id"])
+	}
+	input := vars["input"].(map[string]any)
+	if !strings.Contains(input["body"].(string), "Looked again") {
+		t.Fatalf("input %#v", input)
+	}
+}

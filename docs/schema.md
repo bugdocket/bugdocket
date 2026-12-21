@@ -8,11 +8,10 @@ Regenerate after a migration: `make erd` (Postgres must be up).
 
 ```mermaid
 erDiagram
-    organisation_members ||--o{ api_tokens : organisation_id
     organisations ||--o{ api_tokens : organisation_id
+    organisation_members ||--o{ api_tokens : organisation_id
     organisation_members ||--o{ api_tokens : user_id
     users ||--o{ api_tokens : user_id
-    organisation_members ||--o{ api_tokens : user_id
     issues ||--o{ events : issue_id
     projects |o--o{ events : project_id
     organisations ||--o{ events : organisation_id
@@ -154,6 +153,7 @@ erDiagram
         text body
         timestamptz created_at
         timestamptz updated_at
+        text linear_comment_id
     }
     issue_history {
         bigint id PK
@@ -221,6 +221,8 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         text_array slack_message_fields
+        boolean slack_notify_commented
+        boolean linear_sync_comments
     }
     projects {
         bigint id PK
@@ -241,6 +243,8 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         text_array slack_message_fields
+        boolean slack_notify_commented
+        boolean linear_sync_comments
     }
     routing_rules {
         bigint id PK
@@ -291,11 +295,10 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
     }
-    organisation_members ||--o{ api_tokens : organisation_id
     organisations ||--o{ api_tokens : organisation_id
+    organisation_members ||--o{ api_tokens : organisation_id
     organisation_members ||--o{ api_tokens : user_id
     users ||--o{ api_tokens : user_id
-    organisation_members ||--o{ api_tokens : user_id
     issues ||--o{ events : issue_id
     projects |o--o{ events : project_id
     organisations ||--o{ events : organisation_id

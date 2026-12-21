@@ -38,9 +38,11 @@ const project: Project = {
   slack_notify_resolved: null,
   slack_notify_assigned: null,
   slack_notify_muted: null,
+  slack_notify_commented: null,
   slack_message_fields: null,
   linear_project_id: null,
   linear_project_name: null,
+  linear_sync_comments: null,
 }
 
 function wrap(ui: ReactNode) {
@@ -76,7 +78,9 @@ describe('ProjectSlackPage', () => {
       slack_notify_resolved: true,
       slack_notify_assigned: false,
       slack_notify_muted: true,
+      slack_notify_commented: false,
       slack_message_fields: ['title', 'team', 'count'],
+      linear_sync_comments: false,
       linear_api_key: null,
       linear_team_id: null,
       linear_team_name: null,
@@ -97,6 +101,9 @@ describe('ProjectSlackPage', () => {
     expect(screen.getByRole('combobox', { name: 'Notify when muted or unmuted' })).toHaveTextContent(
       'Use organisation default (On)',
     )
+    expect(screen.getByRole('combobox', { name: 'Notify when a comment is added or edited' })).toHaveTextContent(
+      'Use organisation default (Off)',
+    )
   })
 
   it('says when the organisation has no default Slack channel', async () => {
@@ -109,7 +116,9 @@ describe('ProjectSlackPage', () => {
       slack_notify_resolved: false,
       slack_notify_assigned: false,
       slack_notify_muted: false,
+      slack_notify_commented: false,
       slack_message_fields: ['title', 'team', 'count'],
+      linear_sync_comments: false,
       linear_api_key: null,
       linear_team_id: null,
       linear_team_name: null,
@@ -138,6 +147,7 @@ describe('ProjectSlackPage', () => {
           slack_notify_resolved: null,
           slack_notify_assigned: null,
           slack_notify_muted: null,
+          slack_notify_commented: null,
           slack_message_fields: null,
         }),
       ),

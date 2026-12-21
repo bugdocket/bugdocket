@@ -20,6 +20,7 @@ export function SlackPage() {
   const [notifyResolved, setNotifyResolved] = useState(false)
   const [notifyAssigned, setNotifyAssigned] = useState(false)
   const [notifyMuted, setNotifyMuted] = useState(false)
+  const [notifyCommented, setNotifyCommented] = useState(false)
   const [messageFields, setMessageFields] = useState<SlackMessageField[]>(defaultSlackMessageFields)
 
   useEffect(() => {
@@ -29,6 +30,7 @@ export function SlackPage() {
     setNotifyResolved(org.data.slack_notify_resolved)
     setNotifyAssigned(org.data.slack_notify_assigned)
     setNotifyMuted(org.data.slack_notify_muted)
+    setNotifyCommented(org.data.slack_notify_commented)
     setMessageFields(org.data.slack_message_fields ?? defaultSlackMessageFields)
   }, [org.data])
 
@@ -44,7 +46,9 @@ export function SlackPage() {
         slack_notify_resolved: notifyResolved,
         slack_notify_assigned: notifyAssigned,
         slack_notify_muted: notifyMuted,
+        slack_notify_commented: notifyCommented,
         slack_message_fields: messageFields,
+        linear_sync_comments: org.data!.linear_sync_comments,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['org'] })
@@ -112,9 +116,19 @@ export function SlackPage() {
             />
             <span>When an issue is muted or unmuted</span>
           </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4"
+              checked={notifyCommented}
+              onChange={(e) => setNotifyCommented(e.target.checked)}
+            />
+            <span>When a comment is added or edited</span>
+          </label>
           <p className="text-xs text-muted-foreground">
             New issues and regressions always notify. These extras reply in that Slack thread and add or remove
-            an emoji on the original. They are off unless you turn them on. A project can override each one.
+            an emoji on the original. A comment edit posts a new reply. They are off unless you turn them on. A
+            project can override each one.
           </p>
         </Field>
         <Field label="Include in the Slack message">

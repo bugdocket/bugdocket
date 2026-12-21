@@ -301,6 +301,64 @@ func TestPostIssueActionThreadIsShort(t *testing.T) {
 	}
 }
 
+func TestPostIssueCommentThread(t *testing.T) {
+	t.Parallel()
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"channel":"C1","ts":"9.9"}`))
+	}))
+	t.Cleanup(srv.Close)
+	cli := New()
+	cli.HTTP = srv.Client()
+	cli.BaseURL = srv.URL
+	if _, err := cli.PostIssue(context.Background(), NotifyJob{
+		Token: "xoxb-ok", Channel: "C1", Kind: KindCommented, PublicID: "PAY-1", ThreadTS: "1.2",
+		CommentAuthor: "Ada", CommentBody: "Looked at the stack",
+		Link: "http://localhost:5173/issues/PAY-1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if body["thread_ts"] != "1.2" {
+		t.Fatalf("thread_ts %v", body["thread_ts"])
+	}
+	text, _ := body["text"].(string)
+	if text != "Comment from Ada: Looked at the stack" {
+		t.Fatalf("text %q", text)
+	}
+}
+
+func TestPostIssueCommentEditedThread(t *testing.T) {
+	t.Parallel()
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"channel":"C1","ts":"9.9"}`))
+	}))
+	t.Cleanup(srv.Close)
+	cli := New()
+	cli.HTTP = srv.Client()
+	cli.BaseURL = srv.URL
+	if _, err := cli.PostIssue(context.Background(), NotifyJob{
+		Token: "xoxb-ok", Channel: "C1", Kind: KindCommentEdited, PublicID: "PAY-1", ThreadTS: "1.2",
+		CommentAuthor: "Ada", CommentBody: "Looked again",
+		Link: "http://localhost:5173/issues/PAY-1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if body["thread_ts"] != "1.2" {
+		t.Fatalf("thread_ts %v", body["thread_ts"])
+	}
+	text, _ := body["text"].(string)
+	if text != "Comment edited by Ada: Looked again" {
+		t.Fatalf("text %q", text)
+	}
+}
+
 func TestPostIssueActionSkipsWithoutThread(t *testing.T) {
 	t.Parallel()
 	called := false

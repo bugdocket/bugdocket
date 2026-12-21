@@ -941,7 +941,9 @@ export interface components {
             slack_notify_resolved: boolean;
             slack_notify_assigned: boolean;
             slack_notify_muted: boolean;
+            slack_notify_commented: boolean;
             slack_message_fields: components["schemas"]["SlackMessageFields"];
+            linear_sync_comments: boolean;
         };
         UpdateOrgRequest: {
             name: string;
@@ -954,8 +956,10 @@ export interface components {
             slack_notify_resolved?: boolean;
             slack_notify_assigned?: boolean;
             slack_notify_muted?: boolean;
+            slack_notify_commented?: boolean;
             /** @description Omit to leave the stored list. Issue id and new/regression heading always post. */
             slack_message_fields?: components["schemas"]["SlackMessageFields"];
+            linear_sync_comments?: boolean;
         };
         /** @enum {string} */
         SlackMessageField: "title" | "team" | "service" | "environment" | "release" | "frame" | "assignee" | "count" | "link";
@@ -1042,10 +1046,12 @@ export interface components {
             slack_notify_resolved?: boolean | null;
             slack_notify_assigned?: boolean | null;
             slack_notify_muted?: boolean | null;
+            slack_notify_commented?: boolean | null;
             /** @description Null uses the organisation list. */
             slack_message_fields?: components["schemas"]["SlackMessageFields"] | null;
             linear_project_id?: string | null;
             linear_project_name?: string | null;
+            linear_sync_comments?: boolean | null;
         };
         CreateProjectRequest: {
             name: string;
@@ -1060,10 +1066,12 @@ export interface components {
             slack_notify_resolved?: boolean | null;
             slack_notify_assigned?: boolean | null;
             slack_notify_muted?: boolean | null;
+            slack_notify_commented?: boolean | null;
             /** @description Omit to leave the stored value. Null uses the organisation list. An empty array includes only the issue id and heading. */
             slack_message_fields?: components["schemas"]["SlackMessageFields"] | null;
             /** @description Omit to leave the stored mapping. An empty string clears it. A new id is checked with Linear. */
             linear_project_id?: string;
+            linear_sync_comments?: boolean | null;
             archived?: boolean;
         };
         IngestKey: {

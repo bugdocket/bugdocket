@@ -18,7 +18,7 @@ func TestSlackMessageFieldsOrgDefaultAndProjectOverride(t *testing.T) {
 	}
 	token, ch := "xoxb-test", "#alerts"
 	orgFields := []string{slack.FieldTeam, slack.FieldCount, "TEAM"}
-	org, err = in.store.UpdateOrg(in.ctx, org.ID, org.Name, org.DefaultProjectID, org.LinearAPIKey, nil, nil, &token, &ch, false, false, false, orgFields)
+	org, err = in.store.UpdateOrg(in.ctx, org.ID, org.Name, org.DefaultProjectID, org.LinearAPIKey, nil, nil, &token, &ch, false, false, false, false, false, orgFields)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +26,7 @@ func TestSlackMessageFieldsOrgDefaultAndProjectOverride(t *testing.T) {
 	if !reflect.DeepEqual(org.SlackMessageFields, wantOrg) {
 		t.Fatalf("saved org fields %v", org.SlackMessageFields)
 	}
-	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, org.DefaultProjectID, org.LinearAPIKey, nil, nil, &token, &ch, false, false, false, []string{"stack"}); err == nil {
+	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, org.DefaultProjectID, org.LinearAPIKey, nil, nil, &token, &ch, false, false, false, false, false, []string{"stack"}); err == nil {
 		t.Fatal("expected unknown field")
 	}
 
@@ -43,7 +43,7 @@ func TestSlackMessageFieldsOrgDefaultAndProjectOverride(t *testing.T) {
 		t.Fatalf("project should inherit, got %v", p.SlackMessageFields)
 	}
 	projectFields := []string{slack.FieldTitle}
-	p, err = in.store.UpdateProject(in.ctx, in.user.OrganisationID, p.ID, p.Name, p.TeamID, "", p.SlackQuietEnvironments, nil, nil, nil, projectFields, "", "")
+	p, err = in.store.UpdateProject(in.ctx, in.user.OrganisationID, p.ID, p.Name, p.TeamID, "", p.SlackQuietEnvironments, nil, nil, nil, nil, projectFields, "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestSlackMessageFieldsOrgDefaultAndProjectOverride(t *testing.T) {
 		t.Fatalf("project notify fields %#v", res.Notify)
 	}
 
-	p, err = in.store.UpdateProject(in.ctx, in.user.OrganisationID, p.ID, p.Name, p.TeamID, "", p.SlackQuietEnvironments, nil, nil, nil, nil, "", "")
+	p, err = in.store.UpdateProject(in.ctx, in.user.OrganisationID, p.ID, p.Name, p.TeamID, "", p.SlackQuietEnvironments, nil, nil, nil, nil, nil, "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

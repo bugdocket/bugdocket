@@ -33,6 +33,18 @@ func TestMigrateAppliesAllAndIsIdempotent(t *testing.T) {
 	if !hasColumn(t, url, "organisations", "slack_message_fields") {
 		t.Fatal("expected organisations.slack_message_fields after all migrations")
 	}
+	if !hasColumn(t, url, "organisations", "slack_notify_commented") {
+		t.Fatal("expected organisations.slack_notify_commented after all migrations")
+	}
+	if !hasColumn(t, url, "organisations", "linear_sync_comments") {
+		t.Fatal("expected organisations.linear_sync_comments after all migrations")
+	}
+	if !hasColumn(t, url, "projects", "slack_notify_commented") {
+		t.Fatal("expected projects.slack_notify_commented after all migrations")
+	}
+	if !hasColumn(t, url, "projects", "linear_sync_comments") {
+		t.Fatal("expected projects.linear_sync_comments after all migrations")
+	}
 	if !hasColumn(t, url, "projects", "slack_message_fields") {
 		t.Fatal("expected projects.slack_message_fields after all migrations")
 	}
@@ -41,6 +53,9 @@ func TestMigrateAppliesAllAndIsIdempotent(t *testing.T) {
 	}
 	if !hasTable(t, url, "issue_comments") {
 		t.Fatal("expected issue_comments after all migrations")
+	}
+	if !hasColumn(t, url, "issue_comments", "linear_comment_id") {
+		t.Fatal("expected issue_comments.linear_comment_id after all migrations")
 	}
 	for _, name := range []string{
 		"events_org_received_idx",
@@ -70,11 +85,16 @@ func TestMigrateDay1HasCurrentSchema(t *testing.T) {
 		{"organisations", "slack_bot_token"},
 		{"organisations", "slack_notify_muted"},
 		{"organisations", "slack_message_fields"},
+		{"organisations", "slack_notify_commented"},
+		{"organisations", "linear_sync_comments"},
 		{"projects", "slack_quiet_environments"},
 		{"projects", "slack_message_fields"},
+		{"projects", "slack_notify_commented"},
+		{"projects", "linear_sync_comments"},
 		{"ingest_keys", "reach"},
 		{"organisations", "linear_team_id"},
 		{"projects", "linear_project_id"},
+		{"issue_comments", "linear_comment_id"},
 	} {
 		if !hasColumn(t, url, col[0], col[1]) {
 			t.Fatalf("expected %s.%s in 001", col[0], col[1])

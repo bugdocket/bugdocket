@@ -40,7 +40,9 @@ describe('LinearPage', () => {
       slack_notify_resolved: true,
       slack_notify_assigned: false,
       slack_notify_muted: false,
+      slack_notify_commented: false,
       slack_message_fields: ['title', 'team', 'service', 'environment', 'release', 'frame', 'assignee', 'count', 'link'],
+      linear_sync_comments: false,
       linear_api_key: null,
       linear_team_id: null,
       linear_team_name: null,
@@ -58,7 +60,9 @@ describe('LinearPage', () => {
       slack_notify_resolved: true,
       slack_notify_assigned: false,
       slack_notify_muted: false,
+      slack_notify_commented: false,
       slack_message_fields: ['title', 'team', 'service', 'environment', 'release', 'frame', 'assignee', 'count', 'link'],
+      linear_sync_comments: false,
       linear_api_key: 'lin_api_secret',
       linear_team_id: null,
       linear_team_name: null,
@@ -98,7 +102,9 @@ describe('LinearPage', () => {
       slack_notify_resolved: true,
       slack_notify_assigned: false,
       slack_notify_muted: false,
+      slack_notify_commented: false,
       slack_message_fields: ['title', 'team', 'service', 'environment', 'release', 'frame', 'assignee', 'count', 'link'],
+      linear_sync_comments: false,
       linear_api_key: 'lin_api_saved',
       linear_team_id: 'eng',
       linear_team_name: 'Engineering',
@@ -127,10 +133,28 @@ describe('LinearPage', () => {
         slack_notify_resolved: true,
         slack_notify_assigned: false,
         slack_notify_muted: false,
+        slack_notify_commented: false,
         slack_message_fields: ['title', 'team', 'service', 'environment', 'release', 'frame', 'assignee', 'count', 'link'],
+        linear_sync_comments: false,
       }),
     )
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/settings/integrations' }))
+  })
+
+  it('lets you copy new comments to Linear', async () => {
+    render(wrap(<LinearPage />))
+    const box = await screen.findByRole('checkbox', { name: 'Copy comments to Linear' })
+    expect(box).not.toBeChecked()
+    fireEvent.click(box)
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(api.updateOrg).toHaveBeenCalledWith(
+        expect.objectContaining({
+          linear_sync_comments: true,
+          slack_notify_commented: false,
+        }),
+      ),
+    )
   })
 
   it('stays on the page when Linear rejects the API key', async () => {

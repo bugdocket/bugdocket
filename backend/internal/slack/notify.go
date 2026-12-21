@@ -11,15 +11,17 @@ import (
 type Kind string
 
 const (
-	KindNone       Kind = ""
-	KindNew        Kind = "new"
-	KindRegression Kind = "regression"
-	KindResolved   Kind = "resolved"
-	KindUnresolved Kind = "unresolved"
-	KindAssigned   Kind = "assigned"
-	KindUnassigned Kind = "unassigned"
-	KindMuted      Kind = "muted"
-	KindUnmuted    Kind = "unmuted"
+	KindNone          Kind = ""
+	KindNew           Kind = "new"
+	KindRegression    Kind = "regression"
+	KindResolved      Kind = "resolved"
+	KindUnresolved    Kind = "unresolved"
+	KindAssigned      Kind = "assigned"
+	KindUnassigned    Kind = "unassigned"
+	KindMuted         Kind = "muted"
+	KindUnmuted       Kind = "unmuted"
+	KindCommented     Kind = "commented"
+	KindCommentEdited Kind = "comment_edited"
 )
 
 // DecisionInput is the ingest snapshot used to decide whether to post.
@@ -78,23 +80,25 @@ func anyEligible(envs []string, quiet []string) bool {
 // NotifyJob is a Slack post after ingest or an issue action. Link is filled
 // by the HTTP layer. ThreadTS is the original ingest message, when we have it.
 type NotifyJob struct {
-	Token       string
-	Channel     string
-	Kind        Kind
-	IssueID     string
-	PublicID    string
-	Title       string
-	Team        string
-	Service     string
-	Environment string
-	Release     string
-	Frame       string
-	Count       int64
-	Assignee    string
-	Link        string
-	ThreadTS    string
-	MuteUntil   *time.Time
-	Fields      []string
+	Token         string
+	Channel       string
+	Kind          Kind
+	IssueID       string
+	PublicID      string
+	Title         string
+	Team          string
+	Service       string
+	Environment   string
+	Release       string
+	Frame         string
+	Count         int64
+	Assignee      string
+	Link          string
+	ThreadTS      string
+	MuteUntil     *time.Time
+	Fields        []string
+	CommentAuthor string
+	CommentBody   string
 }
 
 // PostResult is the Slack channel id and message ts from chat.postMessage.
@@ -105,7 +109,7 @@ type PostResult struct {
 
 func isThreadAction(kind Kind) bool {
 	switch kind {
-	case KindResolved, KindUnresolved, KindAssigned, KindUnassigned, KindMuted, KindUnmuted:
+	case KindResolved, KindUnresolved, KindAssigned, KindUnassigned, KindMuted, KindUnmuted, KindCommented, KindCommentEdited:
 		return true
 	default:
 		return false
@@ -255,8 +259,37 @@ func actionText(job NotifyJob) string {
 		return muteText(job.MuteUntil, time.Now().UTC())
 	case KindUnmuted:
 		return "Unmuted"
+	case KindCommented:
+		return commentText(job, false)
+	case KindCommentEdited:
+		return commentText(job, true)
 	default:
 		return ""
+	}
+}
+
+func commentText(job NotifyJob, edited bool) string {
+	who := strings.TrimSpace(job.CommentAuthor)
+	body := strings.TrimSpace(job.CommentBody)
+	lead := "Comment"
+	if edited {
+		lead = "Comment edited"
+	}
+	switch {
+	case who != "" && body != "":
+		if edited {
+			return lead + " by " + who + ": " + body
+		}
+		return lead + " from " + who + ": " + body
+	case body != "":
+		return lead + ": " + body
+	case who != "":
+		if edited {
+			return lead + " by " + who
+		}
+		return lead + " from " + who
+	default:
+		return lead
 	}
 }
 

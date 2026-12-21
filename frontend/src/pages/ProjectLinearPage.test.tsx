@@ -39,8 +39,10 @@ const project = {
   slack_notify_resolved: null,
   slack_notify_assigned: null,
   slack_notify_muted: null,
+  slack_notify_commented: null,
   linear_project_id: 'checkout',
   linear_project_name: 'Checkout',
+  linear_sync_comments: null,
 }
 
 function wrap(ui: ReactNode) {
@@ -94,7 +96,9 @@ describe('ProjectLinearPage', () => {
       slack_notify_resolved: false,
       slack_notify_assigned: false,
       slack_notify_muted: false,
+      slack_notify_commented: false,
       slack_message_fields: ['title', 'team', 'service', 'environment', 'release', 'frame', 'assignee', 'count', 'link'],
+      linear_sync_comments: false,
       linear_api_key: null,
       linear_team_id: null,
       linear_team_name: null,
@@ -116,7 +120,9 @@ describe('ProjectLinearPage', () => {
       slack_notify_resolved: false,
       slack_notify_assigned: false,
       slack_notify_muted: false,
+      slack_notify_commented: false,
       slack_message_fields: ['title', 'team', 'service', 'environment', 'release', 'frame', 'assignee', 'count', 'link'],
+      linear_sync_comments: false,
       linear_api_key: 'lin_api_e2e',
       linear_team_id: 'eng',
       linear_team_name: 'Engineering',
@@ -127,6 +133,9 @@ describe('ProjectLinearPage', () => {
     expect(picker).toBeEnabled()
     expect(picker).toHaveTextContent('Checkout')
     expect(api.linearProjects).toHaveBeenCalledWith('eng')
+    expect(screen.getByRole('combobox', { name: 'Copy comments to Linear' })).toHaveTextContent(
+      'Use organisation default (Off)',
+    )
   })
 
   it('returns to the project integrations list after a successful save', async () => {
@@ -139,7 +148,9 @@ describe('ProjectLinearPage', () => {
       slack_notify_resolved: false,
       slack_notify_assigned: false,
       slack_notify_muted: false,
+      slack_notify_commented: false,
       slack_message_fields: ['title', 'team', 'service', 'environment', 'release', 'frame', 'assignee', 'count', 'link'],
+      linear_sync_comments: false,
       linear_api_key: 'lin_api_e2e',
       linear_team_id: 'eng',
       linear_team_name: 'Engineering',
@@ -165,7 +176,9 @@ describe('ProjectLinearPage', () => {
       slack_notify_resolved: false,
       slack_notify_assigned: false,
       slack_notify_muted: false,
+      slack_notify_commented: false,
       slack_message_fields: ['title', 'team', 'service', 'environment', 'release', 'frame', 'assignee', 'count', 'link'],
+      linear_sync_comments: false,
       linear_api_key: 'lin_api_e2e',
       linear_team_id: 'eng',
       linear_team_name: 'Engineering',

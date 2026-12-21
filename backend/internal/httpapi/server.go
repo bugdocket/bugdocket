@@ -753,6 +753,7 @@ func (s *Server) createIssueComment(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
+	s.pushIssueComment(c.Request.Context(), u, c.Param("id"), entry)
 	writeCreated(c, entry)
 }
 
@@ -772,6 +773,7 @@ func (s *Server) updateIssueComment(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
+	s.pushIssueCommentEdit(c.Request.Context(), u, c.Param("id"), entry)
 	writeJSON(c, http.StatusOK, entry)
 }
 
