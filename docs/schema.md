@@ -124,6 +124,7 @@ erDiagram
         text body
         timestamptz created_at
         timestamptz updated_at
+        text linear_comment_id
     }
     issue_history {
         bigint id PK
