@@ -1,6 +1,6 @@
-// Package linear calls the Linear GraphQL API to list teams and projects and
-// to create one issue. Priority and workflow state are omitted so Linear
-// applies its own defaults.
+// Package linear calls the Linear GraphQL API to list teams and projects,
+// to create one issue, and to add a comment. Priority and workflow state are
+// omitted so Linear applies its own defaults.
 package linear
 
 import (
@@ -210,6 +210,34 @@ func (c *Client) CreateIssue(ctx context.Context, key string, in CreateInput) (C
 		return zero, fmt.Errorf("Linear did not create the issue")
 	}
 	return *data.IssueCreate.Issue, nil
+}
+
+// CreateComment posts one Markdown comment on a Linear issue.
+func (c *Client) CreateComment(ctx context.Context, key, issueID, body string) error {
+	issueID = strings.TrimSpace(issueID)
+	body = strings.TrimSpace(body)
+	if issueID == "" {
+		return fmt.Errorf("Linear issue id required")
+	}
+	if body == "" {
+		return fmt.Errorf("comment required")
+	}
+	var data struct {
+		CommentCreate struct {
+			Success bool `json:"success"`
+			Comment *struct {
+				ID string `json:"id"`
+			} `json:"comment"`
+		} `json:"commentCreate"`
+	}
+	q := `mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id } } }`
+	if err := c.post(ctx, key, q, map[string]any{"input": map[string]string{"issueId": issueID, "body": body}}, &data); err != nil {
+		return err
+	}
+	if !data.CommentCreate.Success || data.CommentCreate.Comment == nil || data.CommentCreate.Comment.ID == "" {
+		return fmt.Errorf("Linear did not create the comment")
+	}
+	return nil
 }
 
 type graphResponse struct {

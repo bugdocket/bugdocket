@@ -740,6 +740,7 @@ func (s *Server) createIssueComment(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
+	s.pushIssueComment(c.Request.Context(), u, c.Param("id"), entry)
 	writeCreated(c, entry)
 }
 

@@ -7,6 +7,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"bugdocket/internal/slack"
+
 	"github.com/jackc/pgx/v5"
 )
 
@@ -94,6 +96,81 @@ func (s *Store) CreateIssueComment(ctx context.Context, user User, publicID, bod
 	}
 	email := user.Email
 	return commentEntry(id, &email, body, created, updated, user, &user.ID), nil
+}
+
+// CommentPush is where a newly saved comment may be copied.
+type CommentPush struct {
+	Slack         *slack.NotifyJob
+	LinearKey     string
+	LinearIssueID string
+	PublicID      string
+}
+
+// CommentPushFor loads Slack and Linear destinations for a new comment.
+// Missing parent Slack messages and unfiled Linear issues are skipped.
+func (s *Store) CommentPushFor(ctx context.Context, user User, publicID, author, body string) (CommentPush, error) {
+	var zero CommentPush
+	issue, err := s.lookupIssue(ctx, user, publicID)
+	if err != nil {
+		return zero, err
+	}
+	var token, orgChannel, projectChannel, slackChannel, slackTS *string
+	var linearKey, linearIssueID, linearIssueURL *string
+	var orgSlack, orgLinear bool
+	var projSlack, projLinear *bool
+	err = s.pool.QueryRow(ctx, `
+		SELECT o.slack_bot_token, o.slack_channel_id, p.slack_channel_id,
+			o.slack_notify_commented, p.slack_notify_commented,
+			i.slack_channel, i.slack_ts,
+			o.linear_api_key, o.linear_sync_comments, p.linear_sync_comments,
+			i.linear_issue_id, i.linear_issue_url
+		FROM issues i
+		JOIN organisations o ON o.id = i.organisation_id
+		LEFT JOIN projects p ON p.id = i.project_id
+		WHERE i.id = $1`, issue.ID).Scan(
+		&token, &orgChannel, &projectChannel,
+		&orgSlack, &projSlack,
+		&slackChannel, &slackTS,
+		&linearKey, &orgLinear, &projLinear,
+		&linearIssueID, &linearIssueURL)
+	if err != nil {
+		return zero, err
+	}
+	out := CommentPush{PublicID: issue.PublicID}
+	plainSlack, err := s.openSecret(deref(token))
+	if err != nil {
+		return zero, err
+	}
+	notifySlack := coalesceBool(projSlack, orgSlack)
+	channel := strings.TrimSpace(deref(slackChannel))
+	if channel == "" {
+		channel = strings.TrimSpace(deref(projectChannel))
+	}
+	if channel == "" {
+		channel = strings.TrimSpace(deref(orgChannel))
+	}
+	ts := strings.TrimSpace(deref(slackTS))
+	if notifySlack && plainSlack != "" && channel != "" && ts != "" {
+		out.Slack = &slack.NotifyJob{
+			Token:         plainSlack,
+			Channel:       channel,
+			Kind:          slack.KindCommented,
+			IssueID:       issue.ID,
+			PublicID:      issue.PublicID,
+			ThreadTS:      ts,
+			CommentAuthor: strings.TrimSpace(author),
+			CommentBody:   body,
+		}
+	}
+	plainLinear, err := s.openSecret(deref(linearKey))
+	if err != nil {
+		return zero, err
+	}
+	if coalesceBool(projLinear, orgLinear) && strings.TrimSpace(plainLinear) != "" && strings.TrimSpace(deref(linearIssueURL)) != "" {
+		out.LinearKey = strings.TrimSpace(plainLinear)
+		out.LinearIssueID = strings.TrimSpace(deref(linearIssueID))
+	}
+	return out, nil
 }
 
 func (s *Store) lookupComment(ctx context.Context, issueID, commentID string) (authorID *string, body string, email *string, created, updated time.Time, err error) {

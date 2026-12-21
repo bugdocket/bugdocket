@@ -4,11 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"bugdocket/internal/linear"
+	"bugdocket/internal/slack"
 	"bugdocket/internal/store"
 )
 
@@ -162,6 +167,144 @@ func TestIssueCommentAPI(t *testing.T) {
 	code, body = commentJSON(h, ownerCookies, http.MethodGet, "/api/issues/APP-1/history", "")
 	if code != http.StatusOK || strings.Contains(body, `"kind":"commented"`) {
 		t.Fatalf("history after delete: %d %s", code, body)
+	}
+}
+
+func TestIssueCommentSyncAPI(t *testing.T) {
+	t.Setenv("SECRET_KEY", "test-secret-key-not-for-production-use")
+	dbURL := migrateTestDatabase(t)
+	ctx := context.Background()
+	st, err := store.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+
+	createdAdmin, password, err := st.EnsureAdmin(ctx)
+	if err != nil || !createdAdmin {
+		t.Fatalf("admin: created=%v err=%v", createdAdmin, err)
+	}
+	owner, _, err := st.Login(ctx, store.AdminEmail, password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, owner, err = st.CompleteSetup(ctx, owner, store.SetupInput{
+		Name: "Owner", Password: "password12", OrgName: t.Name(),
+		TeamName: "Engineering", ProjectName: "App", ProjectKey: "APP",
+	}, "https://bugs.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := st.ListIngestKeys(ctx, owner.OrganisationID, "https://bugs.example.com", "")
+	if err != nil || len(keys) != 1 {
+		t.Fatalf("setup key: %+v %v", keys, err)
+	}
+	pub, sec, dsnID := dsnParts(t, keys[0].DSN)
+
+	var slackMu sync.Mutex
+	var slackPosts []map[string]any
+	slackSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		slackMu.Lock()
+		slackPosts = append(slackPosts, body)
+		slackMu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"channel":"C123","ts":"9.9"}`))
+	}))
+	t.Cleanup(slackSrv.Close)
+
+	var linearMu sync.Mutex
+	var linearComments []map[string]any
+	linearSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		query, _ := body["query"].(string)
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(query, "commentCreate") {
+			linearMu.Lock()
+			linearComments = append(linearComments, body)
+			linearMu.Unlock()
+			_, _ = w.Write([]byte(`{"data":{"commentCreate":{"success":true,"comment":{"id":"cmt_1"}}}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{"viewer":{"id":"v1"}}}`))
+	}))
+	t.Cleanup(linearSrv.Close)
+
+	slackCli := slack.New()
+	slackCli.BaseURL = slackSrv.URL
+	slackCli.HTTP = slackSrv.Client()
+	linearCli := linear.New()
+	linearCli.BaseURL = linearSrv.URL
+	linearCli.HTTP = linearSrv.Client()
+	srv := &Server{Store: st, PublicURL: "https://bugs.example.com", Frontend: "https://bugs.example.com", Slack: slackCli, Linear: linearCli}
+	h := srv.Handler()
+	if code, body := postStore(h, dsnID, pub, sec); code != http.StatusOK {
+		t.Fatalf("ingest: %d %s", code, body)
+	}
+
+	org, err := st.GetOrg(ctx, owner.OrganisationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, ch, key := "xoxb-test", "#alerts", "lin_api_e2e"
+	if _, err := st.UpdateOrg(ctx, org.ID, org.Name, org.DefaultProjectID, &key, org.LinearTeamID, org.LinearTeamName, &token, &ch, false, false, false, true, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	issue, err := st.GetIssue(ctx, owner, "APP-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveIssueSlackMessage(ctx, issue.ID, "C123", "123.456"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ClaimLinearIssue(ctx, owner.OrganisationID, issue.ID, "pending:1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CompleteLinearIssue(ctx, owner.OrganisationID, issue.ID, "pending:1", "iss_1", "https://linear.app/e2e/issue/ENG-1/title"); err != nil {
+		t.Fatal(err)
+	}
+
+	cookies := loginCookies(t, h, store.AdminEmail, "password12")
+	if code, body := commentJSON(h, cookies, http.MethodPost, "/api/issues/APP-1/comments", `{"body":"Looked at the stack"}`); code != http.StatusCreated {
+		t.Fatalf("create: %d %s", code, body)
+	}
+
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		slackMu.Lock()
+		n := len(slackPosts)
+		slackMu.Unlock()
+		linearMu.Lock()
+		m := len(linearComments)
+		linearMu.Unlock()
+		if n > 0 && m > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("outbound missing slack=%d linear=%d", n, m)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	slackMu.Lock()
+	post := slackPosts[0]
+	slackMu.Unlock()
+	if post["thread_ts"] != "123.456" {
+		t.Fatalf("slack thread %#v", post)
+	}
+	text, _ := post["text"].(string)
+	if !strings.Contains(text, "Looked at the stack") {
+		t.Fatalf("slack text %q", text)
+	}
+	linearMu.Lock()
+	cmt := linearComments[0]
+	linearMu.Unlock()
+	raw, _ := json.Marshal(cmt)
+	if !strings.Contains(string(raw), "From Bugdocket") || !strings.Contains(string(raw), "Looked at the stack") || !strings.Contains(string(raw), "iss_1") {
+		t.Fatalf("linear comment %s", raw)
 	}
 }
 

@@ -20,6 +20,7 @@ const (
 	KindUnassigned Kind = "unassigned"
 	KindMuted      Kind = "muted"
 	KindUnmuted    Kind = "unmuted"
+	KindCommented  Kind = "commented"
 )
 
 // DecisionInput is the ingest snapshot used to decide whether to post.
@@ -78,23 +79,25 @@ func anyEligible(envs []string, quiet []string) bool {
 // NotifyJob is a Slack post after ingest or an issue action. Link is filled
 // by the HTTP layer. ThreadTS is the original ingest message, when we have it.
 type NotifyJob struct {
-	Token       string
-	Channel     string
-	Kind        Kind
-	IssueID     string
-	PublicID    string
-	Title       string
-	Team        string
-	Service     string
-	Environment string
-	Release     string
-	Frame       string
-	Count       int64
-	Assignee    string
-	Link        string
-	ThreadTS    string
-	MuteUntil   *time.Time
-	Fields      []string
+	Token         string
+	Channel       string
+	Kind          Kind
+	IssueID       string
+	PublicID      string
+	Title         string
+	Team          string
+	Service       string
+	Environment   string
+	Release       string
+	Frame         string
+	Count         int64
+	Assignee      string
+	Link          string
+	ThreadTS      string
+	MuteUntil     *time.Time
+	Fields        []string
+	CommentAuthor string
+	CommentBody   string
 }
 
 // PostResult is the Slack channel id and message ts from chat.postMessage.
@@ -105,7 +108,7 @@ type PostResult struct {
 
 func isThreadAction(kind Kind) bool {
 	switch kind {
-	case KindResolved, KindUnresolved, KindAssigned, KindUnassigned, KindMuted, KindUnmuted:
+	case KindResolved, KindUnresolved, KindAssigned, KindUnassigned, KindMuted, KindUnmuted, KindCommented:
 		return true
 	default:
 		return false
@@ -255,8 +258,25 @@ func actionText(job NotifyJob) string {
 		return muteText(job.MuteUntil, time.Now().UTC())
 	case KindUnmuted:
 		return "Unmuted"
+	case KindCommented:
+		return commentText(job)
 	default:
 		return ""
+	}
+}
+
+func commentText(job NotifyJob) string {
+	who := strings.TrimSpace(job.CommentAuthor)
+	body := strings.TrimSpace(job.CommentBody)
+	switch {
+	case who != "" && body != "":
+		return "Comment from " + who + ": " + body
+	case body != "":
+		return "Comment: " + body
+	case who != "":
+		return "Comment from " + who
+	default:
+		return "Comment"
 	}
 }
 

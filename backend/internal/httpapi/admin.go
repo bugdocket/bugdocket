@@ -31,16 +31,18 @@ func (s *Server) updateOrg(c *gin.Context) {
 		return
 	}
 	var body struct {
-		Name                string   `json:"name"`
-		DefaultProjectID    *string  `json:"default_project_id"`
-		LinearAPIKey        *string  `json:"linear_api_key"`
-		LinearTeamID        *string  `json:"linear_team_id"`
-		SlackBotToken       *string  `json:"slack_bot_token"`
-		SlackChannelID      *string  `json:"slack_channel_id"`
-		SlackNotifyResolved bool     `json:"slack_notify_resolved"`
-		SlackNotifyAssigned bool     `json:"slack_notify_assigned"`
-		SlackNotifyMuted    bool     `json:"slack_notify_muted"`
-		SlackMessageFields  []string `json:"slack_message_fields"`
+		Name                 string   `json:"name"`
+		DefaultProjectID     *string  `json:"default_project_id"`
+		LinearAPIKey         *string  `json:"linear_api_key"`
+		LinearTeamID         *string  `json:"linear_team_id"`
+		SlackBotToken        *string  `json:"slack_bot_token"`
+		SlackChannelID       *string  `json:"slack_channel_id"`
+		SlackNotifyResolved  bool     `json:"slack_notify_resolved"`
+		SlackNotifyAssigned  bool     `json:"slack_notify_assigned"`
+		SlackNotifyMuted     bool     `json:"slack_notify_muted"`
+		SlackNotifyCommented bool     `json:"slack_notify_commented"`
+		SlackMessageFields   []string `json:"slack_message_fields"`
+		LinearSyncComments   bool     `json:"linear_sync_comments"`
 	}
 	if !bindJSON(c, &body) {
 		return
@@ -92,7 +94,7 @@ func (s *Server) updateOrg(c *gin.Context) {
 	keyPtr := &key
 	teamPtr := &teamID
 	teamNamePtr := &teamName
-	o, err := s.Store.UpdateOrg(c.Request.Context(), u.OrganisationID, body.Name, body.DefaultProjectID, keyPtr, teamPtr, teamNamePtr, body.SlackBotToken, body.SlackChannelID, body.SlackNotifyResolved, body.SlackNotifyAssigned, body.SlackNotifyMuted, body.SlackMessageFields)
+	o, err := s.Store.UpdateOrg(c.Request.Context(), u.OrganisationID, body.Name, body.DefaultProjectID, keyPtr, teamPtr, teamNamePtr, body.SlackBotToken, body.SlackChannelID, body.SlackNotifyResolved, body.SlackNotifyAssigned, body.SlackNotifyMuted, body.SlackNotifyCommented, body.LinearSyncComments, body.SlackMessageFields)
 	if err != nil {
 		writeErr(c, err)
 		return
@@ -401,8 +403,10 @@ func (s *Server) updateProject(c *gin.Context) {
 		SlackNotifyResolved    *bool           `json:"slack_notify_resolved"`
 		SlackNotifyAssigned    *bool           `json:"slack_notify_assigned"`
 		SlackNotifyMuted       *bool           `json:"slack_notify_muted"`
+		SlackNotifyCommented   *bool           `json:"slack_notify_commented"`
 		SlackMessageFields     json.RawMessage `json:"slack_message_fields"`
 		LinearProjectID        *string         `json:"linear_project_id"`
+		LinearSyncComments     *bool           `json:"linear_sync_comments"`
 		Archived               *bool           `json:"archived"`
 	}
 	if !bindJSON(c, &body) {
@@ -471,7 +475,7 @@ func (s *Server) updateProject(c *gin.Context) {
 			return
 		}
 	}
-	p, err := s.Store.UpdateProject(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Name, body.TeamID, body.SlackChannelID, body.SlackQuietEnvironments, body.SlackNotifyResolved, body.SlackNotifyAssigned, body.SlackNotifyMuted, fields, linearID, linearName)
+	p, err := s.Store.UpdateProject(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Name, body.TeamID, body.SlackChannelID, body.SlackQuietEnvironments, body.SlackNotifyResolved, body.SlackNotifyAssigned, body.SlackNotifyMuted, body.SlackNotifyCommented, fields, linearID, linearName, body.LinearSyncComments)
 	if err != nil {
 		writeErr(c, err)
 		return
