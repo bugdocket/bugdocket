@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/bugdocket/bugdocket)](https://github.com/bugdocket/bugdocket/releases)
 [![License: MIT](https://img.shields.io/github/license/bugdocket/bugdocket)](LICENSE)
 
-An error tracker you run next to Postgres. Your applications keep the Sentry SDK. You change the DSN, and the exception is an issue you can mute, resolve, or assign. Default grouping normalises incidental values in the message. An SDK `fingerprint` still wins. Owners can add optional organisation rewrite and fingerprint rules under Settings → Grouping; those apply to new events only.
+An error tracker you run next to Postgres. Your applications keep the Sentry SDK. You change the DSN, and the exception is an issue you can mute, resolve, or assign. Default grouping normalises incidental values in the message. An SDK `fingerprint` still wins. Owners can add optional organisation rewrite and fingerprint rules under Settings → Grouping; those apply to new events only. After an upgrade that widens normalisation, new events with hashes, IPs, and similar values can open a second issue; issues already stored stay put.
 
 One DSN for the company. A rule sends the error to the team that owns the service. The list opens on production.
 

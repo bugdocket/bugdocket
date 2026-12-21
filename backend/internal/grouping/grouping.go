@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net"
 	"regexp"
 	"strconv"
 	"strings"
@@ -64,7 +65,7 @@ const defaultFingerprintPlaceholder = "{{ default }}"
 const Algorithm = "SDK fingerprint, then the first matching fingerprint rule, then exception type + culprit + rewritten message"
 
 func Fingerprint(exceptionType, culprit, message string) string {
-	msg := NormaliseMessage(message)
+	msg := NormaliseMessage(capGroupingMessage(message))
 	return hashGrouping(exceptionType, culprit, msg)
 }
 
@@ -87,17 +88,70 @@ func NormaliseMessage(s string) string {
 	s = isoRe.ReplaceAllString(s, "<date>")
 	s = emailRe.ReplaceAllString(s, "<email>")
 	s = urlRe.ReplaceAllString(s, "<url>")
-	s = ipv6Re.ReplaceAllString(s, "<ip>")
+	s = replaceIPv6(s)
 	s = ipv4Re.ReplaceAllString(s, "<ip>")
 	s = sha256Re.ReplaceAllString(s, "<hash>")
 	s = sha1Re.ReplaceAllString(s, "<hash>")
 	s = md5Re.ReplaceAllString(s, "<hash>")
-	s = hexRe.ReplaceAllString(s, "<hex>")
+	s = hexRe.ReplaceAllStringFunc(s, replaceHexToken)
 	s = quotedRe.ReplaceAllString(s, "${1}=<str>")
 	s = durationRe.ReplaceAllString(s, "<duration>")
 	s = floatRe.ReplaceAllString(s, "<num>")
 	s = numRe.ReplaceAllString(s, "<num>")
 	return strings.TrimSpace(s)
+}
+
+func replaceHexToken(m string) string {
+	for i := 0; i < len(m); i++ {
+		c := m[i]
+		if c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' {
+			return "<hex>"
+		}
+	}
+	return m
+}
+
+func replaceIPv6(s string) string {
+	idxs := ipv6Re.FindAllStringIndex(s, -1)
+	if len(idxs) == 0 {
+		return s
+	}
+	var b strings.Builder
+	last := 0
+	replaced := false
+	for _, loc := range idxs {
+		start, end := loc[0], loc[1]
+		if start < last || !ipv6Boundary(s, start, end) {
+			continue
+		}
+		ip := net.ParseIP(s[start:end])
+		if ip == nil || ip.To4() != nil {
+			continue
+		}
+		b.WriteString(s[last:start])
+		b.WriteString("<ip>")
+		last = end
+		replaced = true
+	}
+	if !replaced {
+		return s
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
+
+func ipv6Boundary(s string, start, end int) bool {
+	if start > 0 && isIPv6TokenChar(s[start-1]) {
+		return false
+	}
+	if end < len(s) && isIPv6TokenChar(s[end]) {
+		return false
+	}
+	return true
+}
+
+func isIPv6TokenChar(c byte) bool {
+	return c == ':' || c == '.' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
 func ParseSentryEvent(raw []byte) (ParsedEvent, error) {

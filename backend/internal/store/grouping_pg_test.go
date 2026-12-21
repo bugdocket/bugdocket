@@ -254,7 +254,7 @@ func TestIngestConcurrentRewrittenFingerprint(t *testing.T) {
 	payloads := make([][]byte, workers)
 	for i := 0; i < workers; i++ {
 		payloads[i] = eventJSON(t, map[string]any{
-			"exception": exceptionValues("LookupError", fmt.Sprintf("booking %08x", i+10)),
+			"exception": exceptionValues("LookupError", fmt.Sprintf("booking a%07x", i+10)),
 		})
 	}
 	start := make(chan struct{})

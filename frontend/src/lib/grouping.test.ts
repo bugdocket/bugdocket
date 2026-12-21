@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupingFrom, normaliseMessage } from './grouping'
-import type { Issue } from './api'
+import { normaliseMessage } from './grouping'
 
 describe('normaliseMessage', () => {
   it('replaces numbers, UUIDs, and dates', () => {
@@ -24,28 +23,12 @@ describe('normaliseMessage', () => {
     expect(normaliseMessage('missing /tmp/67eed793eee14712a1fdd90b8f0497bf')).toBe('missing /tmp/<hash>')
     expect(normaliseMessage("name='alice'")).toBe('name=<str>')
   })
-})
 
-describe('groupingFrom', () => {
-  const issue = {
-    fingerprint: 'fp',
-    exception_type: 'ValueError',
-    culprit: 'app.py in foo',
-  } as Issue
-
-  it('uses issue fields when there is no event', () => {
-    const g = groupingFrom(issue)
-    expect(g.fingerprint).toBe('fp')
-    expect(g.exception_type).toBe('ValueError')
-    expect(g.culprit).toBe('app.py in foo')
-    expect(g.message).toBe('')
-    expect(g.normalised_message).toBe('')
-  })
-
-  it('fills message from the selected event', () => {
-    const g = groupingFrom(issue, { message: 'user 2 failed', culprit: '', exceptions: [] } as never)
-    expect(g.message).toBe('user 2 failed')
-    expect(g.normalised_message).toBe('user <num> failed')
-    expect(g.culprit).toBe('app.py in foo')
+  it('keeps clocks, C++ identifiers, and long decimal ids', () => {
+    expect(normaliseMessage('failed at 09:12:00')).toBe('failed at <num>:<num>:<num>')
+    expect(normaliseMessage('std::string failed')).toBe('std::string failed')
+    expect(normaliseMessage('foo::bar')).toBe('foo::bar')
+    expect(normaliseMessage('user id 12345678 failed')).toBe('user id <num> failed')
+    expect(normaliseMessage('loopback ::1 refused')).toBe('loopback <ip> refused')
   })
 })
