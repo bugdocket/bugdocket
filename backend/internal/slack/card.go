@@ -51,6 +51,26 @@ func issueCardBlocks(job NotifyJob) []any {
 		"type": "section",
 		"text": map[string]any{"type": "mrkdwn", "text": title},
 	})
+	if fields := issueCardFields(job); len(fields) > 0 {
+		blocks = append(blocks, map[string]any{"type": "divider"})
+		blocks = append(blocks, map[string]any{"type": "section", "fields": fields})
+	}
+	if HasMessageField(job.Fields, FieldLink) && job.Link != "" {
+		blocks = append(blocks, map[string]any{
+			"type": "actions",
+			"elements": []any{
+				map[string]any{
+					"type": "button",
+					"text": map[string]any{"type": "plain_text", "text": "Open in bugdocket", "emoji": true},
+					"url":  job.Link,
+				},
+			},
+		})
+	}
+	return blocks
+}
+
+func issueCardFields(job NotifyJob) []any {
 	var fields []any
 	addField := func(label, value string) {
 		if strings.TrimSpace(value) == "" {
@@ -82,23 +102,7 @@ func issueCardBlocks(job NotifyJob) []any {
 	if HasMessageField(job.Fields, FieldCount) && job.Count > 0 {
 		addField("Count", fmt.Sprintf("%d", job.Count))
 	}
-	if len(fields) > 0 {
-		blocks = append(blocks, map[string]any{"type": "divider"})
-		blocks = append(blocks, map[string]any{"type": "section", "fields": fields})
-	}
-	if HasMessageField(job.Fields, FieldLink) && job.Link != "" {
-		blocks = append(blocks, map[string]any{
-			"type": "actions",
-			"elements": []any{
-				map[string]any{
-					"type": "button",
-					"text": map[string]any{"type": "plain_text", "text": "Open in bugdocket", "emoji": true},
-					"url":  job.Link,
-				},
-			},
-		})
-	}
-	return blocks
+	return fields
 }
 
 func formatIssueTitle(title string) string {

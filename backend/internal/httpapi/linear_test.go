@@ -39,4 +39,28 @@ func TestLinearDescriptionOmitsBlankLines(t *testing.T) {
 	}
 }
 
+func TestFinishLinearDraft(t *testing.T) {
+	mapped := "billing"
+	issue := store.Issue{PublicID: "APP-1"}
+	proj := store.Project{LinearProjectID: &mapped}
+	projects := []linear.Project{{ID: "billing", Name: "Billing"}}
+	got := finishLinearDraft(linearDraft{}, issue, proj, "Engineering", projects)
+	if !got.CanCreate || got.Reason != "" {
+		t.Fatalf("ready %+v", got)
+	}
+	unmapped := finishLinearDraft(linearDraft{}, issue, store.Project{}, "Engineering", projects)
+	if unmapped.CanCreate || unmapped.Reason != "Map this project to a Linear project" {
+		t.Fatalf("unmapped %+v", unmapped)
+	}
+	url := "https://linear.app/issue/1"
+	filed := finishLinearDraft(linearDraft{}, store.Issue{LinearIssueURL: &url}, proj, "Engineering", projects)
+	if filed.CanCreate {
+		t.Fatalf("already filed %+v", filed)
+	}
+	missing := finishLinearDraft(linearDraft{}, issue, proj, "Engineering", []linear.Project{{ID: "checkout"}})
+	if missing.CanCreate || missing.MappedProjectID != nil {
+		t.Fatalf("missing project %+v", missing)
+	}
+}
+
 func strPtr(s string) *string { return &s }

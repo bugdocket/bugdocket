@@ -184,6 +184,37 @@ func (s *Store) GetUser(ctx context.Context, orgID, userID string) (UserAdmin, e
 }
 
 func (s *Store) UpdateUser(ctx context.Context, orgID, userID string, role *string, disabled *bool, teamIDs *[]string) (UserAdmin, error) {
+	current, currentlyDisabled, err := s.memberState(ctx, orgID, userID)
+	if err != nil {
+		return UserAdmin{}, err
+	}
+	newRole, err := nextMemberRole(current.Role, role)
+	if err != nil {
+		return UserAdmin{}, err
+	}
+	willDisable := currentlyDisabled
+	if disabled != nil {
+		willDisable = *disabled
+	}
+	if err := s.guardLastOwner(ctx, orgID, current.Role, currentlyDisabled, newRole, willDisable); err != nil {
+		return UserAdmin{}, err
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return UserAdmin{}, err
+	}
+	defer tx.Rollback(ctx)
+	if err := writeMemberUpdate(ctx, tx, orgID, userID, newRole, willDisable, teamIDs); err != nil {
+		return UserAdmin{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return UserAdmin{}, err
+	}
+	return s.userAdminByID(ctx, orgID, userID)
+}
+
+func (s *Store) memberState(ctx context.Context, orgID, userID string) (User, bool, error) {
 	var current User
 	var currentlyDisabled bool
 	err := s.pool.QueryRow(ctx, `
@@ -193,39 +224,36 @@ func (s *Store) UpdateUser(ctx context.Context, orgID, userID string, role *stri
 		WHERE m.user_id = $1 AND m.organisation_id = $2`, userID, orgID).
 		Scan(&current.ID, &current.OrganisationID, &current.Email, &current.Role, &currentlyDisabled)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return UserAdmin{}, ErrNotFound
+		return User{}, false, ErrNotFound
 	}
+	return current, currentlyDisabled, err
+}
+
+func nextMemberRole(current string, role *string) (string, error) {
+	if role == nil {
+		return current, nil
+	}
+	if *role != "owner" && *role != "member" {
+		return "", badRequest("role must be owner or member")
+	}
+	return *role, nil
+}
+
+func (s *Store) guardLastOwner(ctx context.Context, orgID, currentRole string, currentlyDisabled bool, newRole string, willDisable bool) error {
+	if !((newRole != "owner" || willDisable) && currentRole == "owner" && !currentlyDisabled) {
+		return nil
+	}
+	n, err := s.countLiveOwners(ctx, orgID)
 	if err != nil {
-		return UserAdmin{}, err
+		return err
 	}
+	if n <= 1 {
+		return conflict("the install must keep at least one owner")
+	}
+	return nil
+}
 
-	newRole := current.Role
-	if role != nil {
-		if *role != "owner" && *role != "member" {
-			return UserAdmin{}, badRequest("role must be owner or member")
-		}
-		newRole = *role
-	}
-	willDisable := currentlyDisabled
-	if disabled != nil {
-		willDisable = *disabled
-	}
-	if (newRole != "owner" || willDisable) && current.Role == "owner" && !currentlyDisabled {
-		n, err := s.countLiveOwners(ctx, orgID)
-		if err != nil {
-			return UserAdmin{}, err
-		}
-		if n <= 1 {
-			return UserAdmin{}, conflict("the install must keep at least one owner")
-		}
-	}
-
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return UserAdmin{}, err
-	}
-	defer tx.Rollback(ctx)
-
+func writeMemberUpdate(ctx context.Context, tx pgx.Tx, orgID, userID, newRole string, willDisable bool, teamIDs *[]string) error {
 	var disabledAt any
 	if willDisable {
 		disabledAt = time.Now()
@@ -234,28 +262,30 @@ func (s *Store) UpdateUser(ctx context.Context, orgID, userID string, role *stri
 		UPDATE organisation_members SET role = $3, disabled_at = $4
 		WHERE user_id = $1 AND organisation_id = $2`,
 		userID, orgID, newRole, disabledAt); err != nil {
-		return UserAdmin{}, err
+		return err
 	}
 	if willDisable {
 		_, _ = tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1 AND organisation_id = $2`, userID, orgID)
 		_, _ = tx.Exec(ctx, `DELETE FROM api_tokens WHERE user_id = $1 AND organisation_id = $2`, userID, orgID)
 	}
-	if teamIDs != nil {
-		if _, err := tx.Exec(ctx, `DELETE FROM team_members WHERE user_id = $1 AND organisation_id = $2`, userID, orgID); err != nil {
-			return UserAdmin{}, err
-		}
-		for _, tid := range *teamIDs {
-			if _, err := tx.Exec(ctx, `
-				INSERT INTO team_members (organisation_id, team_id, user_id)
-				SELECT organisation_id, id, $2 FROM teams WHERE id = $1 AND organisation_id = $3 AND archived_at IS NULL`,
-				tid, userID, orgID); err != nil {
-				return UserAdmin{}, err
-			}
+	if teamIDs == nil {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM team_members WHERE user_id = $1 AND organisation_id = $2`, userID, orgID); err != nil {
+		return err
+	}
+	for _, tid := range *teamIDs {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO team_members (organisation_id, team_id, user_id)
+			SELECT organisation_id, id, $2 FROM teams WHERE id = $1 AND organisation_id = $3 AND archived_at IS NULL`,
+			tid, userID, orgID); err != nil {
+			return err
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return UserAdmin{}, err
-	}
+	return nil
+}
+
+func (s *Store) userAdminByID(ctx context.Context, orgID, userID string) (UserAdmin, error) {
 	list, err := s.ListUsers(ctx, orgID)
 	if err != nil {
 		return UserAdmin{}, err
@@ -439,44 +469,14 @@ func (s *Store) AcceptInvite(ctx context.Context, token, password string) (User,
 	}
 	defer tx.Rollback(ctx)
 
-	var inv struct {
-		ID, OrgID, Email, Role string
-		ExpiresAt              time.Time
-		AcceptedAt             *time.Time
-	}
-	err = tx.QueryRow(ctx, `
-		SELECT id, organisation_id, email, role, expires_at, accepted_at
-		FROM invites WHERE token_hash = $1 FOR UPDATE`, sum[:]).
-		Scan(&inv.ID, &inv.OrgID, &inv.Email, &inv.Role, &inv.ExpiresAt, &inv.AcceptedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return User{}, "", ErrNotFound
-	}
+	inv, err := lockInvite(ctx, tx, sum[:])
 	if err != nil {
 		return User{}, "", err
 	}
-	if inv.AcceptedAt != nil || time.Now().After(inv.ExpiresAt) {
-		return User{}, "", conflict("invite is no longer valid")
-	}
 
-	var userID string
-	err = tx.QueryRow(ctx, `SELECT id FROM users WHERE email = $1`, inv.Email).Scan(&userID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		err = tx.QueryRow(ctx, `
-			INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id`,
-			inv.Email, string(hash)).Scan(&userID)
-		if err != nil {
-			return User{}, "", err
-		}
-	} else if err != nil {
+	userID, err := inviteUserID(ctx, tx, inv.Email, password, string(hash))
+	if err != nil {
 		return User{}, "", err
-	} else {
-		var existingHash string
-		if err := tx.QueryRow(ctx, `SELECT coalesce(password_hash, '') FROM users WHERE id = $1`, userID).Scan(&existingHash); err != nil {
-			return User{}, "", err
-		}
-		if bcrypt.CompareHashAndPassword([]byte(existingHash), []byte(password)) != nil {
-			return User{}, "", ErrUnauthorized
-		}
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO organisation_members (organisation_id, user_id, role)
@@ -498,6 +498,55 @@ func (s *Store) AcceptInvite(ctx context.Context, token, password string) (User,
 		return User{}, "", err
 	}
 	return s.Login(ctx, inv.Email, password)
+}
+
+// inviteRow is the locked invite used while accepting. DB row.
+type inviteRow struct {
+	ID, OrgID, Email, Role string
+	ExpiresAt              time.Time
+	AcceptedAt             *time.Time
+}
+
+func lockInvite(ctx context.Context, tx pgx.Tx, tokenHash []byte) (inviteRow, error) {
+	var inv inviteRow
+	err := tx.QueryRow(ctx, `
+		SELECT id, organisation_id, email, role, expires_at, accepted_at
+		FROM invites WHERE token_hash = $1 FOR UPDATE`, tokenHash).
+		Scan(&inv.ID, &inv.OrgID, &inv.Email, &inv.Role, &inv.ExpiresAt, &inv.AcceptedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return inviteRow{}, ErrNotFound
+	}
+	if err != nil {
+		return inviteRow{}, err
+	}
+	if inv.AcceptedAt != nil || time.Now().After(inv.ExpiresAt) {
+		return inviteRow{}, conflict("invite is no longer valid")
+	}
+	return inv, nil
+}
+
+// inviteUserID creates the user on first invite, or checks the existing password
+// when the email already has an account on this install.
+func inviteUserID(ctx context.Context, tx pgx.Tx, email, password, passwordHash string) (string, error) {
+	var userID string
+	err := tx.QueryRow(ctx, `SELECT id FROM users WHERE email = $1`, email).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = tx.QueryRow(ctx, `
+			INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id`,
+			email, passwordHash).Scan(&userID)
+		return userID, err
+	}
+	if err != nil {
+		return "", err
+	}
+	var existingHash string
+	if err := tx.QueryRow(ctx, `SELECT coalesce(password_hash, '') FROM users WHERE id = $1`, userID).Scan(&existingHash); err != nil {
+		return "", err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(existingHash), []byte(password)) != nil {
+		return "", ErrUnauthorized
+	}
+	return userID, nil
 }
 
 // Team is the API JSON for a bugdocket team.
@@ -1049,6 +1098,7 @@ func (s *Store) ArchiveIngestKey(ctx context.Context, orgID, keyID string) error
 	return nil
 }
 
+// RoutingRule is API JSON for one ordered ingest routing rule.
 type RoutingRule struct {
 	ID          string          `json:"id"`
 	Name        string          `json:"name"`
@@ -1213,6 +1263,8 @@ func (s *Store) projectArchived(ctx context.Context, orgID, projectID string) (b
 	return archived != nil, nil
 }
 
+// validateConditions checks the stored routing predicate. Empty all never matches
+// at ingest, so the API rejects it rather than saving a rule that cannot fire.
 func validateConditions(raw json.RawMessage) error {
 	var spec struct {
 		All []struct {

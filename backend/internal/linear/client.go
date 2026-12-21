@@ -303,24 +303,21 @@ func (c *Client) post(ctx context.Context, key, query string, vars any, dest any
 	if err != nil {
 		return fmt.Errorf("could not reach Linear")
 	}
-	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+	return decodeGraph(resp.StatusCode, raw, dest)
+}
+
+func decodeGraph(status int, raw []byte, dest any) error {
+	if status == http.StatusUnauthorized || status == http.StatusForbidden {
 		return fmt.Errorf("Linear rejected the API key")
 	}
 	var gr graphResponse
 	if err := json.Unmarshal(raw, &gr); err != nil || (len(gr.Data) == 0 && len(gr.Errors) == 0) {
 		return fmt.Errorf("could not reach Linear")
 	}
-	if len(gr.Errors) > 0 {
-		msg := gr.Errors[0].Message
-		if authish(msg) {
-			return fmt.Errorf("Linear rejected the API key")
-		}
-		if msg == "" {
-			msg = "Linear request failed"
-		}
-		return fmt.Errorf("%s", msg)
+	if err := graphErrors(gr); err != nil {
+		return err
 	}
-	if resp.StatusCode >= 300 {
+	if status >= 300 {
 		return fmt.Errorf("could not reach Linear")
 	}
 	if dest != nil && len(gr.Data) > 0 && string(gr.Data) != "null" {
@@ -329,6 +326,20 @@ func (c *Client) post(ctx context.Context, key, query string, vars any, dest any
 		}
 	}
 	return nil
+}
+
+func graphErrors(gr graphResponse) error {
+	if len(gr.Errors) == 0 {
+		return nil
+	}
+	msg := gr.Errors[0].Message
+	if authish(msg) {
+		return fmt.Errorf("Linear rejected the API key")
+	}
+	if msg == "" {
+		msg = "Linear request failed"
+	}
+	return fmt.Errorf("%s", msg)
 }
 
 func (c *Client) base() string {

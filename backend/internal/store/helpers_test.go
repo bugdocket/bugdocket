@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"bugdocket/internal/grouping"
 )
 
 func TestWrap(t *testing.T) {
@@ -177,26 +175,6 @@ func TestSlugifyAndProjectKey(t *testing.T) {
 	}
 	if projectKeyFromName("Payments") != "PAYMEN" {
 		t.Fatalf("key: %q", projectKeyFromName("Payments"))
-	}
-}
-
-func TestMatchRule(t *testing.T) {
-	t.Parallel()
-	ev := grouping.ParsedEvent{Environment: "staging", Tags: map[string]string{"service": "billing"}}
-	if !matchRule([]byte(`{"all":[{"field":"environment","op":"eq","value":"staging"}]}`), "k1", ev) {
-		t.Fatal("environment should match")
-	}
-	if matchRule([]byte(`{"all":[{"field":"environment","op":"eq","value":"production"}]}`), "k1", ev) {
-		t.Fatal("environment should not match")
-	}
-	if !matchRule([]byte(`{"all":[{"field":"tag","key":"service","value":"billing"}]}`), "k1", ev) {
-		t.Fatal("tag should match")
-	}
-	if !matchRule([]byte(`{"all":[{"field":"ingest_key_id","value":"k1"}]}`), "k1", ev) {
-		t.Fatal("ingest key should match")
-	}
-	if matchRule([]byte(`{"all":[]}`), "k1", ev) {
-		t.Fatal("empty all should not match")
 	}
 }
 

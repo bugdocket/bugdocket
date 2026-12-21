@@ -72,6 +72,7 @@ func TestFingerprintRuleMatchers(t *testing.T) {
 		{"culprit glob", FingerprintCondition{Field: "culprit", Value: "db.py in *"}, true},
 		{"tag", FingerprintCondition{Field: "tag", Key: "service", Value: "bill*"}, true},
 		{"tag miss", FingerprintCondition{Field: "tag", Key: "service", Value: "web"}, false},
+		{"unknown field", FingerprintCondition{Field: "release", Value: "*"}, false},
 	}
 	for _, tc := range cases {
 		rule := FingerprintRule{Enabled: true, Conditions: []FingerprintCondition{tc.cond}, Fingerprint: []string{"db-down"}}
@@ -197,5 +198,89 @@ func TestGlobMatch(t *testing.T) {
 	}
 	if globMatch("ValueError", "OperationalError") {
 		t.Fatal("expected glob miss")
+	}
+}
+
+func TestApplyRewriteSkipsInvalidRegex(t *testing.T) {
+	t.Parallel()
+	got := ApplyRewrite("keep", []RewriteRule{
+		{Pattern: `(`, Replacement: "drop", Enabled: true},
+		{Pattern: `keep`, Replacement: "kept", Enabled: true},
+	})
+	if got != "kept" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestFingerprintRuleEmptyConditionsNeverMatch(t *testing.T) {
+	t.Parallel()
+	ev := ParsedEvent{ExceptionType: "OperationalError", Message: "db down"}
+	got := Decide(ev, Rules{Fingerprint: []FingerprintRule{{
+		Enabled: true, Conditions: nil, Fingerprint: []string{"db-down"},
+	}}})
+	if got.Source != SourceDefault {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestFingerprintRuleDefaultOnlyKeepsDefaultHash(t *testing.T) {
+	t.Parallel()
+	ev := ParsedEvent{ExceptionType: "OperationalError", Message: "db down", Culprit: "db.py in connect"}
+	plain := Decide(ev, Rules{})
+	got := Decide(ev, Rules{Fingerprint: []FingerprintRule{{
+		Enabled:     true,
+		Conditions:  []FingerprintCondition{{Field: "exception_type", Value: "*"}},
+		Fingerprint: []string{"{{ default }}"},
+	}}})
+	if got.Fingerprint != plain.Fingerprint {
+		t.Fatalf("got %s want %s", got.Fingerprint, plain.Fingerprint)
+	}
+}
+
+func TestFingerprintRuleMissingTagExpandsEmpty(t *testing.T) {
+	t.Parallel()
+	ev := ParsedEvent{ExceptionType: "E", Message: "m", Tags: map[string]string{}}
+	got := Decide(ev, Rules{Fingerprint: []FingerprintRule{{
+		Enabled:     true,
+		Conditions:  []FingerprintCondition{{Field: "exception_type", Value: "*"}},
+		Fingerprint: []string{"{{ tags.region }}"},
+	}}})
+	if got.Fingerprint != hashParts([]string{""}) {
+		t.Fatalf("%s", got.Fingerprint)
+	}
+}
+
+func TestValidateRuleLimits(t *testing.T) {
+	t.Parallel()
+	if err := ValidateRewriteRule("", `a`, ""); err == nil {
+		t.Fatal("empty rewrite name")
+	}
+	if err := ValidateRewriteRule("n", "", ""); err == nil {
+		t.Fatal("empty pattern")
+	}
+	if err := ValidateRewriteRule("n", `a`, strings.Repeat("x", MaxReplacementLen+1)); err == nil {
+		t.Fatal("long replacement")
+	}
+	if err := ValidateFingerprintRule("", []FingerprintCondition{{Field: "exception_type", Value: "*"}}, []string{"x"}, ""); err == nil {
+		t.Fatal("empty fingerprint name")
+	}
+	if err := ValidateFingerprintRule("db", []FingerprintCondition{{Field: "tag", Value: "x"}}, []string{"x"}, ""); err == nil {
+		t.Fatal("tag key")
+	}
+	if err := ValidateFingerprintRule("db", []FingerprintCondition{{Field: "release", Value: "*"}}, []string{"x"}, ""); err == nil {
+		t.Fatal("unknown field")
+	}
+	if err := ValidateFingerprintRule("db", []FingerprintCondition{{Field: "exception_type", Value: "*"}}, []string{"  "}, ""); err == nil {
+		t.Fatal("empty part")
+	}
+	if err := ValidateFingerprintRule("db", []FingerprintCondition{{Field: "exception_type", Value: "*"}}, []string{"x"}, strings.Repeat("t", MaxFingerprintTitleLen+1)); err == nil {
+		t.Fatal("long title")
+	}
+	conds := make([]FingerprintCondition, MaxFingerprintCondCount+1)
+	for i := range conds {
+		conds[i] = FingerprintCondition{Field: "exception_type", Value: "*"}
+	}
+	if err := ValidateFingerprintRule("db", conds, []string{"x"}, ""); err == nil {
+		t.Fatal("too many conditions")
 	}
 }

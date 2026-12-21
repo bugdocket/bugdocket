@@ -64,6 +64,9 @@ const defaultFingerprintPlaceholder = "{{ default }}"
 // Algorithm describes how issue fingerprints are computed. Copied into GroupingInfo for API clients.
 const Algorithm = "SDK fingerprint, then the first matching fingerprint rule, then exception type + culprit + rewritten message"
 
+// Fingerprint is the default issue key: SHA-256 of exception type, culprit, and
+// the normalised message. Incidental values are replaced first so retries of the
+// same bug stay one issue.
 func Fingerprint(exceptionType, culprit, message string) string {
 	msg := NormaliseMessage(capGroupingMessage(message))
 	return hashGrouping(exceptionType, culprit, msg)
@@ -83,6 +86,9 @@ func GroupingKey(p ParsedEvent) string {
 	return Decide(p, Rules{}).Fingerprint
 }
 
+// NormaliseMessage replaces incidental values so two reports of the same bug
+// hash to one issue. Order matters: UUIDs and dates must go before bare numbers,
+// and hashes before shorter hex tokens.
 func NormaliseMessage(s string) string {
 	s = uuidRe.ReplaceAllString(s, "<uuid>")
 	s = isoRe.ReplaceAllString(s, "<date>")
@@ -154,6 +160,7 @@ func isIPv6TokenChar(c byte) bool {
 	return c == ':' || c == '.' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
+// ParseSentryEvent reads the fields needed to fingerprint, route, and store an event.
 func ParseSentryEvent(raw []byte) (ParsedEvent, error) {
 	var m map[string]any
 	if err := json.Unmarshal(raw, &m); err != nil {
@@ -162,41 +169,9 @@ func ParseSentryEvent(raw []byte) (ParsedEvent, error) {
 	// Postgres text and jsonb reject U+0000. PHP anonymous class names use it as a
 	// separator, so keep a visible "\0" instead of gluing the two parts together.
 	stripNUL(m)
-	p := ParsedEvent{Raw: m, Tags: map[string]string{}}
-	p.EventID = str(m["event_id"])
-	p.Timestamp = stringify(m["timestamp"])
-	p.Platform = str(m["platform"])
-	p.Level = str(m["level"])
-	p.Environment = str(m["environment"])
-	p.Release = str(m["release"])
-	p.Transaction = str(m["transaction"])
-	p.Tags = parseTags(m["tags"])
-	p.CustomFingerprint = stringList(m["fingerprint"])
-
-	// logentry wins over message. Both may be a string or a {formatted, message} object.
-	p.Message = textOf(m["logentry"])
-	if p.Message == "" {
-		p.Message = textOf(m["message"])
-	}
-
-	frames := []Frame{}
+	p := parsedBasics(m)
 	records := exceptionRecords(m["exception"])
-	if len(records) > 0 {
-		last := records[len(records)-1]
-		p.ExceptionType = str(last["type"])
-		if p.ExceptionType == "" {
-			p.ExceptionType = mechanismType(last)
-		}
-		if p.Message == "" {
-			p.Message = str(last["value"])
-		}
-		if mech, ok := last["mechanism"].(map[string]any); ok {
-			if h, ok := mech["handled"].(bool); ok {
-				p.Handled = &h
-			}
-		}
-		frames = framesOf(last["stacktrace"])
-	}
+	frames := applyException(&p, records)
 	// A message event can carry its stack at the top level or on a thread.
 	// Use that only when the exception chain has no frames, so a thread stack
 	// does not replace an earlier exception's frames in the fingerprint.
@@ -211,6 +186,45 @@ func ParseSentryEvent(raw []byte) (ParsedEvent, error) {
 		p.Message = p.ExceptionType
 	}
 	return p, nil
+}
+
+func parsedBasics(m map[string]any) ParsedEvent {
+	p := ParsedEvent{Raw: m, Tags: map[string]string{}}
+	p.EventID = str(m["event_id"])
+	p.Timestamp = stringify(m["timestamp"])
+	p.Platform = str(m["platform"])
+	p.Level = str(m["level"])
+	p.Environment = str(m["environment"])
+	p.Release = str(m["release"])
+	p.Transaction = str(m["transaction"])
+	p.Tags = parseTags(m["tags"])
+	p.CustomFingerprint = stringList(m["fingerprint"])
+	// logentry wins over message. Both may be a string or a {formatted, message} object.
+	p.Message = textOf(m["logentry"])
+	if p.Message == "" {
+		p.Message = textOf(m["message"])
+	}
+	return p
+}
+
+func applyException(p *ParsedEvent, records []map[string]any) []Frame {
+	if len(records) == 0 {
+		return nil
+	}
+	last := records[len(records)-1]
+	p.ExceptionType = str(last["type"])
+	if p.ExceptionType == "" {
+		p.ExceptionType = mechanismType(last)
+	}
+	if p.Message == "" {
+		p.Message = str(last["value"])
+	}
+	if mech, ok := last["mechanism"].(map[string]any); ok {
+		if h, ok := mech["handled"].(bool); ok {
+			p.Handled = &h
+		}
+	}
+	return framesOf(last["stacktrace"])
 }
 
 func stripNUL(v any) {

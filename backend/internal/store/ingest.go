@@ -24,11 +24,15 @@ type ingestKeyRow struct {
 	Reach          string
 }
 
+// IngestResult is the ingest outcome: the stored event id and an optional Slack job.
 type IngestResult struct {
 	EventID string
 	Notify  *slack.NotifyJob
 }
 
+// Ingest authenticates the DSN, routes the event, and upserts the issue.
+// A payload with neither exception type nor message is acknowledged and dropped
+// so SDKs can send session or transaction envelopes without creating issues.
 func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey string, eventJSON []byte, listener string) (IngestResult, error) {
 	parsed, err := grouping.ParseSentryEvent(eventJSON)
 	if err != nil {
@@ -69,20 +73,8 @@ func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey stri
 		// does not increment the count, move last_seen, or reopen the issue.
 		return IngestResult{EventID: id}, nil
 	}
-	if up.Created {
-		if err := insertHistory(ctx, tx, up.ID, "first_seen", nil, up.TS); err != nil {
-			return IngestResult{}, wrap("ingest", err)
-		}
-	}
-	if up.Regressed {
-		if err := insertHistory(ctx, tx, up.ID, "regression", nil, time.Now().UTC()); err != nil {
-			return IngestResult{}, wrap("ingest", err)
-		}
-	}
-	if up.MuteExpired {
-		if err := insertHistoryDetail(ctx, tx, up.ID, "unmuted", nil, time.Now().UTC(), map[string]any{"reason": "expired"}); err != nil {
-			return IngestResult{}, wrap("ingest", err)
-		}
+	if err := recordIngestHistory(ctx, tx, up); err != nil {
+		return IngestResult{}, wrap("ingest", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return IngestResult{}, wrap("ingest", err)
@@ -92,6 +84,26 @@ func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey stri
 		return IngestResult{EventID: id}, nil
 	}
 	return IngestResult{EventID: id, Notify: job}, nil
+}
+
+// recordIngestHistory writes first_seen, regression, and mute-expiry rows for one ingest.
+func recordIngestHistory(ctx context.Context, tx pgx.Tx, up upsertState) error {
+	if up.Created {
+		if err := insertHistory(ctx, tx, up.ID, "first_seen", nil, up.TS); err != nil {
+			return err
+		}
+	}
+	if up.Regressed {
+		if err := insertHistory(ctx, tx, up.ID, "regression", nil, time.Now().UTC()); err != nil {
+			return err
+		}
+	}
+	if up.MuteExpired {
+		if err := insertHistoryDetail(ctx, tx, up.ID, "unmuted", nil, time.Now().UTC(), map[string]any{"reason": "expired"}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) lookupIngestKey(ctx context.Context, dsnID int, publicKey, secretKey string) (ingestKeyRow, error) {
@@ -561,90 +573,57 @@ func insertEvent(ctx context.Context, tx pgx.Tx, key ingestKeyRow, projectID *st
 	return tag.RowsAffected() > 0, nil
 }
 
-type ruleRow struct {
-	ID         string
-	ProjectID  string
-	Position   int
-	Conditions []byte
-	Archived   *time.Time
+// routeEvent loads enabled rules and the default project, then picks a destination.
+func routeEvent(ctx context.Context, tx pgx.Tx, key ingestKeyRow, ev grouping.ParsedEvent) (projectID *string, ruleID *string, err error) {
+	rules, err := loadRoutingRules(ctx, tx, key.OrganisationID)
+	if err != nil {
+		return nil, nil, err
+	}
+	def, err := loadDefaultProject(ctx, tx, key.OrganisationID)
+	if err != nil {
+		return nil, nil, err
+	}
+	pick := pickRoute(rules, key.ID, ev, def)
+	return pick.ProjectID, pick.RuleID, nil
 }
 
-func routeEvent(ctx context.Context, tx pgx.Tx, key ingestKeyRow, ev grouping.ParsedEvent) (projectID *string, ruleID *string, err error) {
+func loadRoutingRules(ctx context.Context, tx pgx.Tx, orgID string) ([]routingRule, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT r.id, r.project_id, r.position, r.conditions, p.archived_at
+		SELECT r.id, r.project_id, r.conditions, p.archived_at
 		FROM routing_rules r
 		JOIN projects p ON p.id = r.project_id
 		WHERE r.organisation_id = $1 AND r.enabled = true
-		ORDER BY r.position ASC`, key.OrganisationID)
+		ORDER BY r.position ASC`, orgID)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	defer rows.Close()
+	var out []routingRule
 	for rows.Next() {
-		var r ruleRow
-		if err := rows.Scan(&r.ID, &r.ProjectID, &r.Position, &r.Conditions, &r.Archived); err != nil {
-			return nil, nil, err
+		var r routingRule
+		var archived *time.Time
+		if err := rows.Scan(&r.ID, &r.ProjectID, &r.Conditions, &archived); err != nil {
+			return nil, err
 		}
-		if r.Archived != nil {
-			continue
-		}
-		if matchRule(r.Conditions, key.ID, ev) {
-			id := r.ID
-			pid := r.ProjectID
-			return &pid, &id, nil
-		}
+		r.Archived = archived != nil
+		out = append(out, r)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, nil, err
-	}
-	var def string
-	err = tx.QueryRow(ctx, `
-		SELECT p.id FROM organisations o
-		JOIN projects p ON p.id = o.default_project_id
-		WHERE o.id = $1 AND p.archived_at IS NULL`, key.OrganisationID).Scan(&def)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil, nil
-	}
-	if err != nil {
-		return nil, nil, err
-	}
-	return &def, nil, nil
+	return out, rows.Err()
 }
 
-func matchRule(raw []byte, ingestKeyID string, ev grouping.ParsedEvent) bool {
-	var spec struct {
-		All []struct {
-			Field string `json:"field"`
-			Key   string `json:"key"`
-			Op    string `json:"op"`
-			Value string `json:"value"`
-		} `json:"all"`
+func loadDefaultProject(ctx context.Context, tx pgx.Tx, orgID string) (*string, error) {
+	var def string
+	err := tx.QueryRow(ctx, `
+		SELECT p.id FROM organisations o
+		JOIN projects p ON p.id = o.default_project_id
+		WHERE o.id = $1 AND p.archived_at IS NULL`, orgID).Scan(&def)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
 	}
-	if json.Unmarshal(raw, &spec) != nil || len(spec.All) == 0 {
-		return false
+	if err != nil {
+		return nil, err
 	}
-	for _, c := range spec.All {
-		if c.Op != "" && c.Op != "eq" {
-			return false
-		}
-		switch c.Field {
-		case "environment":
-			if !eqFold(ev.Environment, c.Value) {
-				return false
-			}
-		case "tag":
-			if ev.Tags[c.Key] != c.Value {
-				return false
-			}
-		case "ingest_key_id":
-			if ingestKeyID != c.Value {
-				return false
-			}
-		default:
-			return false
-		}
-	}
-	return true
+	return &def, nil
 }
 
 func trimPayload(m map[string]any) map[string]any {

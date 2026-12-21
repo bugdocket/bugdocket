@@ -47,49 +47,14 @@ func (s *Server) updateOrg(c *gin.Context) {
 	if !bindJSON(c, &body) {
 		return
 	}
-	token := ""
-	if body.SlackBotToken != nil {
-		token = strings.TrimSpace(*body.SlackBotToken)
-	}
-	if token != "" {
-		if err := s.slackBot().CheckBotToken(c.Request.Context(), token); err != nil {
-			writeErr(c, fmt.Errorf("%w: %s", store.ErrBadRequest, err.Error()))
-			return
-		}
-	}
-	cur, err := s.Store.GetOrg(c.Request.Context(), u.OrganisationID)
-	if err != nil {
+	if err := s.checkNewSlackToken(c, body.SlackBotToken); err != nil {
 		writeErr(c, err)
 		return
 	}
-	storedKey := strings.TrimSpace(ptrString(cur.LinearAPIKey))
-	key := storedKey
-	if body.LinearAPIKey != nil {
-		key = strings.TrimSpace(*body.LinearAPIKey)
-	}
-	if key != storedKey && key != "" {
-		if err := s.linearAPI().CheckKey(c.Request.Context(), key); err != nil {
-			writeErr(c, linearErr(err))
-			return
-		}
-	}
-	storedTeam := strings.TrimSpace(ptrString(cur.LinearTeamID))
-	teamID := storedTeam
-	teamName := strings.TrimSpace(ptrString(cur.LinearTeamName))
-	if body.LinearTeamID != nil {
-		next := strings.TrimSpace(*body.LinearTeamID)
-		if next != storedTeam {
-			teamID = next
-			if next == "" {
-				teamName = ""
-			} else {
-				teamName, err = s.resolveLinearTeam(c, key, next)
-				if err != nil {
-					writeErr(c, err)
-					return
-				}
-			}
-		}
+	key, teamID, teamName, err := s.resolveOrgLinear(c, u.OrganisationID, body.LinearAPIKey, body.LinearTeamID)
+	if err != nil {
+		writeErr(c, err)
+		return
 	}
 	keyPtr := &key
 	teamPtr := &teamID
@@ -100,6 +65,53 @@ func (s *Server) updateOrg(c *gin.Context) {
 		return
 	}
 	writeJSON(c, http.StatusOK, o)
+}
+
+func (s *Server) checkNewSlackToken(c *gin.Context, token *string) error {
+	if token == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*token)
+	if trimmed == "" {
+		return nil
+	}
+	if err := s.slackBot().CheckBotToken(c.Request.Context(), trimmed); err != nil {
+		return fmt.Errorf("%w: %s", store.ErrBadRequest, err.Error())
+	}
+	return nil
+}
+
+func (s *Server) resolveOrgLinear(c *gin.Context, orgID string, apiKey, teamID *string) (string, string, string, error) {
+	cur, err := s.Store.GetOrg(c.Request.Context(), orgID)
+	if err != nil {
+		return "", "", "", err
+	}
+	storedKey := strings.TrimSpace(ptrString(cur.LinearAPIKey))
+	key := storedKey
+	if apiKey != nil {
+		key = strings.TrimSpace(*apiKey)
+	}
+	if key != storedKey && key != "" {
+		if err := s.linearAPI().CheckKey(c.Request.Context(), key); err != nil {
+			return "", "", "", linearErr(err)
+		}
+	}
+	storedTeam := strings.TrimSpace(ptrString(cur.LinearTeamID))
+	nextTeam := storedTeam
+	teamName := strings.TrimSpace(ptrString(cur.LinearTeamName))
+	if teamID == nil {
+		return key, nextTeam, teamName, nil
+	}
+	next := strings.TrimSpace(*teamID)
+	if next == storedTeam {
+		return key, nextTeam, teamName, nil
+	}
+	nextTeam = next
+	if next == "" {
+		return key, nextTeam, "", nil
+	}
+	teamName, err = s.resolveLinearTeam(c, key, next)
+	return key, nextTeam, teamName, err
 }
 
 func (s *Server) users(c *gin.Context) {
@@ -413,20 +425,7 @@ func (s *Server) updateProject(c *gin.Context) {
 		return
 	}
 	if body.Archived != nil {
-		if !*body.Archived {
-			writeJSON(c, http.StatusBadRequest, gin.H{"error": "cannot unarchive"})
-			return
-		}
-		if err := s.Store.ArchiveProject(c.Request.Context(), u.OrganisationID, c.Param("id")); err != nil {
-			writeErr(c, err)
-			return
-		}
-		p, err := s.Store.GetProject(c.Request.Context(), u, c.Param("id"))
-		if err != nil {
-			writeErr(c, err)
-			return
-		}
-		writeJSON(c, http.StatusOK, p)
+		s.archiveProjectPatch(c, u, *body.Archived)
 		return
 	}
 	cur, err := s.Store.GetProject(c.Request.Context(), u, c.Param("id"))
@@ -434,46 +433,15 @@ func (s *Server) updateProject(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
-	linearID := strings.TrimSpace(ptrString(cur.LinearProjectID))
-	linearName := strings.TrimSpace(ptrString(cur.LinearProjectName))
-	if body.LinearProjectID != nil {
-		next := strings.TrimSpace(*body.LinearProjectID)
-		if next != linearID {
-			linearID = next
-			if next == "" {
-				linearName = ""
-			} else {
-				bind, err := s.Store.LinearBindingFor(c.Request.Context(), u.OrganisationID, body.TeamID)
-				if err != nil {
-					writeErr(c, err)
-					return
-				}
-				if bind.APIKey == "" || bind.TeamID == "" {
-					writeErr(c, fmt.Errorf("%w: set a Linear team on the organisation or on this team first", store.ErrBadRequest))
-					return
-				}
-				_, projects, err := s.linearAPI().TeamProjects(c.Request.Context(), bind.APIKey, bind.TeamID)
-				if err != nil {
-					writeErr(c, linearErr(err))
-					return
-				}
-				match, ok := linearProjectByID(projects, linearID)
-				if !ok {
-					writeErr(c, fmt.Errorf("%w: Linear project is not on this Linear team", store.ErrBadRequest))
-					return
-				}
-				linearName = match.Name
-			}
-		}
+	linearID, linearName, err := s.resolveProjectLinear(c, u.OrganisationID, body.TeamID, cur, body.LinearProjectID)
+	if err != nil {
+		writeErr(c, err)
+		return
 	}
-	fields := cur.SlackMessageFields
-	if len(body.SlackMessageFields) > 0 {
-		if string(body.SlackMessageFields) == "null" {
-			fields = nil
-		} else if err := json.Unmarshal(body.SlackMessageFields, &fields); err != nil {
-			writeJSON(c, http.StatusBadRequest, gin.H{"error": "invalid slack_message_fields"})
-			return
-		}
+	fields, err := parseProjectSlackFields(cur.SlackMessageFields, body.SlackMessageFields)
+	if err != nil {
+		writeJSON(c, http.StatusBadRequest, gin.H{"error": "invalid slack_message_fields"})
+		return
 	}
 	p, err := s.Store.UpdateProject(c.Request.Context(), u.OrganisationID, c.Param("id"), body.Name, body.TeamID, body.SlackChannelID, body.SlackQuietEnvironments, body.SlackNotifyResolved, body.SlackNotifyAssigned, body.SlackNotifyMuted, body.SlackNotifyCommented, fields, linearID, linearName, body.LinearSyncComments)
 	if err != nil {
@@ -481,6 +449,71 @@ func (s *Server) updateProject(c *gin.Context) {
 		return
 	}
 	writeJSON(c, http.StatusOK, p)
+}
+
+func (s *Server) archiveProjectPatch(c *gin.Context, u store.User, archived bool) {
+	if !archived {
+		writeJSON(c, http.StatusBadRequest, gin.H{"error": "cannot unarchive"})
+		return
+	}
+	if err := s.Store.ArchiveProject(c.Request.Context(), u.OrganisationID, c.Param("id")); err != nil {
+		writeErr(c, err)
+		return
+	}
+	p, err := s.Store.GetProject(c.Request.Context(), u, c.Param("id"))
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, p)
+}
+
+// resolveProjectLinear keeps the stored Linear project unless the patch names a
+// different id. A new id is checked against the team's Linear projects so a
+// stale picker cannot attach a project the key cannot see.
+func (s *Server) resolveProjectLinear(c *gin.Context, orgID, teamID string, cur store.Project, nextID *string) (string, string, error) {
+	linearID := strings.TrimSpace(ptrString(cur.LinearProjectID))
+	linearName := strings.TrimSpace(ptrString(cur.LinearProjectName))
+	if nextID == nil {
+		return linearID, linearName, nil
+	}
+	next := strings.TrimSpace(*nextID)
+	if next == linearID {
+		return linearID, linearName, nil
+	}
+	if next == "" {
+		return "", "", nil
+	}
+	bind, err := s.Store.LinearBindingFor(c.Request.Context(), orgID, teamID)
+	if err != nil {
+		return "", "", err
+	}
+	if bind.APIKey == "" || bind.TeamID == "" {
+		return "", "", fmt.Errorf("%w: set a Linear team on the organisation or on this team first", store.ErrBadRequest)
+	}
+	_, projects, err := s.linearAPI().TeamProjects(c.Request.Context(), bind.APIKey, bind.TeamID)
+	if err != nil {
+		return "", "", linearErr(err)
+	}
+	match, ok := linearProjectByID(projects, next)
+	if !ok {
+		return "", "", fmt.Errorf("%w: Linear project is not on this Linear team", store.ErrBadRequest)
+	}
+	return next, match.Name, nil
+}
+
+func parseProjectSlackFields(current []string, raw json.RawMessage) ([]string, error) {
+	if len(raw) == 0 {
+		return current, nil
+	}
+	if string(raw) == "null" {
+		return nil, nil
+	}
+	var fields []string
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, err
+	}
+	return fields, nil
 }
 
 func (s *Server) createIngestKey(c *gin.Context) {

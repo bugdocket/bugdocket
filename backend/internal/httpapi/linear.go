@@ -113,27 +113,7 @@ func (s *Server) issueLinear(c *gin.Context) {
 		writeErr(c, linearErr(err))
 		return
 	}
-	draft.Projects = projects
-	if proj.LinearProjectID != nil {
-		draft.MappedProjectID = proj.LinearProjectID
-	}
-	if proj.LinearProjectID == nil || strings.TrimSpace(*proj.LinearProjectID) == "" {
-		draft.Reason = "Map this project to a Linear project"
-		writeJSON(c, http.StatusOK, draft)
-		return
-	}
-	if issue.LinearIssueURL != nil {
-		writeJSON(c, http.StatusOK, draft)
-		return
-	}
-	if _, ok := linearProjectByID(projects, *proj.LinearProjectID); !ok {
-		draft.Reason = "The saved Linear project is not on " + bind.TeamName + "."
-		draft.MappedProjectID = nil
-		writeJSON(c, http.StatusOK, draft)
-		return
-	}
-	draft.CanCreate = true
-	writeJSON(c, http.StatusOK, draft)
+	writeJSON(c, http.StatusOK, finishLinearDraft(draft, issue, proj, bind.TeamName, projects))
 }
 
 func (s *Server) createLinearIssue(c *gin.Context) {
@@ -149,48 +129,9 @@ func (s *Server) createLinearIssue(c *gin.Context) {
 	if !bindJSON(c, &body) {
 		return
 	}
-	issue, err := s.Store.GetIssue(c.Request.Context(), u, c.Param("id"))
+	issue, bind, err := s.linearFileTarget(c, u, body.LinearProjectID)
 	if err != nil {
 		writeErr(c, err)
-		return
-	}
-	if issue.LinearIssueURL != nil {
-		writeErr(c, fmt.Errorf("%w: this issue already has a Linear issue", store.ErrConflict))
-		return
-	}
-	if issue.ProjectID == nil {
-		writeErr(c, fmt.Errorf("%w: move this issue to a project before filing to Linear", store.ErrBadRequest))
-		return
-	}
-	proj, err := s.Store.GetProject(c.Request.Context(), u, *issue.ProjectID)
-	if err != nil {
-		writeErr(c, err)
-		return
-	}
-	if proj.LinearProjectID == nil || strings.TrimSpace(*proj.LinearProjectID) == "" {
-		writeErr(c, fmt.Errorf("%w: map this project to a Linear project", store.ErrBadRequest))
-		return
-	}
-	bind, err := s.Store.LinearBindingFor(c.Request.Context(), u.OrganisationID, proj.TeamID)
-	if err != nil {
-		writeErr(c, err)
-		return
-	}
-	if bind.APIKey == "" {
-		writeErr(c, fmt.Errorf("%w: add Linear under Integrations", store.ErrBadRequest))
-		return
-	}
-	if bind.TeamID == "" {
-		writeErr(c, fmt.Errorf("%w: set a Linear team on the organisation or on this team", store.ErrBadRequest))
-		return
-	}
-	_, projects, err := s.linearAPI().TeamProjects(c.Request.Context(), bind.APIKey, bind.TeamID)
-	if err != nil {
-		writeErr(c, linearErr(err))
-		return
-	}
-	if _, ok := linearProjectByID(projects, body.LinearProjectID); !ok {
-		writeErr(c, fmt.Errorf("%w: Linear project is not on this Linear team", store.ErrBadRequest))
 		return
 	}
 	claim, err := newLinearClaim()
@@ -226,6 +167,46 @@ func (s *Server) createLinearIssue(c *gin.Context) {
 	writeJSON(c, http.StatusOK, out)
 }
 
+// linearFileTarget loads the issue and Linear binding that filing requires.
+func (s *Server) linearFileTarget(c *gin.Context, u store.User, linearProjectID string) (store.Issue, store.LinearBinding, error) {
+	var zero store.LinearBinding
+	issue, err := s.Store.GetIssue(c.Request.Context(), u, c.Param("id"))
+	if err != nil {
+		return issue, zero, err
+	}
+	if issue.LinearIssueURL != nil {
+		return issue, zero, fmt.Errorf("%w: this issue already has a Linear issue", store.ErrConflict)
+	}
+	if issue.ProjectID == nil {
+		return issue, zero, fmt.Errorf("%w: move this issue to a project before filing to Linear", store.ErrBadRequest)
+	}
+	proj, err := s.Store.GetProject(c.Request.Context(), u, *issue.ProjectID)
+	if err != nil {
+		return issue, zero, err
+	}
+	if proj.LinearProjectID == nil || strings.TrimSpace(*proj.LinearProjectID) == "" {
+		return issue, zero, fmt.Errorf("%w: map this project to a Linear project", store.ErrBadRequest)
+	}
+	bind, err := s.Store.LinearBindingFor(c.Request.Context(), u.OrganisationID, proj.TeamID)
+	if err != nil {
+		return issue, zero, err
+	}
+	if bind.APIKey == "" {
+		return issue, zero, fmt.Errorf("%w: add Linear under Integrations", store.ErrBadRequest)
+	}
+	if bind.TeamID == "" {
+		return issue, zero, fmt.Errorf("%w: set a Linear team on the organisation or on this team", store.ErrBadRequest)
+	}
+	_, projects, err := s.linearAPI().TeamProjects(c.Request.Context(), bind.APIKey, bind.TeamID)
+	if err != nil {
+		return issue, zero, linearErr(err)
+	}
+	if _, ok := linearProjectByID(projects, linearProjectID); !ok {
+		return issue, zero, fmt.Errorf("%w: Linear project is not on this Linear team", store.ErrBadRequest)
+	}
+	return issue, bind, nil
+}
+
 func (s *Server) orgLinearKey(c *gin.Context, orgID string) (string, error) {
 	org, err := s.Store.GetOrg(c.Request.Context(), orgID)
 	if err != nil {
@@ -235,6 +216,27 @@ func (s *Server) orgLinearKey(c *gin.Context, orgID string) (string, error) {
 		return "", fmt.Errorf("%w: add Linear under Integrations first", store.ErrBadRequest)
 	}
 	return strings.TrimSpace(*org.LinearAPIKey), nil
+}
+
+func finishLinearDraft(draft linearDraft, issue store.Issue, proj store.Project, teamName string, projects []linear.Project) linearDraft {
+	draft.Projects = projects
+	if proj.LinearProjectID != nil {
+		draft.MappedProjectID = proj.LinearProjectID
+	}
+	if proj.LinearProjectID == nil || strings.TrimSpace(*proj.LinearProjectID) == "" {
+		draft.Reason = "Map this project to a Linear project"
+		return draft
+	}
+	if issue.LinearIssueURL != nil {
+		return draft
+	}
+	if _, ok := linearProjectByID(projects, *proj.LinearProjectID); !ok {
+		draft.Reason = "The saved Linear project is not on " + teamName + "."
+		draft.MappedProjectID = nil
+		return draft
+	}
+	draft.CanCreate = true
+	return draft
 }
 
 func (s *Server) resolveLinearTeam(c *gin.Context, key, teamID string) (string, error) {
