@@ -260,7 +260,7 @@ func TestCommentPushForRespectsFlags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	push, err := in.store.CommentPushFor(in.ctx, in.user, "APP-1", "Ada", "hello")
+	push, err := in.store.CommentPushFor(in.ctx, in.user, "APP-1", "Ada", "hello", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +278,7 @@ func TestCommentPushForRespectsFlags(t *testing.T) {
 	if err := in.store.ClaimLinearIssue(in.ctx, in.user.OrganisationID, iss.ID, "pending:1"); err != nil {
 		t.Fatal(err)
 	}
-	push, err = in.store.CommentPushFor(in.ctx, in.user, "APP-1", "Ada", "hello")
+	push, err = in.store.CommentPushFor(in.ctx, in.user, "APP-1", "Ada", "hello", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +291,7 @@ func TestCommentPushForRespectsFlags(t *testing.T) {
 	if err := in.store.CompleteLinearIssue(in.ctx, in.user.OrganisationID, iss.ID, "pending:1", "iss_1", "https://linear.app/e2e/issue/ENG-1/title"); err != nil {
 		t.Fatal(err)
 	}
-	push, err = in.store.CommentPushFor(in.ctx, in.user, "APP-1", "Ada", "hello")
+	push, err = in.store.CommentPushFor(in.ctx, in.user, "APP-1", "Ada", "hello", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,11 +308,33 @@ func TestCommentPushForRespectsFlags(t *testing.T) {
 	if _, err := in.store.UpdateProject(in.ctx, in.user.OrganisationID, p.ID, p.Name, p.TeamID, "", p.SlackQuietEnvironments, nil, nil, nil, &off, nil, deref(p.LinearProjectID), deref(p.LinearProjectName), &off); err != nil {
 		t.Fatal(err)
 	}
-	push, err = in.store.CommentPushFor(in.ctx, in.user, "APP-1", "Ada", "hello")
+	push, err = in.store.CommentPushFor(in.ctx, in.user, "APP-1", "Ada", "hello", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if push.Slack != nil || push.LinearIssueID != "" {
 		t.Fatalf("project override off: %+v", push)
+	}
+
+	if _, err := in.store.UpdateProject(in.ctx, in.user.OrganisationID, p.ID, p.Name, p.TeamID, "", p.SlackQuietEnvironments, nil, nil, nil, nil, nil, deref(p.LinearProjectID), deref(p.LinearProjectName), nil); err != nil {
+		t.Fatal(err)
+	}
+	created, err := in.store.CreateIssueComment(in.ctx, in.user, "APP-1", "hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := in.store.SaveCommentLinearID(in.ctx, created.ID, "cmt_1"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := in.store.CommentLinearID(in.ctx, created.ID)
+	if err != nil || got != "cmt_1" {
+		t.Fatalf("linear comment id %q %v", got, err)
+	}
+	push, err = in.store.CommentPushFor(in.ctx, in.user, "APP-1", "Ada", "hello again", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if push.Slack == nil || push.Slack.Kind != slack.KindCommentEdited {
+		t.Fatalf("edit slack push %+v", push.Slack)
 	}
 }

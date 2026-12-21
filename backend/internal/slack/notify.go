@@ -11,16 +11,17 @@ import (
 type Kind string
 
 const (
-	KindNone       Kind = ""
-	KindNew        Kind = "new"
-	KindRegression Kind = "regression"
-	KindResolved   Kind = "resolved"
-	KindUnresolved Kind = "unresolved"
-	KindAssigned   Kind = "assigned"
-	KindUnassigned Kind = "unassigned"
-	KindMuted      Kind = "muted"
-	KindUnmuted    Kind = "unmuted"
-	KindCommented  Kind = "commented"
+	KindNone          Kind = ""
+	KindNew           Kind = "new"
+	KindRegression    Kind = "regression"
+	KindResolved      Kind = "resolved"
+	KindUnresolved    Kind = "unresolved"
+	KindAssigned      Kind = "assigned"
+	KindUnassigned    Kind = "unassigned"
+	KindMuted         Kind = "muted"
+	KindUnmuted       Kind = "unmuted"
+	KindCommented     Kind = "commented"
+	KindCommentEdited Kind = "comment_edited"
 )
 
 // DecisionInput is the ingest snapshot used to decide whether to post.
@@ -108,7 +109,7 @@ type PostResult struct {
 
 func isThreadAction(kind Kind) bool {
 	switch kind {
-	case KindResolved, KindUnresolved, KindAssigned, KindUnassigned, KindMuted, KindUnmuted, KindCommented:
+	case KindResolved, KindUnresolved, KindAssigned, KindUnassigned, KindMuted, KindUnmuted, KindCommented, KindCommentEdited:
 		return true
 	default:
 		return false
@@ -259,24 +260,36 @@ func actionText(job NotifyJob) string {
 	case KindUnmuted:
 		return "Unmuted"
 	case KindCommented:
-		return commentText(job)
+		return commentText(job, false)
+	case KindCommentEdited:
+		return commentText(job, true)
 	default:
 		return ""
 	}
 }
 
-func commentText(job NotifyJob) string {
+func commentText(job NotifyJob, edited bool) string {
 	who := strings.TrimSpace(job.CommentAuthor)
 	body := strings.TrimSpace(job.CommentBody)
+	lead := "Comment"
+	if edited {
+		lead = "Comment edited"
+	}
 	switch {
 	case who != "" && body != "":
-		return "Comment from " + who + ": " + body
+		if edited {
+			return lead + " by " + who + ": " + body
+		}
+		return lead + " from " + who + ": " + body
 	case body != "":
-		return "Comment: " + body
+		return lead + ": " + body
 	case who != "":
-		return "Comment from " + who
+		if edited {
+			return lead + " by " + who
+		}
+		return lead + " from " + who
 	default:
-		return "Comment"
+		return lead
 	}
 }
 

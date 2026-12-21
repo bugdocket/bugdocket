@@ -98,7 +98,7 @@ func (s *Store) CreateIssueComment(ctx context.Context, user User, publicID, bod
 	return commentEntry(id, &email, body, created, updated, user, &user.ID), nil
 }
 
-// CommentPush is where a newly saved comment may be copied.
+// CommentPush is where a saved comment may be copied.
 type CommentPush struct {
 	Slack         *slack.NotifyJob
 	LinearKey     string
@@ -106,9 +106,9 @@ type CommentPush struct {
 	PublicID      string
 }
 
-// CommentPushFor loads Slack and Linear destinations for a new comment.
+// CommentPushFor loads Slack and Linear destinations for a comment.
 // Missing parent Slack messages and unfiled Linear issues are skipped.
-func (s *Store) CommentPushFor(ctx context.Context, user User, publicID, author, body string) (CommentPush, error) {
+func (s *Store) CommentPushFor(ctx context.Context, user User, publicID, author, body string, edited bool) (CommentPush, error) {
 	var zero CommentPush
 	issue, err := s.lookupIssue(ctx, user, publicID)
 	if err != nil {
@@ -151,10 +151,14 @@ func (s *Store) CommentPushFor(ctx context.Context, user User, publicID, author,
 	}
 	ts := strings.TrimSpace(deref(slackTS))
 	if notifySlack && plainSlack != "" && channel != "" && ts != "" {
+		kind := slack.KindCommented
+		if edited {
+			kind = slack.KindCommentEdited
+		}
 		out.Slack = &slack.NotifyJob{
 			Token:         plainSlack,
 			Channel:       channel,
-			Kind:          slack.KindCommented,
+			Kind:          kind,
 			IssueID:       issue.ID,
 			PublicID:      issue.PublicID,
 			ThreadTS:      ts,
@@ -171,6 +175,55 @@ func (s *Store) CommentPushFor(ctx context.Context, user User, publicID, author,
 		out.LinearIssueID = strings.TrimSpace(deref(linearIssueID))
 	}
 	return out, nil
+}
+
+// CommentLinearID is the Linear comment stored after a successful copy.
+func (s *Store) CommentLinearID(ctx context.Context, commentID string) (string, error) {
+	var id *string
+	err := s.pool.QueryRow(ctx, `SELECT linear_comment_id FROM issue_comments WHERE id = $1`, commentID).Scan(&id)
+	if err == pgx.ErrNoRows {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(deref(id)), nil
+}
+
+// SaveCommentLinearID records the Linear comment created for this note.
+func (s *Store) SaveCommentLinearID(ctx context.Context, commentID, linearID string) error {
+	linearID = strings.TrimSpace(linearID)
+	if linearID == "" {
+		return nil
+	}
+	tag, err := s.pool.Exec(ctx, `UPDATE issue_comments SET linear_comment_id = $2 WHERE id = $1`, commentID, linearID)
+	if err != nil {
+		return wrap("save linear comment id", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// CommentAuthorLabel is the original author's name, or email if the name is empty.
+func (s *Store) CommentAuthorLabel(ctx context.Context, commentID string) (string, error) {
+	var name, email *string
+	err := s.pool.QueryRow(ctx, `
+		SELECT u.name, u.email
+		FROM issue_comments c
+		LEFT JOIN users u ON u.id = c.author_id
+		WHERE c.id = $1`, commentID).Scan(&name, &email)
+	if err == pgx.ErrNoRows {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	if label := strings.TrimSpace(deref(name)); label != "" {
+		return label, nil
+	}
+	return strings.TrimSpace(deref(email)), nil
 }
 
 func (s *Store) lookupComment(ctx context.Context, issueID, commentID string) (authorID *string, body string, email *string, created, updated time.Time, err error) {

@@ -230,6 +230,13 @@ func TestIssueCommentSyncAPI(t *testing.T) {
 			_, _ = w.Write([]byte(`{"data":{"commentCreate":{"success":true,"comment":{"id":"cmt_1"}}}}`))
 			return
 		}
+		if strings.Contains(query, "commentUpdate") {
+			linearMu.Lock()
+			linearComments = append(linearComments, body)
+			linearMu.Unlock()
+			_, _ = w.Write([]byte(`{"data":{"commentUpdate":{"success":true,"comment":{"id":"cmt_1"}}}}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"data":{"viewer":{"id":"v1"}}}`))
 	}))
 	t.Cleanup(linearSrv.Close)
@@ -269,8 +276,13 @@ func TestIssueCommentSyncAPI(t *testing.T) {
 	}
 
 	cookies := loginCookies(t, h, store.AdminEmail, "password12")
-	if code, body := commentJSON(h, cookies, http.MethodPost, "/api/issues/APP-1/comments", `{"body":"Looked at the stack"}`); code != http.StatusCreated {
-		t.Fatalf("create: %d %s", code, body)
+	code, createdBody := commentJSON(h, cookies, http.MethodPost, "/api/issues/APP-1/comments", `{"body":"Looked at the stack"}`)
+	if code != http.StatusCreated {
+		t.Fatalf("create: %d %s", code, createdBody)
+	}
+	var created store.HistoryEntry
+	if err := json.Unmarshal([]byte(createdBody), &created); err != nil {
+		t.Fatal(err)
 	}
 
 	deadline := time.Now().Add(3 * time.Second)
@@ -305,6 +317,43 @@ func TestIssueCommentSyncAPI(t *testing.T) {
 	raw, _ := json.Marshal(cmt)
 	if !strings.Contains(string(raw), "From Bugdocket") || !strings.Contains(string(raw), "Looked at the stack") || !strings.Contains(string(raw), "iss_1") {
 		t.Fatalf("linear comment %s", raw)
+	}
+
+	if code, body := commentJSON(h, cookies, http.MethodPatch, "/api/issues/APP-1/comments/"+created.ID, `{"body":"Looked again"}`); code != http.StatusOK {
+		t.Fatalf("edit: %d %s", code, body)
+	}
+	deadline = time.Now().Add(3 * time.Second)
+	for {
+		slackMu.Lock()
+		n := len(slackPosts)
+		slackMu.Unlock()
+		linearMu.Lock()
+		m := len(linearComments)
+		linearMu.Unlock()
+		if n > 1 && m > 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("edit outbound missing slack=%d linear=%d", n, m)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	slackMu.Lock()
+	editPost := slackPosts[1]
+	slackMu.Unlock()
+	if editPost["thread_ts"] != "123.456" {
+		t.Fatalf("edit slack thread %#v", editPost)
+	}
+	editText, _ := editPost["text"].(string)
+	if !strings.Contains(editText, "Comment edited") || !strings.Contains(editText, "Looked again") {
+		t.Fatalf("edit slack text %q", editText)
+	}
+	linearMu.Lock()
+	updated := linearComments[1]
+	linearMu.Unlock()
+	raw, _ = json.Marshal(updated)
+	if !strings.Contains(string(raw), "commentUpdate") || !strings.Contains(string(raw), "cmt_1") || !strings.Contains(string(raw), "Looked again") {
+		t.Fatalf("linear update %s", raw)
 	}
 }
 
