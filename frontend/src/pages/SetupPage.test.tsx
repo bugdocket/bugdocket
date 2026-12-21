@@ -54,7 +54,16 @@ describe('SetupPage', () => {
     const { container } = render(wrap(<SetupPage />))
     fillSetup(container, 'password12', 'password12')
     fireEvent.click(screen.getByRole('button', { name: 'Create install' }))
-    await waitFor(() => expect(api.setup).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(api.setup).toHaveBeenCalledWith({
+        name: 'Owner',
+        password: 'password12',
+        org_name: 'My team',
+        team_name: 'Engineering',
+        project_name: 'App',
+        project_key: 'APP',
+      }),
+    )
     expect(navigate).toHaveBeenCalledWith({ to: '/issues' })
   })
 })

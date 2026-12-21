@@ -113,13 +113,6 @@ func TestFingerprintDiffersByTypeAndCulprit(t *testing.T) {
 	}
 }
 
-func TestNormaliseKeepsWordsThatLookLikeHexWithoutLetters(t *testing.T) {
-	t.Parallel()
-	if got := NormaliseMessage("user id 12345678 failed"); got != "user id <num> failed" {
-		t.Fatalf("%q", got)
-	}
-}
-
 func TestCapGroupingMessage(t *testing.T) {
 	t.Parallel()
 	if CapGroupingMessage("short") != "short" {

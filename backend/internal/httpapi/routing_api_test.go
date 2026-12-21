@@ -54,9 +54,24 @@ func TestRoutingRulesOwnerCRUDAndMemberForbidden(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("list: %d %s", code, body)
 	}
+	var listed []store.RoutingRule
+	if err := json.Unmarshal([]byte(body), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 2 || listed[0].ID != first.ID || listed[1].ID != second.ID {
+		t.Fatalf("list order %+v", listed)
+	}
+
 	code, body = groupingJSON(t, h, http.MethodGet, "/api/routing-rules/"+first.ID, ownerCookie, nil)
 	if code != http.StatusOK {
 		t.Fatalf("get: %d %s", code, body)
+	}
+	var got store.RoutingRule
+	if err := json.Unmarshal([]byte(body), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != first.ID || got.Name != "staging to app" || got.ProjectID != projectID {
+		t.Fatalf("get %+v", got)
 	}
 
 	code, body = groupingJSON(t, h, http.MethodPatch, "/api/routing-rules", ownerCookie, map[string]any{
@@ -64,6 +79,16 @@ func TestRoutingRulesOwnerCRUDAndMemberForbidden(t *testing.T) {
 	})
 	if code != http.StatusOK {
 		t.Fatalf("reorder: %d %s", code, body)
+	}
+	code, body = groupingJSON(t, h, http.MethodGet, "/api/routing-rules", ownerCookie, nil)
+	if code != http.StatusOK {
+		t.Fatalf("list after reorder: %d %s", code, body)
+	}
+	if err := json.Unmarshal([]byte(body), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 2 || listed[0].ID != second.ID || listed[1].ID != first.ID {
+		t.Fatalf("reordered %+v", listed)
 	}
 
 	code, body = groupingJSON(t, h, http.MethodPatch, "/api/routing-rules/"+first.ID, ownerCookie, map[string]any{

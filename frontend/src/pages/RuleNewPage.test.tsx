@@ -43,7 +43,7 @@ const created: RoutingRule = {
   project_name: 'Payments',
   position: 0,
   enabled: true,
-  conditions: { all: [{ field: 'environment', value: 'production', op: 'eq' }] },
+  conditions: { all: [{ field: 'environment', value: 'staging', op: 'eq' }] },
 }
 
 function wrap(ui: ReactNode) {
@@ -79,6 +79,8 @@ describe('RuleNewPage', () => {
     const user = userEvent.setup()
     render(wrap(<RuleNewPage />))
     await user.type(screen.getAllByRole('textbox')[0], 'staging to pay')
+    await user.clear(screen.getByPlaceholderText('value'))
+    await user.type(screen.getByPlaceholderText('value'), 'staging')
     await user.click(await screen.findByRole('combobox', { name: 'Destination' }))
     await user.click(await screen.findByRole('option', { name: 'PAY · Payments' }))
     await user.click(screen.getByRole('button', { name: 'Add' }))
@@ -87,7 +89,7 @@ describe('RuleNewPage', () => {
         name: 'staging to pay',
         project_id: 'p1',
         enabled: true,
-        conditions: { all: [{ field: 'environment', value: 'production', op: 'eq' }] },
+        conditions: { all: [{ field: 'environment', value: 'staging', op: 'eq' }] },
       }),
     )
     expect(navigate).toHaveBeenCalledWith({ to: '/settings/rules/$id', params: { id: 'r1' } })

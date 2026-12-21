@@ -24,7 +24,7 @@ type ingestKeyRow struct {
 	Reach          string
 }
 
-// IngestResult is the ingest outcome: the stored event id and an optional Slack job. Internal helper.
+// IngestResult is the ingest outcome: the stored event id and an optional Slack job.
 type IngestResult struct {
 	EventID string
 	Notify  *slack.NotifyJob
