@@ -214,13 +214,25 @@ type SetupResult struct {
 	ProjectKey string
 }
 
+func validateSetupInput(in SetupInput) error {
+	if in.Password == "" || in.OrgName == "" || in.TeamName == "" || in.ProjectName == "" {
+		return badRequest("missing fields")
+	}
+	return CheckPassword(in.Password)
+}
+
+func setupProjectKey(in SetupInput) string {
+	key := strings.ToUpper(strings.TrimSpace(in.ProjectKey))
+	if key == "" {
+		return projectKeyFromName(in.ProjectName)
+	}
+	return key
+}
+
 func (s *Store) CompleteSetup(ctx context.Context, user User, in SetupInput, publicURL string) (SetupResult, User, error) {
 	var out SetupResult
 	var u User
-	if in.Password == "" || in.OrgName == "" || in.TeamName == "" || in.ProjectName == "" {
-		return out, u, badRequest("missing fields")
-	}
-	if err := CheckPassword(in.Password); err != nil {
+	if err := validateSetupInput(in); err != nil {
 		return out, u, err
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
@@ -231,10 +243,7 @@ func (s *Store) CompleteSetup(ctx context.Context, user User, in SetupInput, pub
 	if err != nil {
 		return out, u, err
 	}
-	key := strings.ToUpper(strings.TrimSpace(in.ProjectKey))
-	if key == "" {
-		key = projectKeyFromName(in.ProjectName)
-	}
+	key := setupProjectKey(in)
 	slug := slugify(in.ProjectName)
 	teamSlug := slugify(in.TeamName)
 	userID := user.ID
@@ -263,43 +272,8 @@ func (s *Store) CompleteSetup(ctx context.Context, user User, in SetupInput, pub
 	if !mustChange {
 		return out, u, conflict("already set up")
 	}
-
-	if _, err := tx.Exec(ctx, `
-		UPDATE users SET name = $2, password_hash = $3, must_change_password = false, updated_at = now()
-		WHERE id = $1`, userID, strings.TrimSpace(in.Name), string(hash)); err != nil {
-		return out, u, err
-	}
-	if _, err := tx.Exec(ctx, `UPDATE organisations SET name = $2, updated_at = now() WHERE id = $1`, orgID, in.OrgName); err != nil {
-		return out, u, err
-	}
-	var teamID, projectID string
-	if err := tx.QueryRow(ctx, `
-		INSERT INTO teams (organisation_id, name, slug) VALUES ($1, $2, $3) RETURNING id`,
-		orgID, in.TeamName, teamSlug).Scan(&teamID); err != nil {
-		return out, u, err
-	}
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO team_members (organisation_id, team_id, user_id) VALUES ($1, $2, $3)`,
-		orgID, teamID, userID); err != nil {
-		return out, u, err
-	}
-	if err := tx.QueryRow(ctx, `
-		INSERT INTO projects (organisation_id, team_id, name, slug, key)
-		VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-		orgID, teamID, in.ProjectName, slug, key).Scan(&projectID); err != nil {
-		return out, u, err
-	}
-	if _, err := tx.Exec(ctx, `UPDATE organisations SET default_project_id = $1 WHERE id = $2`, projectID, orgID); err != nil {
-		return out, u, err
-	}
-	sealed, err := s.sealSecret(sec)
+	dsnID, err := s.writeSetupRows(ctx, tx, userID, orgID, in, hash, pub, sec, key, slug, teamSlug)
 	if err != nil {
-		return out, u, err
-	}
-	var dsnID int
-	if err := tx.QueryRow(ctx, `
-		INSERT INTO ingest_keys (organisation_id, name, public_key, secret_key)
-		VALUES ($1, 'Default', $2, $3) RETURNING dsn_id`, orgID, pub, sealed).Scan(&dsnID); err != nil {
 		return out, u, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -313,6 +287,48 @@ func (s *Store) CompleteSetup(ctx context.Context, user User, in SetupInput, pub
 	out.PublicKey = pub
 	out.ProjectKey = key
 	return out, u, nil
+}
+
+func (s *Store) writeSetupRows(ctx context.Context, tx pgx.Tx, userID, orgID string, in SetupInput, hash []byte, pub, sec, key, slug, teamSlug string) (int, error) {
+	if _, err := tx.Exec(ctx, `
+		UPDATE users SET name = $2, password_hash = $3, must_change_password = false, updated_at = now()
+		WHERE id = $1`, userID, strings.TrimSpace(in.Name), string(hash)); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE organisations SET name = $2, updated_at = now() WHERE id = $1`, orgID, in.OrgName); err != nil {
+		return 0, err
+	}
+	var teamID, projectID string
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO teams (organisation_id, name, slug) VALUES ($1, $2, $3) RETURNING id`,
+		orgID, in.TeamName, teamSlug).Scan(&teamID); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO team_members (organisation_id, team_id, user_id) VALUES ($1, $2, $3)`,
+		orgID, teamID, userID); err != nil {
+		return 0, err
+	}
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO projects (organisation_id, team_id, name, slug, key)
+		VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+		orgID, teamID, in.ProjectName, slug, key).Scan(&projectID); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE organisations SET default_project_id = $1 WHERE id = $2`, projectID, orgID); err != nil {
+		return 0, err
+	}
+	sealed, err := s.sealSecret(sec)
+	if err != nil {
+		return 0, err
+	}
+	var dsnID int
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO ingest_keys (organisation_id, name, public_key, secret_key)
+		VALUES ($1, 'Default', $2, $3) RETURNING dsn_id`, orgID, pub, sealed).Scan(&dsnID); err != nil {
+		return 0, err
+	}
+	return dsnID, nil
 }
 
 type User struct {
@@ -399,26 +415,12 @@ func (s *Store) UpdateMe(ctx context.Context, userID, name, email, currentPasswo
 		return User{}, err
 	}
 
-	emailChanged := !strings.EqualFold(email, u.Email)
-	if emailChanged || newPassword != "" {
-		if currentPassword == "" {
-			return User{}, badRequest("current password required")
-		}
-		if bcrypt.CompareHashAndPassword([]byte(hash), []byte(currentPassword)) != nil {
-			return User{}, badRequest("current password is wrong")
-		}
+	if err := confirmSensitiveAccountChange(u.Email, email, currentPassword, newPassword, hash); err != nil {
+		return User{}, err
 	}
-	var newHash *string
-	if newPassword != "" {
-		if err := CheckPassword(newPassword); err != nil {
-			return User{}, err
-		}
-		b, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
-		if err != nil {
-			return User{}, err
-		}
-		h := string(b)
-		newHash = &h
+	newHash, err := hashOptionalPassword(newPassword)
+	if err != nil {
+		return User{}, err
 	}
 
 	tag, err := s.pool.Exec(ctx, `
@@ -441,6 +443,34 @@ func (s *Store) UpdateMe(ctx context.Context, userID, name, email, currentPasswo
 		}
 	}
 	return s.userByID(ctx, userID, u.OrganisationID)
+}
+
+func confirmSensitiveAccountChange(currentEmail, email, currentPassword, newPassword, hash string) error {
+	if strings.EqualFold(email, currentEmail) && newPassword == "" {
+		return nil
+	}
+	if currentPassword == "" {
+		return badRequest("current password required")
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(currentPassword)) != nil {
+		return badRequest("current password is wrong")
+	}
+	return nil
+}
+
+func hashOptionalPassword(newPassword string) (*string, error) {
+	if newPassword == "" {
+		return nil, nil
+	}
+	if err := CheckPassword(newPassword); err != nil {
+		return nil, err
+	}
+	b, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, err
+	}
+	h := string(b)
+	return &h, nil
 }
 
 func (s *Store) GetOrgMemberAvatar(ctx context.Context, orgID, userID string) ([]byte, string, error) {
@@ -905,64 +935,91 @@ func issueListScope(user User, query IssueListQuery) (where string, args []any, 
 	if utf8.RuneCountInString(q) > 200 {
 		return "", nil, badRequest("q must be at most 200 characters")
 	}
-	statusList, allStatus := parseStatusFilter(query.Statuses)
-	envNames, allEnv, prod := parseEnvFilter(query.Envs)
 	where = `
 		WHERE i.organisation_id = $1`
 	args = []any{user.OrganisationID}
 	n := 2
-	if user.Role != "owner" {
-		where += ` AND (i.project_id IS NULL OR t.id IN (SELECT team_id FROM team_members WHERE user_id = $` + itoa(n) + ` AND organisation_id = $1))`
-		args = append(args, user.ID)
-		n++
+	where, args, n = appendMemberScope(where, args, n, user)
+	where, args, n = appendProjectScope(where, args, n, query.ProjectKeys)
+	where, args, n = appendAssigneeScope(where, args, n, query.Assignees)
+	where, args, n = appendStatusScope(where, args, n, query.Statuses)
+	where, args, n = appendEnvScope(where, args, n, query.Envs)
+	where, args = appendSearchScope(where, args, n, q)
+	return where, args, nil
+}
+
+func appendMemberScope(where string, args []any, n int, user User) (string, []any, int) {
+	if user.Role == "owner" {
+		return where, args, n
 	}
-	keys, includeUnassigned := parseProjectFilter(query.ProjectKeys)
+	// Members still see unassigned issues; those have no team to join against.
+	where += ` AND (i.project_id IS NULL OR t.id IN (SELECT team_id FROM team_members WHERE user_id = $` + itoa(n) + ` AND organisation_id = $1))`
+	return where, append(args, user.ID), n + 1
+}
+
+func appendProjectScope(where string, args []any, n int, projectKeys []string) (string, []any, int) {
+	keys, includeUnassigned := parseProjectFilter(projectKeys)
 	if includeUnassigned && len(keys) > 0 {
 		where += ` AND (i.project_id IS NULL OR p.key = ANY($` + itoa(n) + `))`
-		args = append(args, keys)
-		n++
-	} else if includeUnassigned {
-		where += ` AND i.project_id IS NULL`
-	} else if len(keys) > 0 {
+		return where, append(args, keys), n + 1
+	}
+	if includeUnassigned {
+		return where + ` AND i.project_id IS NULL`, args, n
+	}
+	if len(keys) > 0 {
 		where += ` AND p.key = ANY($` + itoa(n) + `)`
-		args = append(args, keys)
-		n++
+		return where, append(args, keys), n + 1
 	}
-	assigneeIDs, includeUnassignedPeople := parseAssigneeFilter(query.Assignees)
-	if includeUnassignedPeople && len(assigneeIDs) > 0 {
+	return where, args, n
+}
+
+func appendAssigneeScope(where string, args []any, n int, assignees []string) (string, []any, int) {
+	ids, includeUnassigned := parseAssigneeFilter(assignees)
+	if includeUnassigned && len(ids) > 0 {
 		where += ` AND (i.assignee_id IS NULL OR i.assignee_id::text = ANY($` + itoa(n) + `))`
-		args = append(args, assigneeIDs)
-		n++
-	} else if includeUnassignedPeople {
-		where += ` AND i.assignee_id IS NULL`
-	} else if len(assigneeIDs) > 0 {
+		return where, append(args, ids), n + 1
+	}
+	if includeUnassigned {
+		return where + ` AND i.assignee_id IS NULL`, args, n
+	}
+	if len(ids) > 0 {
 		where += ` AND i.assignee_id::text = ANY($` + itoa(n) + `)`
-		args = append(args, assigneeIDs)
-		n++
+		return where, append(args, ids), n + 1
 	}
-	if !allStatus {
-		where += ` AND i.status = ANY($` + itoa(n) + `)`
-		args = append(args, statusList)
-		n++
+	return where, args, n
+}
+
+func appendStatusScope(where string, args []any, n int, statuses []string) (string, []any, int) {
+	statusList, all := parseStatusFilter(statuses)
+	if all {
+		return where, args, n
 	}
-	if !allEnv {
-		if prod && len(envNames) > 0 {
-			where += ` AND (i.environments && ARRAY['production','prod'] OR i.environments && $` + itoa(n) + `)`
-			args = append(args, envNames)
-			n++
-		} else if prod {
-			where += ` AND i.environments && ARRAY['production','prod']`
-		} else {
-			where += ` AND i.environments && $` + itoa(n)
-			args = append(args, envNames)
-			n++
-		}
+	where += ` AND i.status = ANY($` + itoa(n) + `)`
+	return where, append(args, statusList), n + 1
+}
+
+func appendEnvScope(where string, args []any, n int, envs []string) (string, []any, int) {
+	names, all, prod := parseEnvFilter(envs)
+	if all {
+		return where, args, n
 	}
-	if q != "" {
-		where += ` AND (i.public_id ILIKE $` + itoa(n) + ` ESCAPE '\' OR i.title ILIKE $` + itoa(n) + ` ESCAPE '\')`
-		args = append(args, likeContains(q))
+	if prod && len(names) > 0 {
+		where += ` AND (i.environments && ARRAY['production','prod'] OR i.environments && $` + itoa(n) + `)`
+		return where, append(args, names), n + 1
 	}
-	return where, args, nil
+	if prod {
+		return where + ` AND i.environments && ARRAY['production','prod']`, args, n
+	}
+	where += ` AND i.environments && $` + itoa(n)
+	return where, append(args, names), n + 1
+}
+
+func appendSearchScope(where string, args []any, n int, q string) (string, []any) {
+	if q == "" {
+		return where, args
+	}
+	where += ` AND (i.public_id ILIKE $` + itoa(n) + ` ESCAPE '\' OR i.title ILIKE $` + itoa(n) + ` ESCAPE '\')`
+	return where, append(args, likeContains(q))
 }
 
 func (s *Store) ListIssues(ctx context.Context, user User, query IssueListQuery) (IssueList, error) {
@@ -1054,34 +1111,18 @@ func ParseMutedUntil(raw *string, now time.Time) (*time.Time, error) {
 	return &t, nil
 }
 
+// SetIssueStatus applies resolve, mute, archive, and their reverses.
+// Repeating the current state is a no-op so the UI can retry without a second history row.
 func (s *Store) SetIssueStatus(ctx context.Context, user User, publicID, action string, mutedUntil *time.Time) (Issue, *slack.NotifyJob, error) {
 	issue, err := s.lookupIssue(ctx, user, publicID)
 	if err != nil {
 		return issue, nil, err
 	}
-	kind := ""
-	switch action {
-	case "resolve":
-		kind = "resolved"
-	case "unresolve":
-		kind = "unresolved"
-	case "mute":
-		kind = "muted"
-	case "unmute":
-		kind = "unmuted"
-	case "archive":
-		kind = "archived"
-	case "unarchive":
-		kind = "unarchived"
-	default:
-		return issue, nil, fmt.Errorf("unknown action")
+	kind, err := statusHistoryKind(action)
+	if err != nil {
+		return issue, nil, err
 	}
-	if issue.Status == "resolved" && action == "resolve" ||
-		issue.Status == "muted" && action == "mute" ||
-		issue.Status == "archived" && action == "archive" {
-		return issue, nil, nil
-	}
-	if issue.Status == "open" && (action == "unresolve" || action == "unmute" || action == "unarchive") {
+	if statusActionNoop(issue.Status, action) {
 		return issue, nil, nil
 	}
 	now := time.Now().UTC()
@@ -1090,36 +1131,10 @@ func (s *Store) SetIssueStatus(ctx context.Context, user User, publicID, action 
 		return issue, nil, err
 	}
 	defer tx.Rollback(ctx)
-	switch action {
-	case "resolve":
-		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'resolved', resolved_at = $2, muted_at = NULL, muted_until = NULL, updated_at = $2 WHERE id = $1`, issue.ID, now)
-	case "unresolve":
-		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'open', resolved_at = NULL, updated_at = $2 WHERE id = $1`, issue.ID, now)
-	case "mute":
-		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'muted', muted_at = $2, muted_until = $3, updated_at = $2 WHERE id = $1`, issue.ID, now, mutedUntil)
-	case "unmute":
-		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'open', muted_at = NULL, muted_until = NULL, updated_at = $2 WHERE id = $1`, issue.ID, now)
-	case "archive":
-		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'archived', muted_at = NULL, muted_until = NULL, updated_at = $2 WHERE id = $1`, issue.ID, now)
-	case "unarchive":
-		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'open', updated_at = $2 WHERE id = $1`, issue.ID, now)
-	}
-	if err != nil {
+	if err := applyIssueStatus(ctx, tx, issue.ID, action, mutedUntil, now); err != nil {
 		return issue, nil, err
 	}
-	actor := user.ID
-	if action == "mute" {
-		detail := map[string]any{}
-		if mutedUntil != nil {
-			detail["muted_until"] = mutedUntil.UTC().Format(time.RFC3339)
-		} else {
-			detail["forever"] = true
-		}
-		err = insertHistoryDetail(ctx, tx, issue.ID, kind, &actor, now, detail)
-	} else {
-		err = insertHistory(ctx, tx, issue.ID, kind, &actor, now)
-	}
-	if err != nil {
+	if err := writeStatusHistory(ctx, tx, issue.ID, user.ID, action, kind, mutedUntil, now); err != nil {
 		return issue, nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -1129,17 +1144,8 @@ func (s *Store) SetIssueStatus(ctx context.Context, user User, publicID, action 
 	if err != nil {
 		return out, nil, err
 	}
-	var slackKind slack.Kind
-	switch action {
-	case "resolve":
-		slackKind = slack.KindResolved
-	case "unresolve":
-		slackKind = slack.KindUnresolved
-	case "mute":
-		slackKind = slack.KindMuted
-	case "unmute":
-		slackKind = slack.KindUnmuted
-	default:
+	slackKind, ok := slackKindForStatusAction(action)
+	if !ok {
 		return out, nil, nil
 	}
 	job, jerr := s.slackActionJob(ctx, out.ID, slackKind)
@@ -1147,6 +1153,82 @@ func (s *Store) SetIssueStatus(ctx context.Context, user User, publicID, action 
 		return out, nil, nil
 	}
 	return out, job, nil
+}
+
+func statusHistoryKind(action string) (string, error) {
+	switch action {
+	case "resolve":
+		return "resolved", nil
+	case "unresolve":
+		return "unresolved", nil
+	case "mute":
+		return "muted", nil
+	case "unmute":
+		return "unmuted", nil
+	case "archive":
+		return "archived", nil
+	case "unarchive":
+		return "unarchived", nil
+	default:
+		return "", fmt.Errorf("unknown action")
+	}
+}
+
+func statusActionNoop(status, action string) bool {
+	if status == "resolved" && action == "resolve" ||
+		status == "muted" && action == "mute" ||
+		status == "archived" && action == "archive" {
+		return true
+	}
+	return status == "open" && (action == "unresolve" || action == "unmute" || action == "unarchive")
+}
+
+func applyIssueStatus(ctx context.Context, tx pgx.Tx, issueID, action string, mutedUntil *time.Time, now time.Time) error {
+	var err error
+	switch action {
+	case "resolve":
+		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'resolved', resolved_at = $2, muted_at = NULL, muted_until = NULL, updated_at = $2 WHERE id = $1`, issueID, now)
+	case "unresolve":
+		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'open', resolved_at = NULL, updated_at = $2 WHERE id = $1`, issueID, now)
+	case "mute":
+		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'muted', muted_at = $2, muted_until = $3, updated_at = $2 WHERE id = $1`, issueID, now, mutedUntil)
+	case "unmute":
+		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'open', muted_at = NULL, muted_until = NULL, updated_at = $2 WHERE id = $1`, issueID, now)
+	case "archive":
+		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'archived', muted_at = NULL, muted_until = NULL, updated_at = $2 WHERE id = $1`, issueID, now)
+	case "unarchive":
+		_, err = tx.Exec(ctx, `UPDATE issues SET status = 'open', updated_at = $2 WHERE id = $1`, issueID, now)
+	}
+	return err
+}
+
+func writeStatusHistory(ctx context.Context, tx pgx.Tx, issueID, actorID, action, kind string, mutedUntil *time.Time, now time.Time) error {
+	actor := actorID
+	if action != "mute" {
+		return insertHistory(ctx, tx, issueID, kind, &actor, now)
+	}
+	detail := map[string]any{}
+	if mutedUntil != nil {
+		detail["muted_until"] = mutedUntil.UTC().Format(time.RFC3339)
+	} else {
+		detail["forever"] = true
+	}
+	return insertHistoryDetail(ctx, tx, issueID, kind, &actor, now, detail)
+}
+
+func slackKindForStatusAction(action string) (slack.Kind, bool) {
+	switch action {
+	case "resolve":
+		return slack.KindResolved, true
+	case "unresolve":
+		return slack.KindUnresolved, true
+	case "mute":
+		return slack.KindMuted, true
+	case "unmute":
+		return slack.KindUnmuted, true
+	default:
+		return "", false
+	}
 }
 
 const issueSelect = `

@@ -264,27 +264,9 @@ func (s *Store) GetIssueDetail(ctx context.Context, user User, publicID, eventID
 		return zero, err
 	}
 
-	g := GroupingInfo{
-		Fingerprint: issue.Fingerprint,
-		Algorithm:   grouping.Algorithm,
-		Source:      grouping.SourceDefault,
-	}
-	if issue.ExceptionType != nil {
-		g.ExceptionType = *issue.ExceptionType
-	}
-	if issue.Culprit != nil {
-		g.Culprit = *issue.Culprit
-	}
+	g := groupingFromIssue(issue)
 	if ev != nil {
-		if g.ExceptionType == "" && len(ev.Exceptions) > 0 {
-			g.ExceptionType = ev.Exceptions[len(ev.Exceptions)-1].Type
-		}
-		if g.Culprit == "" {
-			g.Culprit = ev.Culprit
-		}
-		g.Message = ev.Message
-		g.NormalisedMessage = grouping.NormaliseMessage(ev.Message)
-		g.RewriteMessage = g.NormalisedMessage
+		fillGroupingFromEvent(ev, &g)
 		if err := s.fillGroupingDecision(ctx, issue.ID, ev, &g); err != nil {
 			return zero, err
 		}
@@ -302,6 +284,33 @@ func (s *Store) GetIssueDetail(ctx context.Context, user User, publicID, eventID
 	}, nil
 }
 
+func groupingFromIssue(issue Issue) GroupingInfo {
+	g := GroupingInfo{
+		Fingerprint: issue.Fingerprint,
+		Algorithm:   grouping.Algorithm,
+		Source:      grouping.SourceDefault,
+	}
+	if issue.ExceptionType != nil {
+		g.ExceptionType = *issue.ExceptionType
+	}
+	if issue.Culprit != nil {
+		g.Culprit = *issue.Culprit
+	}
+	return g
+}
+
+func fillGroupingFromEvent(ev *IssueEventDetail, g *GroupingInfo) {
+	if g.ExceptionType == "" && len(ev.Exceptions) > 0 {
+		g.ExceptionType = ev.Exceptions[len(ev.Exceptions)-1].Type
+	}
+	if g.Culprit == "" {
+		g.Culprit = ev.Culprit
+	}
+	g.Message = ev.Message
+	g.NormalisedMessage = grouping.NormaliseMessage(ev.Message)
+	g.RewriteMessage = g.NormalisedMessage
+}
+
 func (s *Store) fillGroupingDecision(ctx context.Context, issueID string, ev *IssueEventDetail, g *GroupingInfo) error {
 	if g.SDKFingerprint == nil {
 		g.SDKFingerprint = []string{}
@@ -309,49 +318,73 @@ func (s *Store) fillGroupingDecision(ctx context.Context, issueID string, ev *Is
 	if ev == nil {
 		return nil
 	}
-	var source, ruleName, normalised, rewrite *string
-	err := s.pool.QueryRow(ctx, `
+	applyPayloadGrouping(ev, g)
+	source, ruleName, normalised, rewrite, err := s.loadGroupingSnapshot(ctx, issueID, ev.EventID)
+	if err != nil {
+		return err
+	}
+	if source != nil && *source != "" {
+		applyStoredGrouping(g, source, ruleName, normalised, rewrite)
+		return nil
+	}
+	fallbackGroupingExplanation(g)
+	return nil
+}
+
+func applyPayloadGrouping(ev *IssueEventDetail, g *GroupingInfo) {
+	if ev.Payload == nil {
+		return
+	}
+	raw, err := json.Marshal(ev.Payload)
+	if err != nil {
+		return
+	}
+	parsed, err := grouping.ParseSentryEvent(raw)
+	if err != nil {
+		return
+	}
+	g.SDKFingerprint = parsed.CustomFingerprint
+	if g.SDKFingerprint == nil {
+		g.SDKFingerprint = []string{}
+	}
+	if g.ExceptionType == "" {
+		g.ExceptionType = parsed.ExceptionType
+	}
+	if g.Culprit == "" {
+		g.Culprit = parsed.Culprit
+	}
+	if g.Message == "" {
+		g.Message = parsed.Message
+	}
+}
+
+func (s *Store) loadGroupingSnapshot(ctx context.Context, issueID, eventID string) (source, ruleName, normalised, rewrite *string, err error) {
+	err = s.pool.QueryRow(ctx, `
 		SELECT grouping_source, grouping_rule_name, grouping_normalised, grouping_rewrite
 		FROM events
 		WHERE issue_id = $1 AND replace(event_id::text, '-', '') = $2`,
-		issueID, strings.ReplaceAll(strings.ToLower(ev.EventID), "-", "")).
+		issueID, strings.ReplaceAll(strings.ToLower(eventID), "-", "")).
 		Scan(&source, &ruleName, &normalised, &rewrite)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return err
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, nil, nil, nil
 	}
-	if ev.Payload != nil {
-		raw, marshalErr := json.Marshal(ev.Payload)
-		if marshalErr == nil {
-			if parsed, parseErr := grouping.ParseSentryEvent(raw); parseErr == nil {
-				g.SDKFingerprint = parsed.CustomFingerprint
-				if g.SDKFingerprint == nil {
-					g.SDKFingerprint = []string{}
-				}
-				if g.ExceptionType == "" {
-					g.ExceptionType = parsed.ExceptionType
-				}
-				if g.Culprit == "" {
-					g.Culprit = parsed.Culprit
-				}
-				if g.Message == "" {
-					g.Message = parsed.Message
-				}
-			}
-		}
+	return source, ruleName, normalised, rewrite, err
+}
+
+func applyStoredGrouping(g *GroupingInfo, source, ruleName, normalised, rewrite *string) {
+	g.Source = *source
+	if ruleName != nil {
+		g.MatchedRule = *ruleName
 	}
-	if source != nil && *source != "" {
-		g.Source = *source
-		if ruleName != nil {
-			g.MatchedRule = *ruleName
-		}
-		if normalised != nil {
-			g.NormalisedMessage = *normalised
-		}
-		if rewrite != nil {
-			g.RewriteMessage = *rewrite
-		}
-		return nil
+	if normalised != nil {
+		g.NormalisedMessage = *normalised
 	}
+	if rewrite != nil {
+		g.RewriteMessage = *rewrite
+	}
+}
+
+func fallbackGroupingExplanation(g *GroupingInfo) {
 	// Events stored before grouping snapshots keep the default explanation.
 	// Do not re-run today's rules: that would rewrite why this issue exists.
 	msg := grouping.CapGroupingMessage(g.Message)
@@ -359,10 +392,9 @@ func (s *Store) fillGroupingDecision(ctx context.Context, issueID string, ev *Is
 	g.RewriteMessage = g.NormalisedMessage
 	if len(g.SDKFingerprint) > 0 {
 		g.Source = grouping.SourceSDK
-	} else {
-		g.Source = grouping.SourceDefault
+		return
 	}
-	return nil
+	g.Source = grouping.SourceDefault
 }
 
 func (s *Store) listIssueEvents(ctx context.Context, issueID string) ([]IssueEventSummary, error) {
@@ -513,18 +545,29 @@ func (s *Store) issueTags(ctx context.Context, issueID string) ([]TagGroup, erro
 func tagsFromEvent(env, rel, level *string, handled *bool, payload []byte) map[string]string {
 	parsed, err := grouping.ParseSentryEvent(payload)
 	if err != nil {
-		out := map[string]string{}
-		if env != nil && *env != "" {
-			out["environment"] = *env
-		}
-		if rel != nil && *rel != "" {
-			out["release"] = *rel
-		}
-		if level != nil && *level != "" {
-			out["level"] = *level
-		}
-		return out
+		return fallbackEventTags(env, rel, level)
 	}
+	overlayStoredEventFields(&parsed, env, rel, level, handled)
+	return grouping.DeducedTags(parsed)
+}
+
+func fallbackEventTags(env, rel, level *string) map[string]string {
+	out := map[string]string{}
+	if env != nil && *env != "" {
+		out["environment"] = *env
+	}
+	if rel != nil && *rel != "" {
+		out["release"] = *rel
+	}
+	if level != nil && *level != "" {
+		out["level"] = *level
+	}
+	return out
+}
+
+func overlayStoredEventFields(parsed *grouping.ParsedEvent, env, rel, level *string, handled *bool) {
+	// Columns win only when the payload omitted the field, so a later SDK
+	// rename in the stored JSON still shows on the issue.
 	if env != nil && parsed.Environment == "" {
 		parsed.Environment = *env
 	}
@@ -537,7 +580,6 @@ func tagsFromEvent(env, rel, level *string, handled *bool, payload []byte) map[s
 	if handled != nil && parsed.Handled == nil {
 		parsed.Handled = handled
 	}
-	return grouping.DeducedTags(parsed)
 }
 
 func tagPriority(k string) int {
@@ -694,44 +736,17 @@ func (s *Store) AssignIssue(ctx context.Context, user User, publicID string, ass
 	if err != nil {
 		return issue, nil, err
 	}
-	if assigneeID != nil && *assigneeID == "" {
-		assigneeID = nil
-	}
+	assigneeID = emptyIDToNil(assigneeID)
 	if sameOpt(issue.AssigneeID, assigneeID) {
 		return issue, nil, nil
 	}
-	var person *Person
-	if assigneeID != nil {
-		people, err := s.listAssigneesForProject(ctx, user.OrganisationID, issue.ProjectID)
-		if err != nil {
-			return issue, nil, err
-		}
-		found := false
-		for i := range people {
-			if people[i].ID == *assigneeID {
-				person = &people[i]
-				found = true
-				break
-			}
-		}
-		if !found {
-			return issue, nil, badRequest("person is not assignable on this project")
-		}
+	person, err := s.assignablePerson(ctx, user.OrganisationID, issue.ProjectID, assigneeID)
+	if err != nil {
+		return issue, nil, err
 	}
-	var prev Person
-	if person == nil && issue.AssigneeID != nil {
-		err := s.pool.QueryRow(ctx, `
-			SELECT u.id, u.name, u.email
-			FROM users u
-			JOIN organisation_members m ON m.user_id = u.id AND m.organisation_id = $1
-			WHERE u.id = $2`,
-			user.OrganisationID, *issue.AssigneeID).Scan(&prev.ID, &prev.Name, &prev.Email)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return issue, nil, err
-		}
-		if err != nil {
-			prev.ID = *issue.AssigneeID
-		}
+	prev, err := s.previousAssignee(ctx, user.OrganisationID, issue, person)
+	if err != nil {
+		return issue, nil, err
 	}
 	now := time.Now().UTC()
 	tx, err := s.pool.Begin(ctx)
@@ -743,14 +758,7 @@ func (s *Store) AssignIssue(ctx context.Context, user User, publicID string, ass
 	if err != nil {
 		return issue, nil, err
 	}
-	kind := "unassigned"
-	var detail any
-	if person != nil {
-		kind = "assigned"
-		detail = map[string]any{"assignee_id": person.ID, "assignee_name": person.Name, "assignee_email": person.Email}
-	} else if issue.AssigneeID != nil {
-		detail = map[string]any{"assignee_id": prev.ID, "assignee_name": prev.Name, "assignee_email": prev.Email}
-	}
+	kind, detail := assignHistory(person, issue.AssigneeID, prev)
 	actor := user.ID
 	if err := insertHistoryDetail(ctx, tx, issue.ID, kind, &actor, now, detail); err != nil {
 		return issue, nil, err
@@ -773,24 +781,71 @@ func (s *Store) AssignIssue(ctx context.Context, user User, publicID string, ass
 	return out, job, nil
 }
 
+func emptyIDToNil(id *string) *string {
+	if id != nil && *id == "" {
+		return nil
+	}
+	return id
+}
+
+func (s *Store) assignablePerson(ctx context.Context, orgID string, projectID *string, assigneeID *string) (*Person, error) {
+	if assigneeID == nil {
+		return nil, nil
+	}
+	people, err := s.listAssigneesForProject(ctx, orgID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range people {
+		if people[i].ID == *assigneeID {
+			return &people[i], nil
+		}
+	}
+	return nil, badRequest("person is not assignable on this project")
+}
+
+func (s *Store) previousAssignee(ctx context.Context, orgID string, issue Issue, person *Person) (Person, error) {
+	var prev Person
+	if person != nil || issue.AssigneeID == nil {
+		return prev, nil
+	}
+	err := s.pool.QueryRow(ctx, `
+		SELECT u.id, u.name, u.email
+		FROM users u
+		JOIN organisation_members m ON m.user_id = u.id AND m.organisation_id = $1
+		WHERE u.id = $2`,
+		orgID, *issue.AssigneeID).Scan(&prev.ID, &prev.Name, &prev.Email)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return prev, err
+	}
+	if err != nil {
+		prev.ID = *issue.AssigneeID
+	}
+	return prev, nil
+}
+
+func assignHistory(person *Person, prevID *string, prev Person) (string, any) {
+	if person != nil {
+		return "assigned", map[string]any{"assignee_id": person.ID, "assignee_name": person.Name, "assignee_email": person.Email}
+	}
+	if prevID != nil {
+		return "unassigned", map[string]any{"assignee_id": prev.ID, "assignee_name": prev.Name, "assignee_email": prev.Email}
+	}
+	return "unassigned", nil
+}
+
 func (s *Store) MoveIssue(ctx context.Context, user User, publicID string, projectID *string) (Issue, error) {
 	issue, err := s.lookupIssue(ctx, user, publicID)
 	if err != nil {
 		return issue, err
 	}
-	if projectID != nil && *projectID == "" {
-		projectID = nil
-	}
+	projectID = emptyIDToNil(projectID)
 	if sameOpt(issue.ProjectID, projectID) {
 		return issue, nil
 	}
-	var dest *Project
-	if projectID != nil {
-		p, err := s.visibleLiveProject(ctx, user, *projectID)
-		if err != nil {
-			return issue, err
-		}
-		dest = &p
+	dest, err := s.moveDestination(ctx, user, projectID)
+	if err != nil {
+		return issue, err
 	}
 	now := time.Now().UTC()
 	tx, err := s.pool.Begin(ctx)
@@ -809,10 +864,7 @@ func (s *Store) MoveIssue(ctx context.Context, user User, publicID string, proje
 	if err != nil {
 		return issue, err
 	}
-	assigneeID := issue.AssigneeID
-	if assigneeID != nil && !s.liveUserSeesProject(ctx, user.OrganisationID, *assigneeID, projectID) {
-		assigneeID = nil
-	}
+	assigneeID := s.assigneeAfterMove(ctx, user.OrganisationID, issue.AssigneeID, projectID)
 	_, err = tx.Exec(ctx, `
 		UPDATE issues SET project_id = $2, short_id = $3, public_id = $4, assignee_id = $5, updated_at = $6
 		WHERE id = $1`, issue.ID, projectID, shortID, newPublicID, assigneeID, now)
@@ -825,6 +877,36 @@ func (s *Store) MoveIssue(ctx context.Context, user User, publicID string, proje
 	if _, err := tx.Exec(ctx, `UPDATE events SET project_id = $2 WHERE issue_id = $1`, issue.ID, projectID); err != nil {
 		return issue, err
 	}
+	actor := user.ID
+	detail := moveHistoryDetail(issue, dest, newPublicID)
+	if err := insertHistoryDetail(ctx, tx, issue.ID, "moved", &actor, now, detail); err != nil {
+		return issue, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return issue, err
+	}
+	return s.lookupIssue(ctx, user, newPublicID)
+}
+
+func (s *Store) moveDestination(ctx context.Context, user User, projectID *string) (*Project, error) {
+	if projectID == nil {
+		return nil, nil
+	}
+	p, err := s.visibleLiveProject(ctx, user, *projectID)
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+func (s *Store) assigneeAfterMove(ctx context.Context, orgID string, assigneeID, projectID *string) *string {
+	if assigneeID != nil && !s.liveUserSeesProject(ctx, orgID, *assigneeID, projectID) {
+		return nil
+	}
+	return assigneeID
+}
+
+func moveHistoryDetail(issue Issue, dest *Project, newPublicID string) map[string]any {
 	toKey, toName := "", "Unassigned"
 	if dest != nil {
 		toKey, toName = dest.Key, dest.Name
@@ -836,8 +918,7 @@ func (s *Store) MoveIssue(ctx context.Context, user User, publicID string, proje
 	if issue.ProjectName != nil {
 		fromName = *issue.ProjectName
 	}
-	actor := user.ID
-	detail := map[string]any{
+	return map[string]any{
 		"from_project_key":  fromKey,
 		"from_project_name": fromName,
 		"to_project_key":    toKey,
@@ -845,13 +926,6 @@ func (s *Store) MoveIssue(ctx context.Context, user User, publicID string, proje
 		"from_public_id":    issue.PublicID,
 		"to_public_id":      newPublicID,
 	}
-	if err := insertHistoryDetail(ctx, tx, issue.ID, "moved", &actor, now, detail); err != nil {
-		return issue, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return issue, err
-	}
-	return s.lookupIssue(ctx, user, newPublicID)
 }
 
 func (s *Store) visibleLiveProject(ctx context.Context, user User, projectID string) (Project, error) {

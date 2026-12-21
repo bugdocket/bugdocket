@@ -137,44 +137,66 @@ func (s *Store) CommentPushFor(ctx context.Context, user User, publicID, author,
 		return zero, err
 	}
 	out := CommentPush{PublicID: issue.PublicID}
-	plainSlack, err := s.openSecret(deref(token))
+	job, err := s.commentSlackJob(issue, token, orgChannel, projectChannel, slackChannel, slackTS, orgSlack, projSlack, author, body, edited)
 	if err != nil {
 		return zero, err
 	}
-	notifySlack := coalesceBool(projSlack, orgSlack)
-	channel := strings.TrimSpace(deref(slackChannel))
-	if channel == "" {
-		channel = strings.TrimSpace(deref(projectChannel))
-	}
-	if channel == "" {
-		channel = strings.TrimSpace(deref(orgChannel))
-	}
-	ts := strings.TrimSpace(deref(slackTS))
-	if notifySlack && plainSlack != "" && channel != "" && ts != "" {
-		kind := slack.KindCommented
-		if edited {
-			kind = slack.KindCommentEdited
-		}
-		out.Slack = &slack.NotifyJob{
-			Token:         plainSlack,
-			Channel:       channel,
-			Kind:          kind,
-			IssueID:       issue.ID,
-			PublicID:      issue.PublicID,
-			ThreadTS:      ts,
-			CommentAuthor: strings.TrimSpace(author),
-			CommentBody:   body,
-		}
-	}
-	plainLinear, err := s.openSecret(deref(linearKey))
-	if err != nil {
+	out.Slack = job
+	if err := s.fillCommentLinear(&out, linearKey, linearIssueID, linearIssueURL, orgLinear, projLinear); err != nil {
 		return zero, err
-	}
-	if coalesceBool(projLinear, orgLinear) && strings.TrimSpace(plainLinear) != "" && strings.TrimSpace(deref(linearIssueURL)) != "" {
-		out.LinearKey = strings.TrimSpace(plainLinear)
-		out.LinearIssueID = strings.TrimSpace(deref(linearIssueID))
 	}
 	return out, nil
+}
+
+func (s *Store) commentSlackJob(issue Issue, token, orgChannel, projectChannel, slackChannel, slackTS *string, orgSlack bool, projSlack *bool, author, body string, edited bool) (*slack.NotifyJob, error) {
+	plainSlack, err := s.openSecret(deref(token))
+	if err != nil {
+		return nil, err
+	}
+	if !coalesceBool(projSlack, orgSlack) || plainSlack == "" {
+		return nil, nil
+	}
+	channel := firstNonEmpty(deref(slackChannel), deref(projectChannel), deref(orgChannel))
+	ts := strings.TrimSpace(deref(slackTS))
+	if channel == "" || ts == "" {
+		return nil, nil
+	}
+	kind := slack.KindCommented
+	if edited {
+		kind = slack.KindCommentEdited
+	}
+	return &slack.NotifyJob{
+		Token:         plainSlack,
+		Channel:       channel,
+		Kind:          kind,
+		IssueID:       issue.ID,
+		PublicID:      issue.PublicID,
+		ThreadTS:      ts,
+		CommentAuthor: strings.TrimSpace(author),
+		CommentBody:   body,
+	}, nil
+}
+
+func (s *Store) fillCommentLinear(out *CommentPush, linearKey, linearIssueID, linearIssueURL *string, orgLinear bool, projLinear *bool) error {
+	plainLinear, err := s.openSecret(deref(linearKey))
+	if err != nil {
+		return err
+	}
+	if !coalesceBool(projLinear, orgLinear) || strings.TrimSpace(plainLinear) == "" || strings.TrimSpace(deref(linearIssueURL)) == "" {
+		return nil
+	}
+	out.LinearKey = strings.TrimSpace(plainLinear)
+	out.LinearIssueID = strings.TrimSpace(deref(linearIssueID))
+	return nil
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if s := strings.TrimSpace(v); s != "" {
+			return s
+		}
+	}
+	return ""
 }
 
 // CommentLinearID is the Linear comment stored after a successful copy.

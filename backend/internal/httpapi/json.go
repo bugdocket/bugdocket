@@ -22,6 +22,8 @@ func writeCreated(c *gin.Context, v any) {
 	writeJSON(c, http.StatusCreated, v)
 }
 
+// optionalJSONString distinguishes a missing PATCH field from JSON null.
+// Missing leaves the current value; null clears it.
 func optionalJSONString(raw json.RawMessage) (val *string, set bool, err error) {
 	if len(raw) == 0 {
 		return nil, false, nil
@@ -71,6 +73,7 @@ func (b issuePatchBody) patch() (store.IssuePatch, error) {
 
 func writeErr(c *gin.Context, err error) {
 	msg := err.Error()
+	// Wrapped store errors look like "bad request: name required". Clients see the suffix.
 	if i := strings.Index(msg, ": "); i >= 0 {
 		msg = msg[i+2:]
 	}

@@ -63,30 +63,23 @@ func (s *Server) syncIssueComment(ctx context.Context, u store.User, publicID st
 	if push.LinearKey == "" || push.LinearIssueID == "" {
 		return
 	}
-	linearAuthor := slackAuthor
+	s.pushLinearComment(ctx, publicID, entry, push, slackAuthor, edited)
+}
+
+func (s *Server) pushLinearComment(ctx context.Context, publicID string, entry store.HistoryEntry, push store.CommentPush, author string, edited bool) {
 	if edited {
 		if name, err := s.Store.CommentAuthorLabel(ctx, entry.ID); err != nil {
 			s.log().Warn("comment author lookup failed", "err", err, "issue", publicID)
 		} else if name != "" {
-			linearAuthor = name
+			author = name
 		}
 	}
 	link := slack.IssueURL(s.Frontend, s.PublicURL, push.PublicID)
-	body := linearCommentBody(linearAuthor, push.PublicID, link, *entry.Body)
+	body := linearCommentBody(author, push.PublicID, link, *entry.Body)
 	linearCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	if edited {
-		linearID, err := s.Store.CommentLinearID(ctx, entry.ID)
-		if err != nil {
-			s.log().Warn("linear comment id lookup failed", "err", err, "issue", publicID)
-			return
-		}
-		if linearID != "" {
-			if err := s.linearAPI().UpdateComment(linearCtx, push.LinearKey, linearID, body); err != nil {
-				s.log().Warn("linear comment update dropped", "err", err, "issue", publicID)
-			}
-			return
-		}
+	if edited && s.updateExistingLinearComment(linearCtx, publicID, entry.ID, push.LinearKey, body) {
+		return
 	}
 	id, err := s.linearAPI().CreateComment(linearCtx, push.LinearKey, push.LinearIssueID, body)
 	if err != nil {
@@ -96,4 +89,22 @@ func (s *Server) syncIssueComment(ctx context.Context, u store.User, publicID st
 	if err := s.Store.SaveCommentLinearID(ctx, entry.ID, id); err != nil {
 		s.log().Warn("linear comment id not stored", "err", err, "issue", publicID)
 	}
+}
+
+// updateExistingLinearComment reports whether an edit was applied to a stored
+// Linear comment. A missing id means the original copy never landed, so the
+// caller should create a new comment instead.
+func (s *Server) updateExistingLinearComment(ctx context.Context, publicID, entryID, key, body string) bool {
+	linearID, err := s.Store.CommentLinearID(ctx, entryID)
+	if err != nil {
+		s.log().Warn("linear comment id lookup failed", "err", err, "issue", publicID)
+		return true
+	}
+	if linearID == "" {
+		return false
+	}
+	if err := s.linearAPI().UpdateComment(ctx, key, linearID, body); err != nil {
+		s.log().Warn("linear comment update dropped", "err", err, "issue", publicID)
+	}
+	return true
 }
