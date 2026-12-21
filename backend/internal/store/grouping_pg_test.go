@@ -162,7 +162,7 @@ func TestIngestGroupingRulesApplyAcrossProjectsAndUnassigned(t *testing.T) {
 		t.Fatal(err)
 	}
 	empty := ""
-	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, &empty, org.LinearAPIKey, org.LinearTeamID, org.LinearTeamName, org.SlackBotToken, org.SlackChannelID, org.SlackNotifyResolved, org.SlackNotifyAssigned, org.SlackNotifyMuted); err != nil {
+	if _, err := in.store.UpdateOrg(in.ctx, org.ID, org.Name, &empty, org.LinearAPIKey, org.LinearTeamID, org.LinearTeamName, org.SlackBotToken, org.SlackChannelID, org.SlackNotifyResolved, org.SlackNotifyAssigned, org.SlackNotifyMuted, nil); err != nil {
 		t.Fatal(err)
 	}
 	in.ingest(eventJSON(t, map[string]any{"exception": exceptionValues("LookupError", "booking feedface")}))
