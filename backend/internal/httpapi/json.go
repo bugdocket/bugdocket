@@ -80,7 +80,10 @@ func writeErr(c *gin.Context, err error) {
 	case errors.Is(err, store.ErrIngestReach):
 		writeJSON(c, http.StatusForbidden, gin.H{"error": store.ErrIngestReach.Error()})
 	case errors.Is(err, store.ErrForbidden):
-		writeJSON(c, http.StatusForbidden, gin.H{"error": "owners only"})
+		if msg == "forbidden" {
+			msg = "owners only"
+		}
+		writeJSON(c, http.StatusForbidden, gin.H{"error": msg})
 	case errors.Is(err, store.ErrNotFound):
 		writeJSON(c, http.StatusNotFound, gin.H{"error": "not found"})
 	case errors.Is(err, store.ErrConflict):

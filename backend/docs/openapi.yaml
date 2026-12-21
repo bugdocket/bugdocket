@@ -1591,6 +1591,100 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/issues/{id}/comments:
+    post:
+      tags: [issues]
+      summary: Add a comment
+      operationId: createIssueComment
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IssueCommentBody"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HistoryEntry"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/issues/{id}/comments/{comment_id}:
+    patch:
+      tags: [issues]
+      summary: Edit a comment
+      operationId: updateIssueComment
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: comment_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IssueCommentBody"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HistoryEntry"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [issues]
+      summary: Delete a comment
+      operationId: deleteIssueComment
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: comment_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/issues/{id}/trend:
     get:
       tags: [issues]
@@ -2758,6 +2852,13 @@ components:
           type: integer
         distinct:
           type: integer
+    IssueCommentBody:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          maxLength: 16384
     HistoryEntry:
       type: object
       required: [id, kind, created_at]
@@ -2766,7 +2867,7 @@ components:
           type: string
         kind:
           type: string
-          enum: [first_seen, resolved, unresolved, muted, unmuted, regression, assigned, unassigned, moved, archived, unarchived]
+          enum: [first_seen, resolved, unresolved, muted, unmuted, regression, assigned, unassigned, moved, archived, unarchived, commented]
         actor_email:
           type: string
           nullable: true
@@ -2777,6 +2878,19 @@ components:
         created_at:
           type: string
           format: date-time
+        body:
+          type: string
+          description: Markdown body when kind is commented.
+        updated_at:
+          type: string
+          format: date-time
+          description: Last edit time when kind is commented.
+        can_edit:
+          type: boolean
+          description: True when the caller may edit this comment.
+        can_delete:
+          type: boolean
+          description: True when the caller may delete this comment.
     GroupingInfo:
       type: object
       required: [fingerprint, exception_type, culprit, message, normalised_message, algorithm]

@@ -169,6 +169,12 @@ export const api = {
   issueTags: (id: string) => req<TagGroup[]>(`/api/issues/${id}/tags`),
   issueContext: (id: string) => req<ContextGroup[]>(`/api/issues/${id}/context`),
   issueHistory: (id: string) => req<HistoryEntry[]>(`/api/issues/${id}/history`),
+  createIssueComment: (id: string, body: { body: string }) =>
+    req<HistoryEntry>(`/api/issues/${id}/comments`, { method: 'POST', body: JSON.stringify(body) }),
+  updateIssueComment: (id: string, commentId: string, body: { body: string }) =>
+    req<HistoryEntry>(`/api/issues/${id}/comments/${commentId}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteIssueComment: (id: string, commentId: string) =>
+    req<void>(`/api/issues/${id}/comments/${commentId}`, { method: 'DELETE' }),
   issueTrend: (id: string) => req<TrendBucket[]>(`/api/issues/${id}/trend`),
   patchIssue: (id: string, body: IssuePatch) =>
     req<Issue>(`/api/issues/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),

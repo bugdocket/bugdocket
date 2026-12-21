@@ -77,7 +77,7 @@ func (s *Store) GetIssueHistory(ctx context.Context, user User, publicID string)
 	if err != nil {
 		return nil, err
 	}
-	return s.issueHistory(ctx, issue.ID)
+	return s.issueHistory(ctx, issue.ID, user)
 }
 
 // GetIssueTrend is GET /api/issues/{id}/trend.

@@ -120,6 +120,9 @@ func (s *Server) Handler() http.Handler {
 	r.GET("/api/issues/:id/tags", s.issueTags)
 	r.GET("/api/issues/:id/context", s.issueContext)
 	r.GET("/api/issues/:id/history", s.issueHistory)
+	r.POST("/api/issues/:id/comments", s.createIssueComment)
+	r.PATCH("/api/issues/:id/comments/:comment_id", s.updateIssueComment)
+	r.DELETE("/api/issues/:id/comments/:comment_id", s.deleteIssueComment)
 	r.GET("/api/issues/:id/trend", s.issueTrend)
 	r.GET("/api/issues/:id/assignees", s.issueAssignees)
 	r.GET("/api/issues/:id/linear", s.issueLinear)
@@ -719,6 +722,56 @@ func (s *Server) issueHistory(c *gin.Context) {
 		return
 	}
 	writeJSON(c, http.StatusOK, list)
+}
+
+func (s *Server) createIssueComment(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Body string `json:"body"`
+	}
+	if !bindJSON(c, &body) {
+		return
+	}
+	entry, err := s.Store.CreateIssueComment(c.Request.Context(), u, c.Param("id"), body.Body)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeCreated(c, entry)
+}
+
+func (s *Server) updateIssueComment(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Body string `json:"body"`
+	}
+	if !bindJSON(c, &body) {
+		return
+	}
+	entry, err := s.Store.UpdateIssueComment(c.Request.Context(), u, c.Param("id"), c.Param("comment_id"), body.Body)
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, entry)
+}
+
+func (s *Server) deleteIssueComment(c *gin.Context) {
+	u, ok := s.requireUser(c)
+	if !ok {
+		return
+	}
+	if err := s.Store.DeleteIssueComment(c.Request.Context(), u, c.Param("id"), c.Param("comment_id")); err != nil {
+		writeErr(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 func (s *Server) issueTrend(c *gin.Context) {

@@ -1,7 +1,6 @@
 import { useEditor, EditorContent } from '@tiptap/react'
-import StarterKit from '@tiptap/starter-kit'
-import { Markdown } from '@tiptap/markdown'
 import { useEffect } from 'react'
+import { allowedMarkdownHref, markdownExtensions } from '@/components/markdown'
 import { Button } from '@/components/ui/button'
 
 // MarkdownEditor is a small WYSIWYG for the marks Linear stores as Markdown:
@@ -9,28 +8,21 @@ import { Button } from '@/components/ui/button'
 export function MarkdownEditor({
   value,
   onChange,
+  label = 'Description',
 }: {
   value: string
   onChange: (markdown: string) => void
+  label?: string
 }) {
   const editor = useEditor({
     immediatelyRender: true,
-    extensions: [
-      StarterKit.configure({
-        heading: false,
-        blockquote: false,
-        strike: false,
-        horizontalRule: false,
-        link: { openOnClick: false, autolink: false },
-      }),
-      Markdown,
-    ],
+    extensions: markdownExtensions(false),
     content: value,
     contentType: 'markdown',
     editorProps: {
       attributes: {
         role: 'textbox',
-        'aria-label': 'Description',
+        'aria-label': label,
         'aria-multiline': 'true',
         class: 'min-h-36 px-3 py-2 text-sm outline-none',
       },
@@ -75,7 +67,7 @@ export function MarkdownEditor({
           variant="outline"
           onClick={() => {
             const href = window.prompt('Link URL')
-            if (!href) return
+            if (!href || !allowedMarkdownHref(href)) return
             chain()?.extendMarkRange('link').setLink({ href }).run()
           }}
         >
