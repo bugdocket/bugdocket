@@ -130,5 +130,15 @@ describe('LinearPage', () => {
         slack_message_fields: ['title', 'team', 'service', 'environment', 'release', 'frame', 'assignee', 'count', 'link'],
       }),
     )
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/settings/integrations' }))
+  })
+
+  it('stays on the page when Linear rejects the API key', async () => {
+    vi.mocked(api.updateOrg).mockRejectedValue(new Error('Linear rejected the API key'))
+    render(wrap(<LinearPage />))
+    fireEvent.change(await screen.findByPlaceholderText('lin_api_…'), { target: { value: 'lin_api_nope' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Linear rejected the API key')
+    expect(navigate).not.toHaveBeenCalled()
   })
 })

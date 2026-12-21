@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Project } from '@/lib/api'
 import { ProjectSlackPage } from './ProjectSlackPage'
 
+const navigate = vi.fn()
+
 vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigate,
   Link: ({ children, to }: { children?: ReactNode; to?: string }) => <a href={String(to ?? '#')}>{children}</a>,
 }))
 
@@ -50,6 +52,7 @@ describe('ProjectSlackPage', () => {
   afterEach(cleanup)
 
   beforeEach(() => {
+    navigate.mockReset()
     project.slack_message_fields = null
     vi.mocked(api.bootstrap).mockResolvedValue({
       needs_setup: false,
@@ -171,5 +174,24 @@ describe('ProjectSlackPage', () => {
         expect.objectContaining({ slack_message_fields: ['team', 'count'] }),
       ),
     )
+  })
+
+  it('returns to the project notifications list after a successful save', async () => {
+    render(wrap(<ProjectSlackPage projectKey="APP" />))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith({
+        to: '/projects/$key/detail/notifications',
+        params: { key: 'APP' },
+      }),
+    )
+  })
+
+  it('stays on the page when save fails', async () => {
+    vi.mocked(api.updateProject).mockRejectedValue(new Error('channel is invalid'))
+    render(wrap(<ProjectSlackPage projectKey="APP" />))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('channel is invalid')).toBeInTheDocument()
+    expect(navigate).not.toHaveBeenCalled()
   })
 })

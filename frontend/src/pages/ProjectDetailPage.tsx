@@ -37,7 +37,10 @@ export function ProjectDetailPage({ projectKey }: { projectKey: string }) {
         slack_message_fields: project!.slack_message_fields ?? null,
         linear_project_id: project!.linear_project_id ?? '',
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['projects'] })
+      navigate({ to: '/projects/$key/detail', params: { key: projectKey } })
+    },
   })
 
   if (!project) return null
@@ -62,7 +65,6 @@ export function ProjectDetailPage({ projectKey }: { projectKey: string }) {
         </Field>
         <p className="text-sm text-muted-foreground">{project.open_count} open issues</p>
         {save.error ? <p className="text-sm text-destructive">{save.error.message}</p> : null}
-        {save.isSuccess ? <p className="text-sm text-muted-foreground">Saved.</p> : null}
         <div className="flex gap-2">
           <Button
             type="button"

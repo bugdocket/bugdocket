@@ -45,6 +45,7 @@ export function LinearPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['org'] })
       qc.invalidateQueries({ queryKey: ['linear-teams'] })
+      navigate({ to: '/settings/integrations' })
     },
   })
 
@@ -96,7 +97,6 @@ export function LinearPage() {
               <p>{save.error.message}</p>
             </div>
           ) : null}
-          {save.isSuccess ? <p className="text-sm text-muted-foreground">Saved.</p> : null}
           <div className="flex gap-2">
             <Button type="button" variant="outline" onClick={() => navigate({ to: '/settings/integrations' })}>
               Cancel

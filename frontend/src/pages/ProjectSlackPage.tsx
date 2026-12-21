@@ -105,7 +105,10 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
         slack_message_fields: messageMode === 'custom' ? messageFields : null,
         linear_project_id: project!.linear_project_id ?? '',
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['projects'] })
+      navigate({ to: '/projects/$key/detail/notifications', params: { key: projectKey } })
+    },
   })
 
   if (!project) return null
@@ -187,7 +190,6 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
         </p>
       </Field>
       {save.error ? <p className="text-sm text-destructive">{save.error.message}</p> : null}
-      {save.isSuccess ? <p className="text-sm text-muted-foreground">Saved.</p> : null}
       <div className="flex gap-2">
         <Button
           type="button"

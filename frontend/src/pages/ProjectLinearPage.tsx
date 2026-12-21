@@ -44,7 +44,10 @@ export function ProjectLinearPage({ projectKey }: { projectKey: string }) {
         slack_message_fields: project!.slack_message_fields ?? null,
         linear_project_id: linearProject,
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['projects'] })
+      navigate({ to: '/projects/$key/detail/integrations', params: { key: projectKey } })
+    },
   })
 
   if (!project) return null
@@ -74,7 +77,6 @@ export function ProjectLinearPage({ projectKey }: { projectKey: string }) {
           </p>
         </Field>
         {save.error ? <p className="text-sm text-destructive">{save.error.message}</p> : null}
-        {save.isSuccess ? <p className="text-sm text-muted-foreground">Saved.</p> : null}
         <div className="flex gap-2">
           <Button
             type="button"

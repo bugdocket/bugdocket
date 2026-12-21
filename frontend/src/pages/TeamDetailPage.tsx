@@ -37,6 +37,7 @@ export function TeamDetailPage({ id }: { id: string }) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['teams'] })
       qc.invalidateQueries({ queryKey: ['team', id] })
+      navigate({ to: '/settings/teams' })
     },
   })
   const archive = useMutation({

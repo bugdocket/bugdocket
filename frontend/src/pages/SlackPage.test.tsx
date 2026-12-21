@@ -85,6 +85,7 @@ describe('SlackPage', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('missing chat:write')
     await waitFor(() => expect(api.updateOrg).toHaveBeenCalled())
+    expect(navigate).not.toHaveBeenCalled()
   })
 
   it('sends the saved Linear team when Slack is saved', async () => {
@@ -113,5 +114,11 @@ describe('SlackPage', () => {
         }),
       ),
     )
+  })
+
+  it('returns to the notifications list after a successful save', async () => {
+    render(wrap(<SlackPage />))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/settings/notifications' }))
   })
 })
