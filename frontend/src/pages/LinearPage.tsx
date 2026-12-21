@@ -100,11 +100,11 @@ export function LinearPage() {
                 checked={syncComments}
                 onChange={(e) => setSyncComments(e.target.checked)}
               />
-              <span>Copy new comments to Linear</span>
+              <span>Copy comments to Linear</span>
             </label>
             <p className="text-xs text-muted-foreground">
               Off unless you turn it on. A project can override this. The Linear comment says it came from
-              Bugdocket. Nothing is posted until that issue has been filed.
+              Bugdocket. An edit updates that Linear comment. Nothing is posted until that issue has been filed.
             </p>
           </Field>
           {save.error ? (

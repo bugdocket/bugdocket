@@ -101,7 +101,7 @@ describe('ProjectSlackPage', () => {
     expect(screen.getByRole('combobox', { name: 'Notify when muted or unmuted' })).toHaveTextContent(
       'Use organisation default (On)',
     )
-    expect(screen.getByRole('combobox', { name: 'Notify when a comment is added' })).toHaveTextContent(
+    expect(screen.getByRole('combobox', { name: 'Notify when a comment is added or edited' })).toHaveTextContent(
       'Use organisation default (Off)',
     )
   })

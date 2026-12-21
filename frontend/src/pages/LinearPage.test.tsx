@@ -143,7 +143,7 @@ describe('LinearPage', () => {
 
   it('lets you copy new comments to Linear', async () => {
     render(wrap(<LinearPage />))
-    const box = await screen.findByRole('checkbox', { name: 'Copy new comments to Linear' })
+    const box = await screen.findByRole('checkbox', { name: 'Copy comments to Linear' })
     expect(box).not.toBeChecked()
     fireEvent.click(box)
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))

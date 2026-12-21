@@ -123,11 +123,12 @@ export function SlackPage() {
               checked={notifyCommented}
               onChange={(e) => setNotifyCommented(e.target.checked)}
             />
-            <span>When a comment is added</span>
+            <span>When a comment is added or edited</span>
           </label>
           <p className="text-xs text-muted-foreground">
             New issues and regressions always notify. These extras reply in that Slack thread and add or remove
-            an emoji on the original. They are off unless you turn them on. A project can override each one.
+            an emoji on the original. A comment edit posts a new reply. They are off unless you turn them on. A
+            project can override each one.
           </p>
         </Field>
         <Field label="Include in the Slack message">

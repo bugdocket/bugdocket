@@ -169,9 +169,9 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
           options={flagOptions(org.data?.slack_notify_muted)}
         />
       </Field>
-      <Field label="Notify when a comment is added">
+      <Field label="Notify when a comment is added or edited">
         <SelectBox
-          aria-label="Notify when a comment is added"
+          aria-label="Notify when a comment is added or edited"
           value={notifyCommented}
           onValueChange={setNotifyCommented}
           disabled={!owner}
@@ -179,7 +179,7 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
         />
         <p className="text-xs text-muted-foreground">
           Quiet environments do not apply. Replies go in the original Slack thread. Mute says how long for.
-          A comment reply includes the author and the comment.
+          A comment reply includes the author and the comment. An edit posts a new reply.
         </p>
       </Field>
       <Field label="Slack message fields">

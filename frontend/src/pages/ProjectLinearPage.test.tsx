@@ -133,7 +133,7 @@ describe('ProjectLinearPage', () => {
     expect(picker).toBeEnabled()
     expect(picker).toHaveTextContent('Checkout')
     expect(api.linearProjects).toHaveBeenCalledWith('eng')
-    expect(screen.getByRole('combobox', { name: 'Copy new comments to Linear' })).toHaveTextContent(
+    expect(screen.getByRole('combobox', { name: 'Copy comments to Linear' })).toHaveTextContent(
       'Use organisation default (Off)',
     )
   })

@@ -98,9 +98,9 @@ export function ProjectLinearPage({ projectKey }: { projectKey: string }) {
               : 'Set a Linear team on the organisation or on this team first.'}
           </p>
         </Field>
-        <Field label="Copy new comments to Linear">
+        <Field label="Copy comments to Linear">
           <SelectBox
-            aria-label="Copy new comments to Linear"
+            aria-label="Copy comments to Linear"
             value={syncComments}
             onValueChange={setSyncComments}
             disabled={!owner}
@@ -111,7 +111,8 @@ export function ProjectLinearPage({ projectKey }: { projectKey: string }) {
             ]}
           />
           <p className="text-xs text-muted-foreground">
-            The Linear comment says it came from Bugdocket. Nothing is posted until the issue has been filed.
+            The Linear comment says it came from Bugdocket. An edit updates that Linear comment. Nothing is
+            posted until the issue has been filed.
           </p>
         </Field>
         {save.error ? <p className="text-sm text-destructive">{save.error.message}</p> : null}

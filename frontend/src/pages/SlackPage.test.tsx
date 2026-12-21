@@ -122,7 +122,7 @@ describe('SlackPage', () => {
 
   it('lets you notify Slack when a comment is added', async () => {
     render(wrap(<SlackPage />))
-    const box = await screen.findByRole('checkbox', { name: 'When a comment is added' })
+    const box = await screen.findByRole('checkbox', { name: 'When a comment is added or edited' })
     expect(box).not.toBeChecked()
     fireEvent.click(box)
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
