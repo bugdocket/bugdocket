@@ -37,8 +37,10 @@ const project = {
   slack_notify_resolved: true,
   slack_notify_assigned: null,
   slack_notify_muted: null,
+  slack_notify_commented: null,
   linear_project_id: 'checkout',
   linear_project_name: 'Checkout',
+  linear_sync_comments: null,
 }
 
 function wrap(ui: ReactNode) {
@@ -94,8 +96,10 @@ describe('ProjectDetailPage', () => {
         slack_notify_resolved: true,
         slack_notify_assigned: null,
         slack_notify_muted: null,
+        slack_notify_commented: null,
         slack_message_fields: null,
         linear_project_id: 'checkout',
+        linear_sync_comments: null,
       }),
     )
     await waitFor(() =>

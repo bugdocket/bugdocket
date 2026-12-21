@@ -36,7 +36,9 @@ describe('IntegrationNewPage', () => {
       slack_notify_resolved: false,
       slack_notify_assigned: false,
       slack_notify_muted: false,
+      slack_notify_commented: false,
       slack_message_fields: ['title', 'team', 'service', 'environment', 'release', 'frame', 'assignee', 'count', 'link'],
+      linear_sync_comments: false,
       linear_api_key: null,
     })
   })

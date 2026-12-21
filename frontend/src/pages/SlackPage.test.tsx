@@ -39,7 +39,9 @@ describe('SlackPage', () => {
       slack_notify_resolved: false,
       slack_notify_assigned: false,
       slack_notify_muted: false,
+      slack_notify_commented: false,
       slack_message_fields: ['title', 'team', 'service', 'environment', 'release', 'frame', 'assignee', 'count', 'link'],
+      linear_sync_comments: false,
       linear_api_key: 'lin_api_e2e',
       linear_team_id: 'eng',
       linear_team_name: 'Engineering',
@@ -53,7 +55,9 @@ describe('SlackPage', () => {
       slack_notify_resolved: false,
       slack_notify_assigned: false,
       slack_notify_muted: false,
+      slack_notify_commented: false,
       slack_message_fields: ['title', 'team', 'service', 'environment', 'release', 'frame', 'assignee', 'count', 'link'],
+      linear_sync_comments: false,
       linear_api_key: 'lin_api_e2e',
       linear_team_id: 'eng',
       linear_team_name: 'Engineering',
@@ -111,6 +115,22 @@ describe('SlackPage', () => {
       expect(api.updateOrg).toHaveBeenCalledWith(
         expect.objectContaining({
           slack_message_fields: ['title', 'team', 'service', 'environment', 'release', 'frame', 'assignee', 'link'],
+        }),
+      ),
+    )
+  })
+
+  it('lets you notify Slack when a comment is added', async () => {
+    render(wrap(<SlackPage />))
+    const box = await screen.findByRole('checkbox', { name: 'When a comment is added' })
+    expect(box).not.toBeChecked()
+    fireEvent.click(box)
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(api.updateOrg).toHaveBeenCalledWith(
+        expect.objectContaining({
+          slack_notify_commented: true,
+          linear_sync_comments: false,
         }),
       ),
     )

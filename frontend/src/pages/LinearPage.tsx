@@ -14,6 +14,7 @@ export function LinearPage() {
   const org = useQuery({ queryKey: ['org'], queryFn: api.org })
   const [linear, setLinear] = useState('')
   const [linearTeam, setLinearTeam] = useState('')
+  const [syncComments, setSyncComments] = useState(false)
   const savedKey = org.data?.linear_api_key ?? ''
   const keyDirty = linear !== savedKey
   const linearTeams = useQuery({
@@ -26,6 +27,7 @@ export function LinearPage() {
     if (!org.data) return
     setLinear(org.data.linear_api_key ?? '')
     setLinearTeam(org.data.linear_team_id ?? '')
+    setSyncComments(org.data.linear_sync_comments)
   }, [org.data])
 
   const save = useMutation({
@@ -40,7 +42,9 @@ export function LinearPage() {
         slack_notify_resolved: org.data?.slack_notify_resolved ?? false,
         slack_notify_assigned: org.data?.slack_notify_assigned ?? false,
         slack_notify_muted: org.data?.slack_notify_muted ?? false,
+        slack_notify_commented: org.data?.slack_notify_commented ?? false,
         slack_message_fields: org.data?.slack_message_fields,
+        linear_sync_comments: syncComments,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['org'] })
@@ -86,6 +90,21 @@ export function LinearPage() {
               {keyDirty
                 ? 'Save the key to refresh teams.'
                 : 'Used when a BugDocket team does not set its own.'}
+            </p>
+          </Field>
+          <Field label="Comments">
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4"
+                checked={syncComments}
+                onChange={(e) => setSyncComments(e.target.checked)}
+              />
+              <span>Copy new comments to Linear</span>
+            </label>
+            <p className="text-xs text-muted-foreground">
+              Off unless you turn it on. A project can override this. The Linear comment says it came from
+              Bugdocket. Nothing is posted until that issue has been filed.
             </p>
           </Field>
           {save.error ? (

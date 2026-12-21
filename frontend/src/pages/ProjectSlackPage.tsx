@@ -66,6 +66,7 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
   const [notifyResolved, setNotifyResolved] = useState('inherit')
   const [notifyAssigned, setNotifyAssigned] = useState('inherit')
   const [notifyMuted, setNotifyMuted] = useState('inherit')
+  const [notifyCommented, setNotifyCommented] = useState('inherit')
   const [messageMode, setMessageMode] = useState('inherit')
   const [messageFields, setMessageFields] = useState<SlackMessageField[]>(defaultSlackMessageFields)
 
@@ -76,6 +77,7 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
     setNotifyResolved(flagValue(project.slack_notify_resolved))
     setNotifyAssigned(flagValue(project.slack_notify_assigned))
     setNotifyMuted(flagValue(project.slack_notify_muted))
+    setNotifyCommented(flagValue(project.slack_notify_commented))
     if (project.slack_message_fields != null) {
       setMessageMode('custom')
       setMessageFields(project.slack_message_fields)
@@ -102,8 +104,10 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
         slack_notify_resolved: parseFlag(notifyResolved),
         slack_notify_assigned: parseFlag(notifyAssigned),
         slack_notify_muted: parseFlag(notifyMuted),
+        slack_notify_commented: parseFlag(notifyCommented),
         slack_message_fields: messageMode === 'custom' ? messageFields : null,
         linear_project_id: project!.linear_project_id ?? '',
+        linear_sync_comments: project!.linear_sync_comments ?? null,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['projects'] })
@@ -164,8 +168,18 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
           disabled={!owner}
           options={flagOptions(org.data?.slack_notify_muted)}
         />
+      </Field>
+      <Field label="Notify when a comment is added">
+        <SelectBox
+          aria-label="Notify when a comment is added"
+          value={notifyCommented}
+          onValueChange={setNotifyCommented}
+          disabled={!owner}
+          options={flagOptions(org.data?.slack_notify_commented)}
+        />
         <p className="text-xs text-muted-foreground">
           Quiet environments do not apply. Replies go in the original Slack thread. Mute says how long for.
+          A comment reply includes the author and the comment.
         </p>
       </Field>
       <Field label="Slack message fields">

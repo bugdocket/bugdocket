@@ -35,7 +35,9 @@ export function OrgPage() {
         slack_notify_resolved: org.data?.slack_notify_resolved ?? false,
         slack_notify_assigned: org.data?.slack_notify_assigned ?? false,
         slack_notify_muted: org.data?.slack_notify_muted ?? false,
+        slack_notify_commented: org.data?.slack_notify_commented ?? false,
         slack_message_fields: org.data?.slack_message_fields,
+        linear_sync_comments: org.data?.linear_sync_comments ?? false,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['org'] })
