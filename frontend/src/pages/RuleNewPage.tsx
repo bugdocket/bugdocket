@@ -47,6 +47,7 @@ export function RuleNewPage() {
           </Field>
           <Field label="Destination">
             <SelectBox
+              aria-label="Destination"
               value={projectID}
               onValueChange={setProjectID}
               placeholder="Choose a project"
