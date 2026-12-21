@@ -80,5 +80,14 @@ describe('OrgPage', () => {
         slack_message_fields: ['title', 'team', 'service', 'environment', 'release', 'frame', 'assignee', 'count', 'link'],
       }),
     )
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/settings' }))
+  })
+
+  it('stays on the page when save fails', async () => {
+    vi.mocked(api.updateOrg).mockRejectedValue(new Error('name is required'))
+    render(wrap(<OrgPage />))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('name is required')
+    expect(navigate).not.toHaveBeenCalled()
   })
 })

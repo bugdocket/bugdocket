@@ -40,6 +40,7 @@ export function OrgPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['org'] })
       qc.invalidateQueries({ queryKey: ['projects'] })
+      navigate({ to: '/settings' })
     },
   })
 
@@ -86,7 +87,6 @@ export function OrgPage() {
               <p>{save.error.message}</p>
             </div>
           ) : null}
-        {save.isSuccess ? <p className="text-sm text-muted-foreground">Saved.</p> : null}
         <div className="flex gap-2">
           <Button type="button" variant="outline" onClick={() => navigate({ to: '/settings' })}>
             Cancel

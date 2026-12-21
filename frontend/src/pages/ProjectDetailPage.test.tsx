@@ -98,11 +98,22 @@ describe('ProjectDetailPage', () => {
         linear_project_id: 'checkout',
       }),
     )
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith({ to: '/projects/$key/detail', params: { key: 'APP' } }),
+    )
   })
 
   it('returns to the project hub', async () => {
     render(wrap(<ProjectDetailPage projectKey="APP" />))
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
     expect(navigate).toHaveBeenCalledWith({ to: '/projects/$key/detail', params: { key: 'APP' } })
+  })
+
+  it('stays on the page when save fails', async () => {
+    vi.mocked(api.updateProject).mockRejectedValue(new Error('name is required'))
+    render(wrap(<ProjectDetailPage projectKey="APP" />))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('name is required')).toBeInTheDocument()
+    expect(navigate).not.toHaveBeenCalled()
   })
 })

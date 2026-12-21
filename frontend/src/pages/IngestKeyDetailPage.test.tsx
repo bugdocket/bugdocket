@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -132,6 +132,15 @@ describe('IngestKeyDetailPage', () => {
     await user.click(await screen.findByRole('option', { name: 'Both' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('public and private listeners'))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/settings/ingest' }))
     confirm.mockRestore()
+  })
+
+  it('stays on the page when save fails', async () => {
+    vi.mocked(api.updateIngestKeyReach).mockRejectedValue(new Error('reach is invalid'))
+    render(wrap(<IngestKeyDetailPage id="k1" />))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('reach is invalid')).toBeInTheDocument()
+    expect(navigate).not.toHaveBeenCalled()
   })
 })

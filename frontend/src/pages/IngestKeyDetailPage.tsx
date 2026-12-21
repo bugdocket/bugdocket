@@ -41,6 +41,7 @@ export function IngestKeyDetailPage({ id }: { id: string }) {
     onSuccess: (updated) => {
       qc.setQueryData(['ingest-key', id], updated)
       qc.invalidateQueries({ queryKey: ['ingest-keys'] })
+      navigate({ to: '/settings/ingest' })
     },
   })
 
@@ -97,7 +98,6 @@ export function IngestKeyDetailPage({ id }: { id: string }) {
           <p className="text-sm text-muted-foreground">Set INGEST_URL on the server to copy the internal DSN.</p>
         ) : null}
         {saveReach.error ? <p className="text-sm text-destructive">{saveReach.error.message}</p> : null}
-        {saveReach.isSuccess ? <p className="text-sm text-muted-foreground">Saved.</p> : null}
         {archive.error ? <p className="text-sm text-destructive">{archive.error.message}</p> : null}
         <div className="flex gap-2">
           <Button type="button" variant="outline" onClick={() => navigate({ to: '/settings/ingest' })}>
