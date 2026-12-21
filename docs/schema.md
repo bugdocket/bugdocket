@@ -191,6 +191,8 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         text_array slack_message_fields
+        boolean slack_notify_commented
+        boolean linear_sync_comments
     }
     projects {
         bigint id PK
@@ -211,6 +213,8 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         text_array slack_message_fields
+        boolean slack_notify_commented
+        boolean linear_sync_comments
     }
     routing_rules {
         bigint id PK
