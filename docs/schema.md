@@ -8,11 +8,10 @@ Regenerate after a migration: `make erd` (Postgres must be up).
 
 ```mermaid
 erDiagram
-    organisation_members ||--o{ api_tokens : organisation_id
     organisations ||--o{ api_tokens : organisation_id
+    organisation_members ||--o{ api_tokens : organisation_id
     organisation_members ||--o{ api_tokens : user_id
     users ||--o{ api_tokens : user_id
-    organisation_members ||--o{ api_tokens : user_id
     issues ||--o{ events : issue_id
     projects |o--o{ events : project_id
     organisations ||--o{ events : organisation_id
@@ -296,11 +295,10 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
     }
-    organisation_members ||--o{ api_tokens : organisation_id
     organisations ||--o{ api_tokens : organisation_id
+    organisation_members ||--o{ api_tokens : organisation_id
     organisation_members ||--o{ api_tokens : user_id
     users ||--o{ api_tokens : user_id
-    organisation_members ||--o{ api_tokens : user_id
     issues ||--o{ events : issue_id
     projects |o--o{ events : project_id
     organisations ||--o{ events : organisation_id
