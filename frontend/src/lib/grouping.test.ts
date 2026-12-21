@@ -16,6 +16,14 @@ describe('normaliseMessage', () => {
   it('replaces a trailing number', () => {
     expect(normaliseMessage('id=99')).toBe('id=<num>')
   })
+
+  it('replaces hashes, addresses, durations, and quoted values', () => {
+    expect(normaliseMessage('could not connect to 192.0.2.10:5432 after 123ms')).toBe(
+      'could not connect to <ip>:<num> after <duration>',
+    )
+    expect(normaliseMessage('missing /tmp/67eed793eee14712a1fdd90b8f0497bf')).toBe('missing /tmp/<hash>')
+    expect(normaliseMessage("name='alice'")).toBe('name=<str>')
+  })
 })
 
 describe('groupingFrom', () => {

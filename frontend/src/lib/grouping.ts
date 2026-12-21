@@ -1,12 +1,23 @@
 import type { GroupingInfo, Issue, IssueEventDetail } from '@/lib/api'
 
 export const groupingAlgorithm =
-  'exception type + culprit + message; numbers, UUIDs, and dates in the message become placeholders before hashing'
+  'exception type + culprit + message; incidental values in the message become placeholders before hashing'
 
 export function normaliseMessage(s: string) {
   return s
     .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<uuid>')
     .replace(/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?/g, '<date>')
+    .replace(/\b[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}\b/gi, '<email>')
+    .replace(/\bhttps?:\/\/[^\s]+/gi, '<url>')
+    .replace(/(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}/gi, '<ip>')
+    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '<ip>')
+    .replace(/\b[0-9a-f]{64}\b/gi, '<hash>')
+    .replace(/\b[0-9a-f]{40}\b/gi, '<hash>')
+    .replace(/\b[0-9a-f]{32}\b/gi, '<hash>')
+    .replace(/\b[0-9a-f]{8,}\b/gi, '<hex>')
+    .replace(/\b([A-Za-z_][\w]*)=(?:'[^']*'|"[^"]*")/g, '$1=<str>')
+    .replace(/\b\d+(?:\.\d+)?(?:ns|us|µs|ms|s|m|h)\b/g, '<duration>')
+    .replace(/\b\d+\.\d+\b/g, '<num>')
     .replace(/\b\d+\b/g, '<num>')
     .trim()
 }
