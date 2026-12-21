@@ -60,7 +60,7 @@ func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey stri
 	if err != nil {
 		return IngestResult{}, wrap("ingest", err)
 	}
-	inserted, err := insertEvent(ctx, tx, key, projectID, ruleID, up.ID, parsed, up.TS)
+	inserted, err := insertEvent(ctx, tx, key, projectID, ruleID, up.ID, parsed, up.TS, up.Decision)
 	if err != nil {
 		return IngestResult{}, wrap("ingest", err)
 	}
@@ -150,6 +150,7 @@ type upsertState struct {
 	TS          time.Time
 	PrevEnvs    []string
 	Status      string
+	Decision    grouping.Decision
 }
 
 func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string, parsed grouping.ParsedEvent) (upsertState, error) {
@@ -159,6 +160,7 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 		return out, err
 	}
 	decision := grouping.Decide(parsed, rules)
+	out.Decision = decision
 	fp := decision.Fingerprint
 	env := parsed.Environment
 	rel := parsed.Release
@@ -532,7 +534,7 @@ func allocIssueID(ctx context.Context, tx pgx.Tx, orgID string, projectID *strin
 	return shortID, issuePublicID(key, shortID), nil
 }
 
-func insertEvent(ctx context.Context, tx pgx.Tx, key ingestKeyRow, projectID *string, ruleID *string, issueID string, parsed grouping.ParsedEvent, ts time.Time) (bool, error) {
+func insertEvent(ctx context.Context, tx pgx.Tx, key ingestKeyRow, projectID *string, ruleID *string, issueID string, parsed grouping.ParsedEvent, ts time.Time, decision grouping.Decision) (bool, error) {
 	payload := trimPayload(parsed.Raw)
 	payloadJSON, err := json.Marshal(payload)
 	if err != nil {
@@ -545,12 +547,14 @@ func insertEvent(ctx context.Context, tx pgx.Tx, key ingestKeyRow, projectID *st
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO events (
 			issue_id, project_id, organisation_id, ingest_key_id, routing_rule_id,
-			event_id, timestamp, environment, release, level, handled, in_app_frame, payload
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+			event_id, timestamp, environment, release, level, handled, in_app_frame, payload,
+			grouping_source, grouping_rule_name, grouping_normalised, grouping_rewrite
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
 		ON CONFLICT (organisation_id, event_id) DO NOTHING`,
 		issueID, projectID, key.OrganisationID, key.ID, ruleID,
 		asUUID(parsed.EventID), ts, nullIfEmpty(parsed.Environment), nullIfEmpty(parsed.Release), nullIfEmpty(parsed.Level),
-		hid, nullIfEmpty(parsed.InAppFrame), payloadJSON)
+		hid, nullIfEmpty(parsed.InAppFrame), payloadJSON,
+		nullIfEmpty(decision.Source), nullIfEmpty(decision.RuleName), decision.NormalisedMessage, decision.RewriteMessage)
 	if err != nil {
 		return false, err
 	}

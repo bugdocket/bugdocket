@@ -95,6 +95,9 @@ func TestMigrateDay1HasCurrentSchema(t *testing.T) {
 	if !hasTable(t, url, "grouping_fingerprint_rules") {
 		t.Fatal("expected grouping_fingerprint_rules")
 	}
+	if !hasColumn(t, url, "events", "grouping_source") {
+		t.Fatal("expected events.grouping_source")
+	}
 	if !hasTable(t, url, "organisation_members") {
 		t.Fatal("expected organisation_members")
 	}

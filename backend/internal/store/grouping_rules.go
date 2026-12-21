@@ -140,7 +140,7 @@ func (s *Store) PreviewGroupingRewrite(ctx context.Context, orgID, message strin
 	if err != nil {
 		return GroupingPreview{}, err
 	}
-	normalised := grouping.NormaliseMessage(message)
+	normalised := grouping.NormaliseMessage(grouping.CapGroupingMessage(message))
 	return GroupingPreview{
 		NormalisedMessage: normalised,
 		RewriteMessage:    grouping.ApplyRewrite(normalised, rules.Rewrite),

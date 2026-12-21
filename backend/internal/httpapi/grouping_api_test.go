@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"bugdocket/internal/store"
@@ -72,6 +73,20 @@ func TestGroupingRulesOwnerCRUDAndMemberForbidden(t *testing.T) {
 	}
 	if preview.NormalisedMessage != "booking <hex>" || preview.RewriteMessage != "booking <hex>" {
 		t.Fatalf("preview after disable %+v", preview)
+	}
+
+	long := strings.Repeat("z", 8192) + " 12345678"
+	code, body = groupingJSON(t, h, http.MethodPost, "/api/grouping/preview", ownerCookie, map[string]any{
+		"message": long,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("preview cap: %d %s", code, body)
+	}
+	if err := json.Unmarshal([]byte(body), &preview); err != nil {
+		t.Fatal(err)
+	}
+	if preview.NormalisedMessage != strings.Repeat("z", 8192) {
+		t.Fatalf("preview cap got %q", preview.NormalisedMessage)
 	}
 
 	code, body = groupingJSON(t, h, http.MethodPost, "/api/grouping-rewrite-rules", ownerCookie, map[string]any{

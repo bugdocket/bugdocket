@@ -229,6 +229,11 @@ func hashParts(parts []string) string {
 	return FingerprintHash(strings.Join(parts, "\x1f"))
 }
 
+// CapGroupingMessage truncates a message to the grouping length limit.
+func CapGroupingMessage(s string) string {
+	return capGroupingMessage(s)
+}
+
 func capGroupingMessage(s string) string {
 	if utf8.RuneCountInString(s) <= MaxGroupingMessageLen {
 		return s

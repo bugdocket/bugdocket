@@ -309,6 +309,42 @@ func TestIngestFingerprintRuleReorderAffectsNewEventsOnly(t *testing.T) {
 	}
 }
 
+func TestIssueDetailKeepsIngestGroupingAfterRuleDelete(t *testing.T) {
+	in := setupInstall(t)
+	rule, err := in.store.CreateGroupingRewriteRule(in.ctx, in.user.OrganisationID, "booking ids", `booking \w+`, "booking", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.ingest(eventJSON(t, map[string]any{
+		"exception": exceptionValues("LookupError", "booking alpha"),
+	}))
+	if err := in.store.DeleteGroupingRewriteRule(in.ctx, in.user.OrganisationID, rule.ID); err != nil {
+		t.Fatal(err)
+	}
+	d := in.detail("APP-1")
+	if d.Grouping.RewriteMessage != "booking" {
+		t.Fatalf("rewrite %q", d.Grouping.RewriteMessage)
+	}
+	if d.Grouping.Source != "default" {
+		t.Fatalf("source %q", d.Grouping.Source)
+	}
+
+	fp, err := in.store.CreateGroupingFingerprintRule(in.ctx, in.user.OrganisationID, "db down", true,
+		json.RawMessage(`{"all":[{"field":"message","value":"db down"}]}`),
+		[]string{"db-down"}, "Database down")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.ingest(eventJSON(t, map[string]any{"exception": exceptionValues("OperationalError", "db down")}))
+	if err := in.store.DeleteGroupingFingerprintRule(in.ctx, in.user.OrganisationID, fp.ID); err != nil {
+		t.Fatal(err)
+	}
+	got := in.detail("APP-2")
+	if got.Grouping.Source != "rule" || got.Grouping.MatchedRule != "db down" {
+		t.Fatalf("grouping %+v", got.Grouping)
+	}
+}
+
 func TestIssueDetailGroupingSourceDefault(t *testing.T) {
 	in := setupInstall(t)
 	in.ingest(eventJSON(t, nil))

@@ -90,6 +90,10 @@ erDiagram
         boolean handled
         text in_app_frame
         jsonb payload
+        text grouping_source
+        text grouping_rule_name
+        text grouping_normalised
+        text grouping_rewrite
     }
     grouping_fingerprint_rules {
         bigint id PK
