@@ -1,13 +1,13 @@
 import type { GroupingInfo, Issue, IssueEventDetail } from '@/lib/api'
 
 export const groupingAlgorithm =
-  'exception type + culprit + message; incidental values in the message become placeholders before hashing'
+  'SDK fingerprint, then the first matching fingerprint rule, then exception type + culprit + rewritten message'
 
 export function normaliseMessage(s: string) {
   return s
     .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<uuid>')
     .replace(/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?/g, '<date>')
-    .replace(/\b[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}\b/gi, '<email>')
+    .replace(/\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b/gi, '<email>')
     .replace(/\bhttps?:\/\/[^\s]+/gi, '<url>')
     .replace(/(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}/gi, '<ip>')
     .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '<ip>')
@@ -35,12 +35,17 @@ export function groupingFrom(issue: Issue, event?: IssueEventDetail | null): Gro
     }
     message = event.message ?? ''
   }
+  const normalised = normaliseMessage(message)
   return {
     fingerprint: issue.fingerprint,
     exception_type: exceptionType,
     culprit,
     message,
-    normalised_message: normaliseMessage(message),
+    normalised_message: normalised,
+    rewrite_message: normalised,
     algorithm: groupingAlgorithm,
+    source: 'default',
+    matched_rule: '',
+    sdk_fingerprint: [],
   }
 }

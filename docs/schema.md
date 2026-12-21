@@ -10,10 +10,7 @@ Regenerate after a migration: `make erd` (Postgres must be up).
 erDiagram
     organisation_members ||--o{ api_tokens : organisation_id
     organisations ||--o{ api_tokens : organisation_id
-<<<<<<< HEAD
     organisation_members ||--o{ api_tokens : user_id
-=======
->>>>>>> ea8cc22 (feat(db): add grouping rewrite and fingerprint rule tables)
     users ||--o{ api_tokens : user_id
     organisation_members ||--o{ api_tokens : user_id
     issues ||--o{ events : issue_id
@@ -292,10 +289,7 @@ erDiagram
     }
     organisation_members ||--o{ api_tokens : organisation_id
     organisations ||--o{ api_tokens : organisation_id
-<<<<<<< HEAD
     organisation_members ||--o{ api_tokens : user_id
-=======
->>>>>>> ea8cc22 (feat(db): add grouping rewrite and fingerprint rule tables)
     users ||--o{ api_tokens : user_id
     organisation_members ||--o{ api_tokens : user_id
     issues ||--o{ events : issue_id

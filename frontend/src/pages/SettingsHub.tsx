@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Bell, Building2, GitBranch, KeyRound, Plug, UserRound, UsersRound, type LucideIcon } from 'lucide-react'
+import { Bell, Building2, GitBranch, Group, KeyRound, Plug, UserRound, UsersRound, type LucideIcon } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 
 const catalog = [
@@ -57,6 +57,12 @@ const catalog = [
         title: 'Routing',
         subtitle: 'Rules that send incoming events to a project.',
         icon: GitBranch,
+      },
+      {
+        to: '/settings/grouping',
+        title: 'Grouping',
+        subtitle: 'Rewrite and fingerprint rules for how events become issues.',
+        icon: Group,
       },
     ],
   },

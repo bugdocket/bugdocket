@@ -28,6 +28,12 @@ export type Team = components['schemas']['Team']
 export type Project = components['schemas']['Project']
 export type RuleCondition = components['schemas']['RuleCondition']
 export type RoutingRule = components['schemas']['RoutingRule']
+export type GroupingRewriteRule = components['schemas']['GroupingRewriteRule']
+export type GroupingRewriteRuleInput = components['schemas']['GroupingRewriteRuleInput']
+export type GroupingFingerprintRule = components['schemas']['GroupingFingerprintRule']
+export type GroupingFingerprintRuleInput = components['schemas']['GroupingFingerprintRuleInput']
+export type GroupingFingerprintCondition = components['schemas']['GroupingFingerprintCondition']
+export type GroupingPreview = components['schemas']['GroupingPreview']
 export type Bootstrap = components['schemas']['Bootstrap']
 export type SetupRequest = components['schemas']['SetupRequest']
 export type SetupResponse = components['schemas']['SetupResponse']
@@ -242,6 +248,37 @@ export const api = {
     req<components['schemas']['OK']>(`/api/routing-rules/${id}`, { method: 'DELETE' }),
   reorderRoutingRules: (ids: string[]) =>
     req<components['schemas']['OK']>('/api/routing-rules', {
+      method: 'PATCH',
+      body: JSON.stringify({ ids }),
+    }),
+  groupingRewriteRules: () => req<GroupingRewriteRule[]>('/api/grouping-rewrite-rules'),
+  groupingRewriteRule: (id: string) => req<GroupingRewriteRule>(`/api/grouping-rewrite-rules/${id}`),
+  createGroupingRewriteRule: (body: GroupingRewriteRuleInput) =>
+    req<GroupingRewriteRule>('/api/grouping-rewrite-rules', { method: 'POST', body: JSON.stringify(body) }),
+  updateGroupingRewriteRule: (id: string, body: GroupingRewriteRuleInput) =>
+    req<GroupingRewriteRule>(`/api/grouping-rewrite-rules/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteGroupingRewriteRule: (id: string) =>
+    req<components['schemas']['OK']>(`/api/grouping-rewrite-rules/${id}`, { method: 'DELETE' }),
+  reorderGroupingRewriteRules: (ids: string[]) =>
+    req<components['schemas']['OK']>('/api/grouping-rewrite-rules', {
+      method: 'PATCH',
+      body: JSON.stringify({ ids }),
+    }),
+  previewGroupingRewrite: (message: string) =>
+    req<GroupingPreview>('/api/grouping/preview', { method: 'POST', body: JSON.stringify({ message }) }),
+  groupingFingerprintRules: () => req<GroupingFingerprintRule[]>('/api/grouping-fingerprint-rules'),
+  groupingFingerprintRule: (id: string) => req<GroupingFingerprintRule>(`/api/grouping-fingerprint-rules/${id}`),
+  createGroupingFingerprintRule: (body: GroupingFingerprintRuleInput) =>
+    req<GroupingFingerprintRule>('/api/grouping-fingerprint-rules', { method: 'POST', body: JSON.stringify(body) }),
+  updateGroupingFingerprintRule: (id: string, body: GroupingFingerprintRuleInput) =>
+    req<GroupingFingerprintRule>(`/api/grouping-fingerprint-rules/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  deleteGroupingFingerprintRule: (id: string) =>
+    req<components['schemas']['OK']>(`/api/grouping-fingerprint-rules/${id}`, { method: 'DELETE' }),
+  reorderGroupingFingerprintRules: (ids: string[]) =>
+    req<components['schemas']['OK']>('/api/grouping-fingerprint-rules', {
       method: 'PATCH',
       body: JSON.stringify({ ids }),
     }),

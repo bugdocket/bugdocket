@@ -46,6 +46,11 @@ import { ProjectListPage } from '@/pages/ProjectListPage'
 import { RuleDetailPage } from '@/pages/RuleDetailPage'
 import { RuleNewPage } from '@/pages/RuleNewPage'
 import { RulesPage } from '@/pages/RulesPage'
+import { GroupingPage } from '@/pages/GroupingPage'
+import { RewriteRuleNewPage } from '@/pages/RewriteRuleNewPage'
+import { RewriteRuleDetailPage } from '@/pages/RewriteRuleDetailPage'
+import { FingerprintRuleNewPage } from '@/pages/FingerprintRuleNewPage'
+import { FingerprintRuleDetailPage } from '@/pages/FingerprintRuleDetailPage'
 import { AccountPage } from '@/pages/AccountPage'
 import { TokensPage } from '@/pages/TokensPage'
 import { initTheme } from '@/lib/theme'
@@ -425,6 +430,42 @@ const ruleDetailRoute = createRoute({
   },
 })
 
+const groupingRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'grouping',
+  component: GroupingPage,
+})
+
+const rewriteRuleNewRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'grouping/rewrite/new',
+  component: RewriteRuleNewPage,
+})
+
+const rewriteRuleDetailRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'grouping/rewrite/$id',
+  component: function RewriteRuleDetailRoute() {
+    const { id } = rewriteRuleDetailRoute.useParams()
+    return <RewriteRuleDetailPage id={id} />
+  },
+})
+
+const fingerprintRuleNewRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'grouping/fingerprint/new',
+  component: FingerprintRuleNewPage,
+})
+
+const fingerprintRuleDetailRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: 'grouping/fingerprint/$id',
+  component: function FingerprintRuleDetailRoute() {
+    const { id } = fingerprintRuleDetailRoute.useParams()
+    return <FingerprintRuleDetailPage id={id} />
+  },
+})
+
 const routeTree = rootRoute.addChildren([
   setupRoute,
   loginRoute,
@@ -470,6 +511,11 @@ const routeTree = rootRoute.addChildren([
       rulesRoute,
       ruleNewRoute,
       ruleDetailRoute,
+      groupingRoute,
+      rewriteRuleNewRoute,
+      rewriteRuleDetailRoute,
+      fingerprintRuleNewRoute,
+      fingerprintRuleDetailRoute,
     ]),
   ]),
 ])
