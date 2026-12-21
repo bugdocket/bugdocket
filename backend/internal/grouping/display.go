@@ -141,6 +141,8 @@ func DisplayFromParsed(p ParsedEvent) DisplayEvent {
 	return d
 }
 
+// DeducedTags copies event tags and fills environment, release, and similar
+// fields that SDKs send as top-level properties rather than tags.
 func DeducedTags(p ParsedEvent) map[string]string {
 	if p.Raw == nil {
 		p.Raw = map[string]any{}
@@ -172,32 +174,46 @@ func DeducedTags(p ParsedEvent) map[string]string {
 	if req := parseRequest(p.Raw["request"]); req != nil && req.URL != "" {
 		set("url", stripQuery(req.URL))
 	}
-	if u := parseUser(p.Raw["user"]); u != nil {
-		if u.Email != "" {
-			set("user", u.Email)
-		} else if u.ID != "" {
-			set("user", u.ID)
-		} else if u.Username != "" {
-			set("user", u.Username)
-		}
+	if user := deducedUser(p.Raw["user"]); user != "" {
+		set("user", user)
 	}
-	if ctx, ok := p.Raw["contexts"].(map[string]any); ok {
-		if b, ok := ctx["browser"].(map[string]any); ok {
-			name := str(b["name"])
-			if ver := stringify(b["version"]); ver != "" && name != "" {
-				name += " " + ver
-			}
-			set("browser", name)
-		}
-		if os, ok := ctx["os"].(map[string]any); ok {
-			name := str(os["name"])
-			if ver := stringify(os["version"]); ver != "" && name != "" {
-				name += " " + ver
-			}
-			set("os", name)
-		}
-	}
+	setContextTags(p.Raw["contexts"], set)
 	return out
+}
+
+func deducedUser(v any) string {
+	u := parseUser(v)
+	if u == nil {
+		return ""
+	}
+	if u.Email != "" {
+		return u.Email
+	}
+	if u.ID != "" {
+		return u.ID
+	}
+	return u.Username
+}
+
+func setContextTags(v any, set func(string, string)) {
+	ctx, ok := v.(map[string]any)
+	if !ok {
+		return
+	}
+	set("browser", contextNameVersion(ctx["browser"]))
+	set("os", contextNameVersion(ctx["os"]))
+}
+
+func contextNameVersion(v any) string {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return ""
+	}
+	name := str(m["name"])
+	if ver := stringify(m["version"]); ver != "" && name != "" {
+		return name + " " + ver
+	}
+	return name
 }
 
 func parseExceptions(v any) []DisplayException {

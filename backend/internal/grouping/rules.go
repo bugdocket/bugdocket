@@ -250,12 +250,8 @@ func capGroupingMessage(s string) string {
 
 // ValidateRewriteRule checks a rewrite rule before it is stored.
 func ValidateRewriteRule(name, pattern, replacement string) error {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return fmt.Errorf("name required")
-	}
-	if utf8.RuneCountInString(name) > MaxRuleNameLen {
-		return fmt.Errorf("name is too long")
+	if err := validateRuleName(name); err != nil {
+		return err
 	}
 	pattern = strings.TrimSpace(pattern)
 	if pattern == "" {
@@ -275,6 +271,22 @@ func ValidateRewriteRule(name, pattern, replacement string) error {
 
 // ValidateFingerprintRule checks a fingerprint rule before it is stored.
 func ValidateFingerprintRule(name string, conditions []FingerprintCondition, parts []string, title string) error {
+	if err := validateRuleName(name); err != nil {
+		return err
+	}
+	if err := validateFingerprintConditions(conditions); err != nil {
+		return err
+	}
+	if err := validateFingerprintParts(parts); err != nil {
+		return err
+	}
+	if utf8.RuneCountInString(title) > MaxFingerprintTitleLen {
+		return fmt.Errorf("title is too long")
+	}
+	return nil
+}
+
+func validateRuleName(name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return fmt.Errorf("name required")
@@ -282,6 +294,10 @@ func ValidateFingerprintRule(name string, conditions []FingerprintCondition, par
 	if utf8.RuneCountInString(name) > MaxRuleNameLen {
 		return fmt.Errorf("name is too long")
 	}
+	return nil
+}
+
+func validateFingerprintConditions(conditions []FingerprintCondition) error {
 	if len(conditions) == 0 {
 		return fmt.Errorf("add at least one condition")
 	}
@@ -302,6 +318,10 @@ func ValidateFingerprintRule(name string, conditions []FingerprintCondition, par
 			return fmt.Errorf("unknown condition field")
 		}
 	}
+	return nil
+}
+
+func validateFingerprintParts(parts []string) error {
 	if len(parts) == 0 {
 		return fmt.Errorf("fingerprint parts required")
 	}
@@ -318,9 +338,6 @@ func ValidateFingerprintRule(name string, conditions []FingerprintCondition, par
 		if err := validateFingerprintVars(part); err != nil {
 			return err
 		}
-	}
-	if utf8.RuneCountInString(title) > MaxFingerprintTitleLen {
-		return fmt.Errorf("title is too long")
 	}
 	return nil
 }
