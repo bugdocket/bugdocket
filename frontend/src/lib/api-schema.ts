@@ -414,6 +414,99 @@ export interface paths {
         patch: operations["patchRoutingRule"];
         trace?: never;
     };
+    "/api/grouping-rewrite-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List grouping rewrite rules */
+        get: operations["getGroupingRewriteRules"];
+        put?: never;
+        /** Create grouping rewrite rule */
+        post: operations["postGroupingRewriteRules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Reorder grouping rewrite rules */
+        patch: operations["patchGroupingRewriteRules"];
+        trace?: never;
+    };
+    "/api/grouping-rewrite-rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get grouping rewrite rule */
+        get: operations["getGroupingRewriteRule"];
+        put?: never;
+        post?: never;
+        /** Delete a grouping rewrite rule */
+        delete: operations["deleteGroupingRewriteRule"];
+        options?: never;
+        head?: never;
+        /** Update a grouping rewrite rule */
+        patch: operations["patchGroupingRewriteRule"];
+        trace?: never;
+    };
+    "/api/grouping/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview rewrite rules against a message */
+        post: operations["postGroupingPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/grouping-fingerprint-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List grouping fingerprint rules */
+        get: operations["getGroupingFingerprintRules"];
+        put?: never;
+        /** Create grouping fingerprint rule */
+        post: operations["postGroupingFingerprintRules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Reorder grouping fingerprint rules */
+        patch: operations["patchGroupingFingerprintRules"];
+        trace?: never;
+    };
+    "/api/grouping-fingerprint-rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get grouping fingerprint rule */
+        get: operations["getGroupingFingerprintRule"];
+        put?: never;
+        post?: never;
+        /** Delete a grouping fingerprint rule */
+        delete: operations["deleteGroupingFingerprintRule"];
+        options?: never;
+        head?: never;
+        /** Update a grouping fingerprint rule */
+        patch: operations["patchGroupingFingerprintRule"];
+        trace?: never;
+    };
     "/api/dashboard": {
         parameters: {
             query?: never;
@@ -1029,6 +1122,52 @@ export interface components {
             enabled: boolean;
             conditions: components["schemas"]["RuleConditions"];
         };
+        GroupingRewriteRule: {
+            id: string;
+            name: string;
+            position: number;
+            enabled: boolean;
+            pattern: string;
+            replacement: string;
+        };
+        GroupingRewriteRuleInput: {
+            name: string;
+            enabled: boolean;
+            pattern: string;
+            replacement: string;
+        };
+        GroupingFingerprintCondition: {
+            /** @enum {string} */
+            field: "exception_type" | "message" | "culprit" | "tag";
+            key?: string;
+            value: string;
+        };
+        GroupingFingerprintConditions: {
+            all: components["schemas"]["GroupingFingerprintCondition"][];
+        };
+        GroupingFingerprintRule: {
+            id: string;
+            name: string;
+            position: number;
+            enabled: boolean;
+            conditions: components["schemas"]["GroupingFingerprintConditions"];
+            fingerprint: string[];
+            title: string;
+        };
+        GroupingFingerprintRuleInput: {
+            name: string;
+            enabled: boolean;
+            conditions: components["schemas"]["GroupingFingerprintConditions"];
+            fingerprint: string[];
+            title?: string;
+        };
+        GroupingPreviewRequest: {
+            message: string;
+        };
+        GroupingPreview: {
+            normalised_message: string;
+            rewrite_message: string;
+        };
         ReorderRequest: {
             ids: string[];
         };
@@ -1294,7 +1433,12 @@ export interface components {
             culprit: string;
             message: string;
             normalised_message: string;
+            rewrite_message: string;
             algorithm: string;
+            /** @enum {string} */
+            source: "sdk" | "rule" | "default";
+            matched_rule: string;
+            sdk_fingerprint: string[];
         };
         TrendBucket: {
             /** Format: date */
@@ -2463,6 +2607,344 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoutingRule"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getGroupingRewriteRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupingRewriteRule"][];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    postGroupingRewriteRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupingRewriteRuleInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupingRewriteRule"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    patchGroupingRewriteRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OK"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getGroupingRewriteRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupingRewriteRule"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteGroupingRewriteRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OK"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    patchGroupingRewriteRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupingRewriteRuleInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupingRewriteRule"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    postGroupingPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupingPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupingPreview"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getGroupingFingerprintRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupingFingerprintRule"][];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    postGroupingFingerprintRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupingFingerprintRuleInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupingFingerprintRule"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    patchGroupingFingerprintRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OK"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getGroupingFingerprintRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupingFingerprintRule"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteGroupingFingerprintRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OK"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    patchGroupingFingerprintRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupingFingerprintRuleInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupingFingerprintRule"];
                 };
             };
             400: components["responses"]["Error"];

@@ -14,6 +14,7 @@ tags:
   - name: projects
   - name: ingest
   - name: routing
+  - name: grouping
   - name: issues
   - name: events
   - name: dashboard
@@ -953,6 +954,301 @@ paths:
       tags: [routing]
       summary: Delete a routing rule
       operationId: deleteRoutingRule
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OK"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/grouping-rewrite-rules:
+    get:
+      tags: [grouping]
+      summary: List grouping rewrite rules
+      operationId: getGroupingRewriteRules
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GroupingRewriteRule"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [grouping]
+      summary: Create grouping rewrite rule
+      operationId: postGroupingRewriteRules
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GroupingRewriteRuleInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupingRewriteRule"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    patch:
+      tags: [grouping]
+      summary: Reorder grouping rewrite rules
+      operationId: patchGroupingRewriteRules
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReorderRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OK"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/grouping-rewrite-rules/{id}:
+    get:
+      tags: [grouping]
+      summary: Get grouping rewrite rule
+      operationId: getGroupingRewriteRule
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupingRewriteRule"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      tags: [grouping]
+      summary: Update a grouping rewrite rule
+      operationId: patchGroupingRewriteRule
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GroupingRewriteRuleInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupingRewriteRule"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [grouping]
+      summary: Delete a grouping rewrite rule
+      operationId: deleteGroupingRewriteRule
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OK"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/grouping/preview:
+    post:
+      tags: [grouping]
+      summary: Preview rewrite rules against a message
+      operationId: postGroupingPreview
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GroupingPreviewRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupingPreview"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/grouping-fingerprint-rules:
+    get:
+      tags: [grouping]
+      summary: List grouping fingerprint rules
+      operationId: getGroupingFingerprintRules
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GroupingFingerprintRule"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [grouping]
+      summary: Create grouping fingerprint rule
+      operationId: postGroupingFingerprintRules
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GroupingFingerprintRuleInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupingFingerprintRule"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    patch:
+      tags: [grouping]
+      summary: Reorder grouping fingerprint rules
+      operationId: patchGroupingFingerprintRules
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReorderRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OK"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/grouping-fingerprint-rules/{id}:
+    get:
+      tags: [grouping]
+      summary: Get grouping fingerprint rule
+      operationId: getGroupingFingerprintRule
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupingFingerprintRule"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      tags: [grouping]
+      summary: Update a grouping fingerprint rule
+      operationId: patchGroupingFingerprintRule
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GroupingFingerprintRuleInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupingFingerprintRule"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [grouping]
+      summary: Delete a grouping fingerprint rule
+      operationId: deleteGroupingFingerprintRule
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/ID"
@@ -2343,6 +2639,103 @@ components:
           type: boolean
         conditions:
           $ref: "#/components/schemas/RuleConditions"
+    GroupingRewriteRule:
+      type: object
+      required: [id, name, position, enabled, pattern, replacement]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        position:
+          type: integer
+        enabled:
+          type: boolean
+        pattern:
+          type: string
+        replacement:
+          type: string
+    GroupingRewriteRuleInput:
+      type: object
+      required: [name, enabled, pattern, replacement]
+      properties:
+        name:
+          type: string
+        enabled:
+          type: boolean
+        pattern:
+          type: string
+        replacement:
+          type: string
+    GroupingFingerprintCondition:
+      type: object
+      required: [field, value]
+      properties:
+        field:
+          type: string
+          enum: [exception_type, message, culprit, tag]
+        key:
+          type: string
+        value:
+          type: string
+    GroupingFingerprintConditions:
+      type: object
+      required: [all]
+      properties:
+        all:
+          type: array
+          items:
+            $ref: "#/components/schemas/GroupingFingerprintCondition"
+    GroupingFingerprintRule:
+      type: object
+      required: [id, name, position, enabled, conditions, fingerprint, title]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        position:
+          type: integer
+        enabled:
+          type: boolean
+        conditions:
+          $ref: "#/components/schemas/GroupingFingerprintConditions"
+        fingerprint:
+          type: array
+          items:
+            type: string
+        title:
+          type: string
+    GroupingFingerprintRuleInput:
+      type: object
+      required: [name, enabled, conditions, fingerprint]
+      properties:
+        name:
+          type: string
+        enabled:
+          type: boolean
+        conditions:
+          $ref: "#/components/schemas/GroupingFingerprintConditions"
+        fingerprint:
+          type: array
+          items:
+            type: string
+        title:
+          type: string
+    GroupingPreviewRequest:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+    GroupingPreview:
+      type: object
+      required: [normalised_message, rewrite_message]
+      properties:
+        normalised_message:
+          type: string
+        rewrite_message:
+          type: string
     ReorderRequest:
       type: object
       required: [ids]
@@ -2893,7 +3286,7 @@ components:
           description: True when the caller may delete this comment.
     GroupingInfo:
       type: object
-      required: [fingerprint, exception_type, culprit, message, normalised_message, algorithm]
+      required: [fingerprint, exception_type, culprit, message, normalised_message, rewrite_message, algorithm, source, matched_rule, sdk_fingerprint]
       properties:
         fingerprint:
           type: string
@@ -2905,8 +3298,19 @@ components:
           type: string
         normalised_message:
           type: string
+        rewrite_message:
+          type: string
         algorithm:
           type: string
+        source:
+          type: string
+          enum: [sdk, rule, default]
+        matched_rule:
+          type: string
+        sdk_fingerprint:
+          type: array
+          items:
+            type: string
     TrendBucket:
       type: object
       required: [date, count]

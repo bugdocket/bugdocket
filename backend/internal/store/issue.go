@@ -122,12 +122,16 @@ type Person struct {
 
 // GroupingInfo is API JSON explaining why events share this issue (fingerprint + algorithm).
 type GroupingInfo struct {
-	Fingerprint       string `json:"fingerprint"`
-	ExceptionType     string `json:"exception_type"`
-	Culprit           string `json:"culprit"`
-	Message           string `json:"message"`
-	NormalisedMessage string `json:"normalised_message"`
-	Algorithm         string `json:"algorithm"`
+	Fingerprint       string   `json:"fingerprint"`
+	ExceptionType     string   `json:"exception_type"`
+	Culprit           string   `json:"culprit"`
+	Message           string   `json:"message"`
+	NormalisedMessage string   `json:"normalised_message"`
+	RewriteMessage    string   `json:"rewrite_message"`
+	Algorithm         string   `json:"algorithm"`
+	Source            string   `json:"source"`
+	MatchedRule       string   `json:"matched_rule"`
+	SDKFingerprint    []string `json:"sdk_fingerprint"`
 }
 
 // TrendBucket is API JSON for one day on the issue event chart.
@@ -263,6 +267,7 @@ func (s *Store) GetIssueDetail(ctx context.Context, user User, publicID, eventID
 	g := GroupingInfo{
 		Fingerprint: issue.Fingerprint,
 		Algorithm:   grouping.Algorithm,
+		Source:      grouping.SourceDefault,
 	}
 	if issue.ExceptionType != nil {
 		g.ExceptionType = *issue.ExceptionType
@@ -279,6 +284,10 @@ func (s *Store) GetIssueDetail(ctx context.Context, user User, publicID, eventID
 		}
 		g.Message = ev.Message
 		g.NormalisedMessage = grouping.NormaliseMessage(ev.Message)
+		g.RewriteMessage = g.NormalisedMessage
+		if err := s.fillGroupingDecision(ctx, user.OrganisationID, ev, &g); err != nil {
+			return zero, err
+		}
 	}
 
 	return IssueDetail{
@@ -291,6 +300,46 @@ func (s *Store) GetIssueDetail(ctx context.Context, user User, publicID, eventID
 		History:  history,
 		Trend:    trend,
 	}, nil
+}
+
+func (s *Store) fillGroupingDecision(ctx context.Context, orgID string, ev *IssueEventDetail, g *GroupingInfo) error {
+	if g.SDKFingerprint == nil {
+		g.SDKFingerprint = []string{}
+	}
+	if ev == nil || ev.Payload == nil {
+		return nil
+	}
+	raw, err := json.Marshal(ev.Payload)
+	if err != nil {
+		return nil
+	}
+	parsed, err := grouping.ParseSentryEvent(raw)
+	if err != nil {
+		return nil
+	}
+	rules, err := loadGroupingRules(ctx, s.pool, orgID)
+	if err != nil {
+		return err
+	}
+	d := grouping.Decide(parsed, rules)
+	g.Source = d.Source
+	g.MatchedRule = d.RuleName
+	g.SDKFingerprint = d.SDKFingerprint
+	if g.SDKFingerprint == nil {
+		g.SDKFingerprint = []string{}
+	}
+	g.NormalisedMessage = d.NormalisedMessage
+	g.RewriteMessage = d.RewriteMessage
+	if g.ExceptionType == "" {
+		g.ExceptionType = parsed.ExceptionType
+	}
+	if g.Culprit == "" {
+		g.Culprit = parsed.Culprit
+	}
+	if g.Message == "" {
+		g.Message = parsed.Message
+	}
+	return nil
 }
 
 func (s *Store) listIssueEvents(ctx context.Context, issueID string) ([]IssueEventSummary, error) {
