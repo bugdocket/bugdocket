@@ -38,8 +38,16 @@ export function RewriteRuleNewPage() {
             <Input value={name} onChange={(e) => setName(e.target.value)} required />
           </Field>
           <Field label="Pattern">
-            <Input value={pattern} onChange={(e) => setPattern(e.target.value)} required />
+            <Input
+              value={pattern}
+              onChange={(e) => setPattern(e.target.value)}
+              placeholder="booking <hex>"
+              required
+            />
           </Field>
+          <p className="text-xs text-muted-foreground">
+            Matched against the message after built-in normalisation, so a hash is already {'<hex>'}.
+          </p>
           <Field label="Replacement">
             <Input value={replacement} onChange={(e) => setReplacement(e.target.value)} />
           </Field>

@@ -102,6 +102,12 @@ describe('RewriteRuleNewPage', () => {
     navigate.mockReset()
   })
 
+  it('says the pattern runs after normalisation', () => {
+    render(wrap(<RewriteRuleNewPage />))
+    expect(screen.getByPlaceholderText('booking <hex>')).toBeInTheDocument()
+    expect(screen.getByText(/after built-in normalisation/)).toBeInTheDocument()
+  })
+
   it('cancels back to the grouping list', () => {
     render(wrap(<RewriteRuleNewPage />))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -142,6 +148,11 @@ describe('FingerprintRuleNewPage', () => {
 
   beforeEach(() => {
     navigate.mockReset()
+  })
+
+  it('says message globs see the raw message', () => {
+    render(wrap(<FingerprintRuleNewPage />))
+    expect(screen.getByText(/original message, not the normalised form/)).toBeInTheDocument()
   })
 
   it('cancels back to the grouping list', () => {

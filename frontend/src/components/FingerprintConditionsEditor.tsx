@@ -21,6 +21,9 @@ export function FingerprintConditionsEditor({
   return (
     <div className="grid gap-2">
       <p className="text-sm font-medium">If all of these match</p>
+      <p className="text-xs text-muted-foreground">
+        Globs match the raw field. A message glob sees the original message, not the normalised form.
+      </p>
       {conditions.map((c, i) => (
         <div key={i} className="flex flex-wrap items-center gap-2">
           <SelectBox
