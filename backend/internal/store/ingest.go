@@ -154,7 +154,12 @@ type upsertState struct {
 
 func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string, parsed grouping.ParsedEvent) (upsertState, error) {
 	var out upsertState
-	fp := grouping.GroupingKey(parsed)
+	rules, err := loadGroupingRulesTx(ctx, tx, orgID)
+	if err != nil {
+		return out, err
+	}
+	decision := grouping.Decide(parsed, rules)
+	fp := decision.Fingerprint
 	env := parsed.Environment
 	rel := parsed.Release
 	issueHandled := parsed.Handled != nil && *parsed.Handled
@@ -169,7 +174,7 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 		return out, err
 	}
 	if !found {
-		return createIssue(ctx, tx, orgID, projectID, fp, parsed, out, env, rel, issueHandled, now)
+		return createIssue(ctx, tx, orgID, projectID, fp, parsed, out, env, rel, issueHandled, now, decision.Title)
 	}
 	return touchIssue(ctx, tx, out, handled, mutedUntil, env, rel, issueHandled, parsed.Level, now)
 }
@@ -202,7 +207,7 @@ func lockIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string, 
 // createIssue inserts a new issue. A fingerprint unique violation means another
 // transaction committed the row first. The savepoint undoes this attempt, including
 // the short id it allocated, and the event is applied to the winner's issue.
-func createIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string, fp string, parsed grouping.ParsedEvent, out upsertState, env, rel string, issueHandled bool, now time.Time) (upsertState, error) {
+func createIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string, fp string, parsed grouping.ParsedEvent, out upsertState, env, rel string, issueHandled bool, now time.Time, titleOverride string) (upsertState, error) {
 	if _, err := tx.Exec(ctx, "SAVEPOINT upsert_issue"); err != nil {
 		return out, err
 	}
@@ -216,6 +221,9 @@ func createIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 	title := parsed.ExceptionType
 	if parsed.Message != "" {
 		title = parsed.ExceptionType + ": " + truncate(parsed.Message, 180)
+	}
+	if strings.TrimSpace(titleOverride) != "" {
+		title = truncate(strings.TrimSpace(titleOverride), 180)
 	}
 	envs := []string{}
 	if env != "" {

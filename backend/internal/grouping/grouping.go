@@ -49,6 +49,7 @@ type ParsedEvent struct {
 	ExceptionType string
 	Message       string
 	Culprit       string
+	Transaction   string
 	InAppFrame    string
 	Handled       *bool
 	Tags          map[string]string
@@ -60,34 +61,25 @@ type ParsedEvent struct {
 const defaultFingerprintPlaceholder = "{{ default }}"
 
 // Algorithm describes how issue fingerprints are computed. Copied into GroupingInfo for API clients.
-const Algorithm = "exception type + culprit + message; incidental values in the message become placeholders before hashing"
+const Algorithm = "SDK fingerprint, then the first matching fingerprint rule, then exception type + culprit + rewritten message"
 
 func Fingerprint(exceptionType, culprit, message string) string {
 	msg := NormaliseMessage(message)
-	h := sha256.Sum256([]byte(exceptionType + "\x1f" + culprit + "\x1f" + msg))
+	return hashGrouping(exceptionType, culprit, msg)
+}
+
+// FingerprintHash is the hex SHA-256 of s. Used for default keys and joined fingerprint parts.
+func FingerprintHash(s string) string {
+	h := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(h[:])
 }
 
-// GroupingKey returns the issue fingerprint for an event. An SDK fingerprint replaces the default
-// grouping; "{{ default }}" stands for the default hash, so SDKs can extend it. When the field is
-// absent or only expands to the default, the default hash is returned so existing issues keep their key.
+// GroupingKey returns the issue fingerprint for an event with no org rules.
+// An SDK fingerprint replaces the default grouping; "{{ default }}" stands for
+// the default hash, so SDKs can extend it. When the field is absent or only
+// expands to the default, the default hash is returned so existing issues keep their key.
 func GroupingKey(p ParsedEvent) string {
-	def := Fingerprint(p.ExceptionType, p.Culprit, p.Message)
-	var parts []string
-	for _, part := range p.CustomFingerprint {
-		switch part {
-		case "":
-		case defaultFingerprintPlaceholder:
-			parts = append(parts, def)
-		default:
-			parts = append(parts, part)
-		}
-	}
-	if len(parts) == 0 || (len(parts) == 1 && parts[0] == def) {
-		return def
-	}
-	h := sha256.Sum256([]byte(strings.Join(parts, "\x1f")))
-	return hex.EncodeToString(h[:])
+	return Decide(p, Rules{}).Fingerprint
 }
 
 func NormaliseMessage(s string) string {
@@ -123,6 +115,7 @@ func ParseSentryEvent(raw []byte) (ParsedEvent, error) {
 	p.Level = str(m["level"])
 	p.Environment = str(m["environment"])
 	p.Release = str(m["release"])
+	p.Transaction = str(m["transaction"])
 	p.Tags = parseTags(m["tags"])
 	p.CustomFingerprint = stringList(m["fingerprint"])
 
