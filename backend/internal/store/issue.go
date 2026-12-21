@@ -122,12 +122,16 @@ type Person struct {
 
 // GroupingInfo is API JSON explaining why events share this issue (fingerprint + algorithm).
 type GroupingInfo struct {
-	Fingerprint       string `json:"fingerprint"`
-	ExceptionType     string `json:"exception_type"`
-	Culprit           string `json:"culprit"`
-	Message           string `json:"message"`
-	NormalisedMessage string `json:"normalised_message"`
-	Algorithm         string `json:"algorithm"`
+	Fingerprint       string   `json:"fingerprint"`
+	ExceptionType     string   `json:"exception_type"`
+	Culprit           string   `json:"culprit"`
+	Message           string   `json:"message"`
+	NormalisedMessage string   `json:"normalised_message"`
+	RewriteMessage    string   `json:"rewrite_message"`
+	Algorithm         string   `json:"algorithm"`
+	Source            string   `json:"source"`
+	MatchedRule       string   `json:"matched_rule"`
+	SDKFingerprint    []string `json:"sdk_fingerprint"`
 }
 
 // TrendBucket is API JSON for one day on the issue event chart.
@@ -263,6 +267,7 @@ func (s *Store) GetIssueDetail(ctx context.Context, user User, publicID, eventID
 	g := GroupingInfo{
 		Fingerprint: issue.Fingerprint,
 		Algorithm:   grouping.Algorithm,
+		Source:      grouping.SourceDefault,
 	}
 	if issue.ExceptionType != nil {
 		g.ExceptionType = *issue.ExceptionType
@@ -279,6 +284,10 @@ func (s *Store) GetIssueDetail(ctx context.Context, user User, publicID, eventID
 		}
 		g.Message = ev.Message
 		g.NormalisedMessage = grouping.NormaliseMessage(ev.Message)
+		g.RewriteMessage = g.NormalisedMessage
+		if err := s.fillGroupingDecision(ctx, issue.ID, ev, &g); err != nil {
+			return zero, err
+		}
 	}
 
 	return IssueDetail{
@@ -291,6 +300,69 @@ func (s *Store) GetIssueDetail(ctx context.Context, user User, publicID, eventID
 		History:  history,
 		Trend:    trend,
 	}, nil
+}
+
+func (s *Store) fillGroupingDecision(ctx context.Context, issueID string, ev *IssueEventDetail, g *GroupingInfo) error {
+	if g.SDKFingerprint == nil {
+		g.SDKFingerprint = []string{}
+	}
+	if ev == nil {
+		return nil
+	}
+	var source, ruleName, normalised, rewrite *string
+	err := s.pool.QueryRow(ctx, `
+		SELECT grouping_source, grouping_rule_name, grouping_normalised, grouping_rewrite
+		FROM events
+		WHERE issue_id = $1 AND replace(event_id::text, '-', '') = $2`,
+		issueID, strings.ReplaceAll(strings.ToLower(ev.EventID), "-", "")).
+		Scan(&source, &ruleName, &normalised, &rewrite)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if ev.Payload != nil {
+		raw, marshalErr := json.Marshal(ev.Payload)
+		if marshalErr == nil {
+			if parsed, parseErr := grouping.ParseSentryEvent(raw); parseErr == nil {
+				g.SDKFingerprint = parsed.CustomFingerprint
+				if g.SDKFingerprint == nil {
+					g.SDKFingerprint = []string{}
+				}
+				if g.ExceptionType == "" {
+					g.ExceptionType = parsed.ExceptionType
+				}
+				if g.Culprit == "" {
+					g.Culprit = parsed.Culprit
+				}
+				if g.Message == "" {
+					g.Message = parsed.Message
+				}
+			}
+		}
+	}
+	if source != nil && *source != "" {
+		g.Source = *source
+		if ruleName != nil {
+			g.MatchedRule = *ruleName
+		}
+		if normalised != nil {
+			g.NormalisedMessage = *normalised
+		}
+		if rewrite != nil {
+			g.RewriteMessage = *rewrite
+		}
+		return nil
+	}
+	// Events stored before grouping snapshots keep the default explanation.
+	// Do not re-run today's rules: that would rewrite why this issue exists.
+	msg := grouping.CapGroupingMessage(g.Message)
+	g.NormalisedMessage = grouping.NormaliseMessage(msg)
+	g.RewriteMessage = g.NormalisedMessage
+	if len(g.SDKFingerprint) > 0 {
+		g.Source = grouping.SourceSDK
+	} else {
+		g.Source = grouping.SourceDefault
+	}
+	return nil
 }
 
 func (s *Store) listIssueEvents(ctx context.Context, issueID string) ([]IssueEventSummary, error) {

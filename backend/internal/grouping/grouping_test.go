@@ -16,11 +16,43 @@ func TestNormaliseMessage(t *testing.T) {
 		{"user 123 had 550e8400-e29b-41d4-a716-446655440000 at 2026-01-02T09:12:00Z", "user <num> had <uuid> at <date>"},
 		{"plain", "plain"},
 		{"id=99", "id=<num>"},
+		{"could not connect to 192.0.2.10:5432 after 123ms", "could not connect to <ip>:<num> after <duration>"},
+		{"peer 2001:db8:85a3::8a2e:370:7334 timed out", "peer <ip> timed out"},
+		{"loopback ::1 refused", "loopback <ip> refused"},
+		{"failed at 09:12:00", "failed at <num>:<num>:<num>"},
+		{"std::string failed", "std::string failed"},
+		{"foo::bar", "foo::bar"},
+		{"user id 1234567 failed", "user id <num> failed"},
+		{"user id 12345678 failed", "user id <num> failed"},
+		{"timeout after 12345678 ms", "timeout after <num> ms"},
+		{"mail user@example.com bounced", "mail <email> bounced"},
+		{"GET https://api.example.com/v1/orders failed", "GET <url> failed"},
+		{"missing /tmp/67eed793eee14712a1fdd90b8f0497bf", "missing /tmp/<hash>"},
+		{"digest da39a3ee5e6b4b0d3255bfef95601890afd80709", "digest <hash>"},
+		{"token deadbeefcafe", "token <hex>"},
+		{"ratio 1.5 exceeded", "ratio <num> exceeded"},
+		{"name='alice' active=true", "name=<str> active=true"},
+		{`path="/tmp/a b"`, "path=<str>"},
+		{"KeyError patient_phone", "KeyError patient_phone"},
 	}
 	for _, tc := range cases {
 		if got := NormaliseMessage(tc.in); got != tc.want {
 			t.Errorf("%q: got %q want %q", tc.in, got, tc.want)
 		}
+	}
+}
+
+func TestFingerprintSameAfterHashesAndDurations(t *testing.T) {
+	t.Parallel()
+	a := Fingerprint("FileNotFoundError", "ingest.py in load", "missing /tmp/67eed793eee14712a1fdd90b8f0497bf after 123ms")
+	b := Fingerprint("FileNotFoundError", "ingest.py in load", "missing /tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa after 9ms")
+	if a != b {
+		t.Fatal("expected same fingerprint after hash and duration placeholders")
+	}
+	c := Fingerprint("KeyError", "app.py in load", "patient_phone")
+	d := Fingerprint("KeyError", "app.py in load", "patient_email")
+	if c == d {
+		t.Fatal("distinct messages must stay distinct")
 	}
 }
 

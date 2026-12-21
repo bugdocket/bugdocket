@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net"
 	"regexp"
 	"strconv"
 	"strings"
@@ -14,9 +15,20 @@ import (
 )
 
 var (
-	uuidRe = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
-	isoRe  = regexp.MustCompile(`\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?`)
-	numRe  = regexp.MustCompile(`\b\d+\b`)
+	uuidRe     = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+	isoRe      = regexp.MustCompile(`\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?`)
+	emailRe    = regexp.MustCompile(`(?i)\b[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}\b`)
+	urlRe      = regexp.MustCompile(`(?i)\bhttps?://[^\s]+`)
+	ipv6Re     = regexp.MustCompile(`(?i)(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}`)
+	ipv4Re     = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
+	sha256Re   = regexp.MustCompile(`(?i)\b[0-9a-f]{64}\b`)
+	sha1Re     = regexp.MustCompile(`(?i)\b[0-9a-f]{40}\b`)
+	md5Re      = regexp.MustCompile(`(?i)\b[0-9a-f]{32}\b`)
+	hexRe      = regexp.MustCompile(`(?i)\b[0-9a-f]{8,}\b`)
+	quotedRe   = regexp.MustCompile(`\b([A-Za-z_][\w]*)=(?:'[^']*'|"[^"]*")`)
+	durationRe = regexp.MustCompile(`\b\d+(?:\.\d+)?(?:ns|us|µs|ms|s|m|h)\b`)
+	floatRe    = regexp.MustCompile(`\b\d+\.\d+\b`)
+	numRe      = regexp.MustCompile(`\b\d+\b`)
 )
 
 // Frame is an internal stack-frame slice used only to pick culprit / in-app for fingerprinting. Not API JSON.
@@ -38,6 +50,7 @@ type ParsedEvent struct {
 	ExceptionType string
 	Message       string
 	Culprit       string
+	Transaction   string
 	InAppFrame    string
 	Handled       *bool
 	Tags          map[string]string
@@ -49,41 +62,96 @@ type ParsedEvent struct {
 const defaultFingerprintPlaceholder = "{{ default }}"
 
 // Algorithm describes how issue fingerprints are computed. Copied into GroupingInfo for API clients.
-const Algorithm = "exception type + culprit + message; numbers, UUIDs, and dates in the message become placeholders before hashing"
+const Algorithm = "SDK fingerprint, then the first matching fingerprint rule, then exception type + culprit + rewritten message"
 
 func Fingerprint(exceptionType, culprit, message string) string {
-	msg := NormaliseMessage(message)
-	h := sha256.Sum256([]byte(exceptionType + "\x1f" + culprit + "\x1f" + msg))
+	msg := NormaliseMessage(capGroupingMessage(message))
+	return hashGrouping(exceptionType, culprit, msg)
+}
+
+// FingerprintHash is the hex SHA-256 of s. Used for default keys and joined fingerprint parts.
+func FingerprintHash(s string) string {
+	h := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(h[:])
 }
 
-// GroupingKey returns the issue fingerprint for an event. An SDK fingerprint replaces the default
-// grouping; "{{ default }}" stands for the default hash, so SDKs can extend it. When the field is
-// absent or only expands to the default, the default hash is returned so existing issues keep their key.
+// GroupingKey returns the issue fingerprint for an event with no org rules.
+// An SDK fingerprint replaces the default grouping; "{{ default }}" stands for
+// the default hash, so SDKs can extend it. When the field is absent or only
+// expands to the default, the default hash is returned so existing issues keep their key.
 func GroupingKey(p ParsedEvent) string {
-	def := Fingerprint(p.ExceptionType, p.Culprit, p.Message)
-	var parts []string
-	for _, part := range p.CustomFingerprint {
-		switch part {
-		case "":
-		case defaultFingerprintPlaceholder:
-			parts = append(parts, def)
-		default:
-			parts = append(parts, part)
-		}
-	}
-	if len(parts) == 0 || (len(parts) == 1 && parts[0] == def) {
-		return def
-	}
-	h := sha256.Sum256([]byte(strings.Join(parts, "\x1f")))
-	return hex.EncodeToString(h[:])
+	return Decide(p, Rules{}).Fingerprint
 }
 
 func NormaliseMessage(s string) string {
 	s = uuidRe.ReplaceAllString(s, "<uuid>")
 	s = isoRe.ReplaceAllString(s, "<date>")
+	s = emailRe.ReplaceAllString(s, "<email>")
+	s = urlRe.ReplaceAllString(s, "<url>")
+	s = replaceIPv6(s)
+	s = ipv4Re.ReplaceAllString(s, "<ip>")
+	s = sha256Re.ReplaceAllString(s, "<hash>")
+	s = sha1Re.ReplaceAllString(s, "<hash>")
+	s = md5Re.ReplaceAllString(s, "<hash>")
+	s = hexRe.ReplaceAllStringFunc(s, replaceHexToken)
+	s = quotedRe.ReplaceAllString(s, "${1}=<str>")
+	s = durationRe.ReplaceAllString(s, "<duration>")
+	s = floatRe.ReplaceAllString(s, "<num>")
 	s = numRe.ReplaceAllString(s, "<num>")
 	return strings.TrimSpace(s)
+}
+
+func replaceHexToken(m string) string {
+	for i := 0; i < len(m); i++ {
+		c := m[i]
+		if c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' {
+			return "<hex>"
+		}
+	}
+	return m
+}
+
+func replaceIPv6(s string) string {
+	idxs := ipv6Re.FindAllStringIndex(s, -1)
+	if len(idxs) == 0 {
+		return s
+	}
+	var b strings.Builder
+	last := 0
+	replaced := false
+	for _, loc := range idxs {
+		start, end := loc[0], loc[1]
+		if start < last || !ipv6Boundary(s, start, end) {
+			continue
+		}
+		ip := net.ParseIP(s[start:end])
+		if ip == nil || ip.To4() != nil {
+			continue
+		}
+		b.WriteString(s[last:start])
+		b.WriteString("<ip>")
+		last = end
+		replaced = true
+	}
+	if !replaced {
+		return s
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
+
+func ipv6Boundary(s string, start, end int) bool {
+	if start > 0 && isIPv6TokenChar(s[start-1]) {
+		return false
+	}
+	if end < len(s) && isIPv6TokenChar(s[end]) {
+		return false
+	}
+	return true
+}
+
+func isIPv6TokenChar(c byte) bool {
+	return c == ':' || c == '.' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
 func ParseSentryEvent(raw []byte) (ParsedEvent, error) {
@@ -101,6 +169,7 @@ func ParseSentryEvent(raw []byte) (ParsedEvent, error) {
 	p.Level = str(m["level"])
 	p.Environment = str(m["environment"])
 	p.Release = str(m["release"])
+	p.Transaction = str(m["transaction"])
 	p.Tags = parseTags(m["tags"])
 	p.CustomFingerprint = stringList(m["fingerprint"])
 

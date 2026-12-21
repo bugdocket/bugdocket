@@ -14,7 +14,6 @@ import { TagBreakdown } from '@/components/issue/TagBreakdown'
 import { IssueActions } from '@/components/IssueActions'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { api } from '@/lib/api'
-import { groupingFrom } from '@/lib/grouping'
 import { Shell } from '@/components/Shell'
 
 const eventTabs = [{ id: 'details', label: 'Event details' }] as const
@@ -130,6 +129,11 @@ export function IssuePage({ id }: { id: string }) {
     queryKey: ['issue', id, 'history'],
     queryFn: () => api.issueHistory(id),
     enabled: tab === 'history',
+  })
+  const groupingQ = useQuery({
+    queryKey: ['issue', id, 'grouping', selectedId ?? ''],
+    queryFn: () => api.issueDetail(id, selectedId),
+    enabled: tab === 'grouping',
   })
 
   if (issueQ.isLoading || eventsQ.isLoading || trendQ.isLoading) {
@@ -258,7 +262,15 @@ export function IssuePage({ id }: { id: string }) {
           )}
         </TabsContent>
         <TabsContent value="grouping" className="mt-6 min-w-0">
-          <GroupingPanel grouping={groupingFrom(issue, event)} />
+          {groupingQ.isLoading || !groupingQ.data ? (
+            groupingQ.error ? (
+              <p className="text-sm text-destructive">{groupingQ.error.message}</p>
+            ) : (
+              <PaneLoading />
+            )
+          ) : (
+            <GroupingPanel grouping={groupingQ.data.grouping} />
+          )}
         </TabsContent>
         <TabsContent value="history" className="mt-6 min-w-0">
           {historyQ.isLoading ? (

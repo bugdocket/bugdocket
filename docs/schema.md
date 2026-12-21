@@ -12,11 +12,14 @@ erDiagram
     organisations ||--o{ api_tokens : organisation_id
     organisation_members ||--o{ api_tokens : user_id
     users ||--o{ api_tokens : user_id
+    organisation_members ||--o{ api_tokens : user_id
     issues ||--o{ events : issue_id
     projects |o--o{ events : project_id
     organisations ||--o{ events : organisation_id
     ingest_keys ||--o{ events : ingest_key_id
     routing_rules |o--o{ events : routing_rule_id
+    organisations ||--o{ grouping_fingerprint_rules : organisation_id
+    organisations ||--o{ grouping_rewrite_rules : organisation_id
     organisations ||--o{ ingest_keys : organisation_id
     organisations ||--o{ invite_teams : organisation_id
     invites ||--o{ invite_teams : invite_id
@@ -87,6 +90,33 @@ erDiagram
         boolean handled
         text in_app_frame
         jsonb payload
+        text grouping_source
+        text grouping_rule_name
+        text grouping_normalised
+        text grouping_rewrite
+    }
+    grouping_fingerprint_rules {
+        bigint id PK
+        bigint organisation_id FK
+        text name
+        integer position
+        boolean enabled
+        jsonb conditions
+        text_array fingerprint
+        text title
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    grouping_rewrite_rules {
+        bigint id PK
+        bigint organisation_id FK
+        text name
+        integer position
+        boolean enabled
+        text pattern
+        text replacement
+        timestamptz created_at
+        timestamptz updated_at
     }
     ingest_keys {
         bigint id PK
@@ -265,11 +295,14 @@ erDiagram
     organisations ||--o{ api_tokens : organisation_id
     organisation_members ||--o{ api_tokens : user_id
     users ||--o{ api_tokens : user_id
+    organisation_members ||--o{ api_tokens : user_id
     issues ||--o{ events : issue_id
     projects |o--o{ events : project_id
     organisations ||--o{ events : organisation_id
     ingest_keys ||--o{ events : ingest_key_id
     routing_rules |o--o{ events : routing_rule_id
+    organisations ||--o{ grouping_fingerprint_rules : organisation_id
+    organisations ||--o{ grouping_rewrite_rules : organisation_id
     organisations ||--o{ ingest_keys : organisation_id
     organisations ||--o{ invite_teams : organisation_id
     invites ||--o{ invite_teams : invite_id

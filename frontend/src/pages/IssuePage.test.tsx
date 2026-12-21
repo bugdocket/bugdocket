@@ -154,6 +154,42 @@ describe('IssuePage tabs', () => {
     expect(api.issueHistory).toHaveBeenCalledWith('OPS-9')
   })
 
+  it('loads grouping from the API when the Grouping tab is opened', async () => {
+    mockIssueApis()
+    vi.mocked(api.issueDetail).mockResolvedValue({
+      issue,
+      grouping: {
+        fingerprint: 'fp',
+        exception_type: 'ValueError',
+        culprit: 'app.py in charge',
+        message: 'user 42 failed',
+        normalised_message: 'user <num> failed',
+        rewrite_message: 'user <num> failed',
+        algorithm: 'default',
+        source: 'default',
+        matched_rule: '',
+        sdk_fingerprint: [],
+      },
+      events: [],
+      tags: [],
+      context: [],
+      history: [],
+      trend: [],
+    })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <IssuePage id="OPS-9" />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    )
+    fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Grouping' }))
+    expect(await screen.findByText('user 42 failed')).toBeInTheDocument()
+    expect(screen.getAllByText('user <num> failed').length).toBeGreaterThan(0)
+    expect(api.issueDetail).toHaveBeenCalled()
+  })
+
   it('does not scroll to a context key when Tags is opened from the tab', async () => {
     const intoView = vi.fn()
     HTMLElement.prototype.scrollIntoView = intoView
