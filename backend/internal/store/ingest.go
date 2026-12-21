@@ -60,7 +60,7 @@ func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey stri
 	if err != nil {
 		return IngestResult{}, wrap("ingest", err)
 	}
-	inserted, err := insertEvent(ctx, tx, key, projectID, ruleID, up.ID, parsed, up.TS)
+	inserted, err := insertEvent(ctx, tx, key, projectID, ruleID, up.ID, parsed, up.TS, up.Decision)
 	if err != nil {
 		return IngestResult{}, wrap("ingest", err)
 	}
@@ -150,11 +150,18 @@ type upsertState struct {
 	TS          time.Time
 	PrevEnvs    []string
 	Status      string
+	Decision    grouping.Decision
 }
 
 func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string, parsed grouping.ParsedEvent) (upsertState, error) {
 	var out upsertState
-	fp := grouping.GroupingKey(parsed)
+	rules, err := loadGroupingRulesTx(ctx, tx, orgID)
+	if err != nil {
+		return out, err
+	}
+	decision := grouping.Decide(parsed, rules)
+	out.Decision = decision
+	fp := decision.Fingerprint
 	env := parsed.Environment
 	rel := parsed.Release
 	issueHandled := parsed.Handled != nil && *parsed.Handled
@@ -169,7 +176,7 @@ func upsertIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 		return out, err
 	}
 	if !found {
-		return createIssue(ctx, tx, orgID, projectID, fp, parsed, out, env, rel, issueHandled, now)
+		return createIssue(ctx, tx, orgID, projectID, fp, parsed, out, env, rel, issueHandled, now, decision.Title)
 	}
 	return touchIssue(ctx, tx, out, handled, mutedUntil, env, rel, issueHandled, parsed.Level, now)
 }
@@ -202,7 +209,7 @@ func lockIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string, 
 // createIssue inserts a new issue. A fingerprint unique violation means another
 // transaction committed the row first. The savepoint undoes this attempt, including
 // the short id it allocated, and the event is applied to the winner's issue.
-func createIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string, fp string, parsed grouping.ParsedEvent, out upsertState, env, rel string, issueHandled bool, now time.Time) (upsertState, error) {
+func createIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string, fp string, parsed grouping.ParsedEvent, out upsertState, env, rel string, issueHandled bool, now time.Time, titleOverride string) (upsertState, error) {
 	if _, err := tx.Exec(ctx, "SAVEPOINT upsert_issue"); err != nil {
 		return out, err
 	}
@@ -216,6 +223,9 @@ func createIssue(ctx context.Context, tx pgx.Tx, orgID string, projectID *string
 	title := parsed.ExceptionType
 	if parsed.Message != "" {
 		title = parsed.ExceptionType + ": " + truncate(parsed.Message, 180)
+	}
+	if strings.TrimSpace(titleOverride) != "" {
+		title = truncate(strings.TrimSpace(titleOverride), 180)
 	}
 	envs := []string{}
 	if env != "" {
@@ -524,7 +534,7 @@ func allocIssueID(ctx context.Context, tx pgx.Tx, orgID string, projectID *strin
 	return shortID, issuePublicID(key, shortID), nil
 }
 
-func insertEvent(ctx context.Context, tx pgx.Tx, key ingestKeyRow, projectID *string, ruleID *string, issueID string, parsed grouping.ParsedEvent, ts time.Time) (bool, error) {
+func insertEvent(ctx context.Context, tx pgx.Tx, key ingestKeyRow, projectID *string, ruleID *string, issueID string, parsed grouping.ParsedEvent, ts time.Time, decision grouping.Decision) (bool, error) {
 	payload := trimPayload(parsed.Raw)
 	payloadJSON, err := json.Marshal(payload)
 	if err != nil {
@@ -537,12 +547,14 @@ func insertEvent(ctx context.Context, tx pgx.Tx, key ingestKeyRow, projectID *st
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO events (
 			issue_id, project_id, organisation_id, ingest_key_id, routing_rule_id,
-			event_id, timestamp, environment, release, level, handled, in_app_frame, payload
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+			event_id, timestamp, environment, release, level, handled, in_app_frame, payload,
+			grouping_source, grouping_rule_name, grouping_normalised, grouping_rewrite
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
 		ON CONFLICT (organisation_id, event_id) DO NOTHING`,
 		issueID, projectID, key.OrganisationID, key.ID, ruleID,
 		asUUID(parsed.EventID), ts, nullIfEmpty(parsed.Environment), nullIfEmpty(parsed.Release), nullIfEmpty(parsed.Level),
-		hid, nullIfEmpty(parsed.InAppFrame), payloadJSON)
+		hid, nullIfEmpty(parsed.InAppFrame), payloadJSON,
+		nullIfEmpty(decision.Source), nullIfEmpty(decision.RuleName), decision.NormalisedMessage, decision.RewriteMessage)
 	if err != nil {
 		return false, err
 	}

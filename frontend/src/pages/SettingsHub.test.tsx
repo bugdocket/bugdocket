@@ -21,6 +21,7 @@ describe('SettingsHub', () => {
     expect(screen.getByRole('link', { name: /^People/ })).toHaveAttribute('href', '/settings/people')
     expect(screen.getByRole('link', { name: /^Ingest keys/ })).toHaveAttribute('href', '/settings/ingest')
     expect(screen.getByRole('link', { name: /^Routing/ })).toHaveAttribute('href', '/settings/rules')
-    expect(container.getElementsByClassName('corner-mark')).toHaveLength(7)
+    expect(screen.getByRole('link', { name: /^Grouping/ })).toHaveAttribute('href', '/settings/grouping')
+    expect(container.getElementsByClassName('corner-mark')).toHaveLength(8)
   })
 })
