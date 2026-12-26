@@ -57,6 +57,15 @@ func TestMigrateAppliesAllAndIsIdempotent(t *testing.T) {
 	if !hasColumn(t, url, "issue_comments", "linear_comment_id") {
 		t.Fatal("expected issue_comments.linear_comment_id after all migrations")
 	}
+	if !hasColumn(t, url, "issues", "linear_synced_at") {
+		t.Fatal("expected issues.linear_synced_at after all migrations")
+	}
+	if !hasColumn(t, url, "issues", "linear_updated_at") {
+		t.Fatal("expected issues.linear_updated_at after all migrations")
+	}
+	if !hasColumn(t, url, "organisations", "linear_poll_after") {
+		t.Fatal("expected organisations.linear_poll_after after all migrations")
+	}
 	for _, name := range []string{
 		"events_org_received_idx",
 		"events_project_idx",
@@ -95,6 +104,9 @@ func TestMigrateDay1HasCurrentSchema(t *testing.T) {
 		{"organisations", "linear_team_id"},
 		{"projects", "linear_project_id"},
 		{"issue_comments", "linear_comment_id"},
+		{"issues", "linear_synced_at"},
+		{"issues", "linear_updated_at"},
+		{"organisations", "linear_poll_after"},
 	} {
 		if !hasColumn(t, url, col[0], col[1]) {
 			t.Fatalf("expected %s.%s in 001", col[0], col[1])

@@ -8,8 +8,8 @@ Regenerate after a migration: `make erd` (Postgres must be up).
 
 ```mermaid
 erDiagram
-    organisations ||--o{ api_tokens : organisation_id
     organisation_members ||--o{ api_tokens : organisation_id
+    organisations ||--o{ api_tokens : organisation_id
     organisation_members ||--o{ api_tokens : user_id
     users ||--o{ api_tokens : user_id
     issues ||--o{ events : issue_id
@@ -41,15 +41,15 @@ erDiagram
     teams ||--o{ projects : team_id
     organisations ||--o{ routing_rules : organisation_id
     projects ||--o{ routing_rules : project_id
-    organisation_members ||--o{ sessions : organisation_id
     organisations ||--o{ sessions : organisation_id
-    organisation_members ||--o{ sessions : user_id
+    organisation_members ||--o{ sessions : organisation_id
     users ||--o{ sessions : user_id
-    organisation_members ||--o{ team_members : organisation_id
+    organisation_members ||--o{ sessions : user_id
     organisations ||--o{ team_members : organisation_id
+    organisation_members ||--o{ team_members : organisation_id
     teams ||--o{ team_members : team_id
-    users ||--o{ team_members : user_id
     organisation_members ||--o{ team_members : user_id
+    users ||--o{ team_members : user_id
     organisations ||--o{ teams : organisation_id
 ```
 
@@ -197,6 +197,8 @@ erDiagram
         text slack_ts
         timestamptz created_at
         timestamptz updated_at
+        timestamptz linear_synced_at
+        timestamptz linear_updated_at
     }
     organisation_members {
         bigint organisation_id PK, FK
@@ -223,6 +225,7 @@ erDiagram
         text_array slack_message_fields
         boolean slack_notify_commented
         boolean linear_sync_comments
+        timestamptz linear_poll_after
     }
     projects {
         bigint id PK
@@ -295,8 +298,8 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
     }
-    organisations ||--o{ api_tokens : organisation_id
     organisation_members ||--o{ api_tokens : organisation_id
+    organisations ||--o{ api_tokens : organisation_id
     organisation_members ||--o{ api_tokens : user_id
     users ||--o{ api_tokens : user_id
     issues ||--o{ events : issue_id
@@ -328,14 +331,14 @@ erDiagram
     teams ||--o{ projects : team_id
     organisations ||--o{ routing_rules : organisation_id
     projects ||--o{ routing_rules : project_id
-    organisation_members ||--o{ sessions : organisation_id
     organisations ||--o{ sessions : organisation_id
-    organisation_members ||--o{ sessions : user_id
+    organisation_members ||--o{ sessions : organisation_id
     users ||--o{ sessions : user_id
-    organisation_members ||--o{ team_members : organisation_id
+    organisation_members ||--o{ sessions : user_id
     organisations ||--o{ team_members : organisation_id
+    organisation_members ||--o{ team_members : organisation_id
     teams ||--o{ team_members : team_id
-    users ||--o{ team_members : user_id
     organisation_members ||--o{ team_members : user_id
+    users ||--o{ team_members : user_id
     organisations ||--o{ teams : organisation_id
 ```
