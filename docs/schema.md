@@ -225,6 +225,7 @@ erDiagram
         text_array slack_message_fields
         boolean slack_notify_commented
         boolean linear_sync_comments
+        integer linear_poll_interval_seconds
     }
     projects {
         bigint id PK

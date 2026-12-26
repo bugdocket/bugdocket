@@ -7,15 +7,21 @@ import (
 
 	"bugdocket/internal/linear"
 	"bugdocket/internal/store"
+
+	"github.com/gin-gonic/gin"
 )
 
 const defaultLinearPoll = 30 * time.Second
 
-func (s *Server) linearPollInterval() time.Duration {
-	if s.LinearPollInterval > 0 {
-		return s.LinearPollInterval
+func (s *Server) linearPollInterval(c *gin.Context, orgID string) time.Duration {
+	if s.Store == nil || strings.TrimSpace(orgID) == "" {
+		return defaultLinearPoll
 	}
-	return defaultLinearPoll
+	org, err := s.Store.GetOrg(c.Request.Context(), orgID)
+	if err != nil || org.LinearPollIntervalSeconds <= 0 {
+		return defaultLinearPoll
+	}
+	return time.Duration(org.LinearPollIntervalSeconds) * time.Second
 }
 
 // pullLinearIssue reads one filed Linear issue and applies owner or done

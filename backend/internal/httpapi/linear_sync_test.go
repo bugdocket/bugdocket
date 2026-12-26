@@ -240,6 +240,65 @@ func TestLinearOwnerAndStatusSyncAPI(t *testing.T) {
 	}
 }
 
+func TestLinearPollIntervalSetting(t *testing.T) {
+	t.Setenv("SECRET_KEY", "test-secret-key-not-for-production-use")
+	dbURL := migrateTestDatabase(t)
+	ctx := context.Background()
+	st, err := store.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+
+	createdAdmin, password, err := st.EnsureAdmin(ctx)
+	if err != nil || !createdAdmin {
+		t.Fatalf("admin: created=%v err=%v", createdAdmin, err)
+	}
+	owner, _, err := st.Login(ctx, store.AdminEmail, password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, owner, err = st.CompleteSetup(ctx, owner, store.SetupInput{
+		Name: "Owner", Password: "password12", OrgName: t.Name(),
+		TeamName: "Engineering", ProjectName: "App", ProjectKey: "APP",
+	}, "https://bugs.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	org, err := st.GetOrg(ctx, owner.OrganisationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if org.LinearPollIntervalSeconds != 30 {
+		t.Fatalf("default interval %d", org.LinearPollIntervalSeconds)
+	}
+
+	srv := &Server{Store: st, PublicURL: "https://bugs.example.com", Frontend: "https://bugs.example.com"}
+	h := srv.Handler()
+	cookies := loginCookies(t, h, store.AdminEmail, "password12")
+
+	if code, body := commentJSON(h, cookies, http.MethodGet, "/api/bootstrap", ""); code != http.StatusOK {
+		t.Fatalf("bootstrap: %d %s", code, body)
+	} else if !strings.Contains(body, `"linear_poll_interval_ms":30000`) {
+		t.Fatalf("bootstrap default %s", body)
+	}
+
+	if code, body := commentJSON(h, cookies, http.MethodPatch, "/api/org", `{"name":"`+org.Name+`","linear_poll_interval_seconds":15}`); code != http.StatusOK {
+		t.Fatalf("save interval: %d %s", code, body)
+	} else if !strings.Contains(body, `"linear_poll_interval_seconds":15`) {
+		t.Fatalf("saved interval %s", body)
+	}
+	if code, body := commentJSON(h, cookies, http.MethodGet, "/api/bootstrap", ""); code != http.StatusOK {
+		t.Fatalf("bootstrap after save: %d %s", code, body)
+	} else if !strings.Contains(body, `"linear_poll_interval_ms":15000`) {
+		t.Fatalf("bootstrap saved %s", body)
+	}
+	if code, body := commentJSON(h, cookies, http.MethodPatch, "/api/org", `{"name":"`+org.Name+`","linear_poll_interval_seconds":0}`); code != http.StatusBadRequest {
+		t.Fatalf("zero interval: %d %s", code, body)
+	}
+}
+
 type fakeLinearIssue struct {
 	ID            string
 	AssigneeID    string

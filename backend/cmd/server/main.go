@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"strings"
 	"time"
 
 	"bugdocket/internal/httpapi"
@@ -78,7 +77,7 @@ func run(log *slog.Logger) error {
 	if u := os.Getenv("LINEAR_API_BASE"); u != "" {
 		lin.BaseURL = u
 	}
-	srv := &httpapi.Server{Store: st, PublicURL: publicURL, IngestURL: ingestURL, Frontend: frontend, UIDir: uiDir, Log: log, Slack: cli, Linear: lin, LinearPollInterval: linearPollInterval()}
+	srv := &httpapi.Server{Store: st, PublicURL: publicURL, IngestURL: ingestURL, Frontend: frontend, UIDir: uiDir, Log: log, Slack: cli, Linear: lin}
 	public := &http.Server{Addr: listen, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	listeners := []namedListener{{name: "bugdocket api listening", srv: public}}
 	if ingestListen != "" {
@@ -186,18 +185,6 @@ func validateIngestURL(raw string) error {
 		return fmt.Errorf("INGEST_URL must be an http or https origin")
 	}
 	return nil
-}
-
-func linearPollInterval() time.Duration {
-	raw := strings.TrimSpace(os.Getenv("LINEAR_POLL_INTERVAL"))
-	if raw == "" {
-		return 30 * time.Second
-	}
-	d, err := time.ParseDuration(raw)
-	if err != nil || d <= 0 {
-		return 30 * time.Second
-	}
-	return d
 }
 
 func getenv(k, def string) string {

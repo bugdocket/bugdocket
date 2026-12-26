@@ -38,6 +38,7 @@ export function OrgPage() {
         slack_notify_commented: org.data?.slack_notify_commented ?? false,
         slack_message_fields: org.data?.slack_message_fields,
         linear_sync_comments: org.data?.linear_sync_comments ?? false,
+        linear_poll_interval_seconds: org.data?.linear_poll_interval_seconds ?? 30,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['org'] })

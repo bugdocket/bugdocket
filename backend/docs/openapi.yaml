@@ -2278,7 +2278,7 @@ components:
           type: string
         linear_poll_interval_ms:
           type: integer
-          description: How often an open issue page reloads so Bugdocket can pull that filed issue from Linear.
+          description: How often an open issue page reloads so Bugdocket can pull that filed issue from Linear. Taken from the organisation Linear setting when signed in. Default 30000.
         login_email:
           type: string
         user:
@@ -2328,7 +2328,7 @@ components:
           $ref: "#/components/schemas/User"
     Organisation:
       type: object
-      required: [id, name, slack_notify_resolved, slack_notify_assigned, slack_notify_muted, slack_notify_commented, slack_message_fields, linear_sync_comments]
+      required: [id, name, slack_notify_resolved, slack_notify_assigned, slack_notify_muted, slack_notify_commented, slack_message_fields, linear_sync_comments, linear_poll_interval_seconds]
       properties:
         id:
           type: string
@@ -2364,6 +2364,11 @@ components:
           $ref: "#/components/schemas/SlackMessageFields"
         linear_sync_comments:
           type: boolean
+        linear_poll_interval_seconds:
+          type: integer
+          minimum: 1
+          maximum: 3600
+          description: How often an open issue page rereads that filed Linear ticket. Default 30.
     UpdateOrgRequest:
       type: object
       required: [name]
@@ -2398,6 +2403,11 @@ components:
           $ref: "#/components/schemas/SlackMessageFields"
         linear_sync_comments:
           type: boolean
+        linear_poll_interval_seconds:
+          type: integer
+          minimum: 1
+          maximum: 3600
+          description: Omit to leave the stored interval. How often an open issue page rereads that filed Linear ticket.
     SlackMessageField:
       type: string
       enum: [title, team, service, environment, release, frame, assignee, count, link]

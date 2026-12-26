@@ -925,7 +925,7 @@ export interface components {
         Bootstrap: {
             needs_setup: boolean;
             version: string;
-            /** @description How often an open issue page reloads so Bugdocket can pull that filed issue from Linear. */
+            /** @description How often an open issue page reloads so Bugdocket can pull that filed issue from Linear. Taken from the organisation Linear setting when signed in. Default 30000. */
             linear_poll_interval_ms: number;
             login_email?: string;
             user: components["schemas"]["User"] | null;
@@ -965,6 +965,8 @@ export interface components {
             slack_notify_commented: boolean;
             slack_message_fields: components["schemas"]["SlackMessageFields"];
             linear_sync_comments: boolean;
+            /** @description How often an open issue page rereads that filed Linear ticket. Default 30. */
+            linear_poll_interval_seconds: number;
         };
         UpdateOrgRequest: {
             name: string;
@@ -981,6 +983,8 @@ export interface components {
             /** @description Omit to leave the stored list. Issue id and new/regression heading always post. */
             slack_message_fields?: components["schemas"]["SlackMessageFields"];
             linear_sync_comments?: boolean;
+            /** @description Omit to leave the stored interval. How often an open issue page rereads that filed Linear ticket. */
+            linear_poll_interval_seconds?: number;
         };
         /** @enum {string} */
         SlackMessageField: "title" | "team" | "service" | "environment" | "release" | "frame" | "assignee" | "count" | "link";

@@ -32,9 +32,6 @@ type Server struct {
 	Log       *slog.Logger
 	Slack     *slack.Client
 	Linear    *linear.Client
-	// LinearPollInterval is how often an open issue page reloads, which
-	// pulls that one filed issue from Linear. Zero means 30s.
-	LinearPollInterval time.Duration
 
 	slackOnce  sync.Once
 	outbound   *slack.Sender
@@ -288,7 +285,7 @@ func (s *Server) bootstrap(c *gin.Context) {
 		"needs_setup":             needs,
 		"user":                    nil,
 		"version":                 version.Version,
-		"linear_poll_interval_ms": s.linearPollInterval().Milliseconds(),
+		"linear_poll_interval_ms": s.linearPollInterval(c, "").Milliseconds(),
 	}
 	if needs {
 		email, err := s.Store.SetupLoginEmail(c.Request.Context())
@@ -306,6 +303,7 @@ func (s *Server) bootstrap(c *gin.Context) {
 		return
 	}
 	body["user"] = u
+	body["linear_poll_interval_ms"] = s.linearPollInterval(c, u.OrganisationID).Milliseconds()
 	writeJSON(c, http.StatusOK, body)
 }
 

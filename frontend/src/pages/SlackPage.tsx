@@ -55,6 +55,7 @@ export function SlackPage() {
         slack_notify_commented: notifyCommented,
         slack_message_fields: messageFields,
         linear_sync_comments: org.data!.linear_sync_comments,
+        linear_poll_interval_seconds: org.data!.linear_poll_interval_seconds,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['org'] })
