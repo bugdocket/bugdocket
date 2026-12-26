@@ -85,7 +85,10 @@ export function LinearPage() {
               }}
               placeholder="lin_api_…"
             />
-            <p className="text-xs text-muted-foreground">Personal API key from Linear settings.</p>
+            <p className="text-xs text-muted-foreground">
+              Personal API key from Linear settings. After an issue is filed, the owner and the done state stay in
+              sync with Linear. People match by email.
+            </p>
           </Field>
           <Field label="Default Linear team">
             <SelectBox

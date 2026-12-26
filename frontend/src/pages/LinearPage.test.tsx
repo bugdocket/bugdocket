@@ -74,6 +74,8 @@ describe('LinearPage', () => {
   it('lets you show and hide the Linear API key', async () => {
     render(wrap(<LinearPage />))
     expect(await screen.findByRole('heading', { name: 'Linear' })).toBeInTheDocument()
+    expect(screen.getByText(/owner and the done state stay in sync/)).toBeInTheDocument()
+    expect(screen.getByText(/People match by email/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Integrations' })).toHaveAttribute('href', '/settings/integrations')
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(navigate).toHaveBeenCalledWith({ to: '/settings/integrations' })
