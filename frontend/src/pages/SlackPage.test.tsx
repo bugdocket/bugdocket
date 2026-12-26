@@ -15,6 +15,7 @@ vi.mock('@/lib/api', () => ({
   api: {
     org: vi.fn(),
     updateOrg: vi.fn(),
+    previewSlackChannels: vi.fn(),
   },
 }))
 
@@ -46,6 +47,10 @@ describe('SlackPage', () => {
       linear_team_id: 'eng',
       linear_team_name: 'Engineering',
     })
+    vi.mocked(api.previewSlackChannels).mockResolvedValue([
+      { id: 'C1', name: 'alerts' },
+      { id: 'C2', name: 'app-alerts' },
+    ])
     vi.mocked(api.updateOrg).mockResolvedValue({
       id: 'o1',
       name: 'Bezos',
@@ -134,6 +139,37 @@ describe('SlackPage', () => {
         }),
       ),
     )
+  })
+
+  it('suggests Slack channels from a pasted bot token', async () => {
+    render(wrap(<SlackPage />))
+    const token = await screen.findByPlaceholderText('xoxb-…')
+    fireEvent.change(token, { target: { value: 'not-a-bot-token' } })
+    expect(api.previewSlackChannels).not.toHaveBeenCalled()
+    fireEvent.change(token, { target: { value: 'xoxb-secret' } })
+    await waitFor(() => expect(api.previewSlackChannels).toHaveBeenCalledWith('xoxb-secret'))
+    await waitFor(() => expect(document.querySelector('#slack-default-channels option[value="#alerts"]')).toBeTruthy())
+    expect(document.querySelector('#slack-default-channels option[value="#app-alerts"]')).toBeTruthy()
+    fireEvent.change(screen.getByPlaceholderText('C… or #alerts'), { target: { value: '#alerts' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(api.updateOrg).toHaveBeenCalledWith(
+        expect.objectContaining({
+          slack_bot_token: 'xoxb-secret',
+          slack_channel_id: '#alerts',
+        }),
+      ),
+    )
+  })
+
+  it('keeps the channel field usable when Slack rejects the pasted token', async () => {
+    vi.mocked(api.previewSlackChannels).mockRejectedValue(new Error('Slack rejected the bot token'))
+    render(wrap(<SlackPage />))
+    fireEvent.change(await screen.findByPlaceholderText('xoxb-…'), { target: { value: 'xoxb-bad' } })
+    expect(await screen.findByText('Slack rejected the bot token')).toBeInTheDocument()
+    const channel = screen.getByPlaceholderText('C… or #alerts')
+    fireEvent.change(channel, { target: { value: '#alerts' } })
+    expect(channel).toHaveValue('#alerts')
   })
 
   it('returns to the notifications list after a successful save', async () => {

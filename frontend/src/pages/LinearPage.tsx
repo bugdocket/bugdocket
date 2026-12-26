@@ -7,6 +7,7 @@ import { SettingsBreadcrumb } from '@/components/SettingsBreadcrumb'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { api } from '@/lib/api'
+import { useDebouncedValue } from '@/lib/use-debounced-value'
 
 export function LinearPage() {
   const qc = useQueryClient()
@@ -15,12 +16,11 @@ export function LinearPage() {
   const [linear, setLinear] = useState('')
   const [linearTeam, setLinearTeam] = useState('')
   const [syncComments, setSyncComments] = useState(false)
-  const savedKey = org.data?.linear_api_key ?? ''
-  const keyDirty = linear !== savedKey
+  const lookupKey = useDebouncedValue(linear.trim(), 300)
   const linearTeams = useQuery({
-    queryKey: ['linear-teams'],
-    queryFn: api.linearTeams,
-    enabled: !!savedKey && !keyDirty,
+    queryKey: ['linear-teams', lookupKey],
+    queryFn: () => api.previewLinearTeams(lookupKey),
+    enabled: lookupKey !== '',
   })
 
   useEffect(() => {
@@ -56,6 +56,13 @@ export function LinearPage() {
   if (org.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
   if (!org.data) return <p className="text-sm text-destructive">Could not load organisation.</p>
 
+  const teamsReady = lookupKey !== '' && linear.trim() === lookupKey && linearTeams.isSuccess
+  const teamHelp = linearTeams.error
+    ? linearTeams.error.message
+    : lookupKey !== '' && !teamsReady
+      ? 'Loading Linear teams…'
+      : 'Used when a BugDocket team does not set its own.'
+
   return (
     <>
       <SettingsBreadcrumb crumbs={[{ label: 'Integrations', to: '/settings/integrations' }, { label: 'Linear' }]} />
@@ -69,7 +76,15 @@ export function LinearPage() {
           }}
         >
           <Field label="Linear API key (optional)">
-            <SecretInput secret="Linear API key" value={linear} onChange={setLinear} placeholder="lin_api_…" />
+            <SecretInput
+              secret="Linear API key"
+              value={linear}
+              onChange={(value) => {
+                setLinear(value)
+                if (value.trim() !== linear.trim()) setLinearTeam('')
+              }}
+              placeholder="lin_api_…"
+            />
             <p className="text-xs text-muted-foreground">Personal API key from Linear settings.</p>
           </Field>
           <Field label="Default Linear team">
@@ -77,7 +92,7 @@ export function LinearPage() {
               aria-label="Default Linear team"
               value={linearTeam}
               onValueChange={setLinearTeam}
-              disabled={!savedKey || keyDirty || linearTeams.isLoading}
+              disabled={!teamsReady}
               options={[
                 { value: '', label: 'None' },
                 ...(linearTeams.data ?? []).map((t) => ({ value: t.id, label: t.name })),
@@ -86,11 +101,7 @@ export function LinearPage() {
                   : []),
               ]}
             />
-            <p className="text-xs text-muted-foreground">
-              {keyDirty
-                ? 'Save the key to refresh teams.'
-                : 'Used when a BugDocket team does not set its own.'}
-            </p>
+            <p className="text-xs text-muted-foreground">{teamHelp}</p>
           </Field>
           <Field label="Comments">
             <label className="flex items-start gap-2 text-sm">

@@ -21,6 +21,42 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   )
 }
 
+export function SlackChannelInput({
+  value,
+  onChange,
+  placeholder,
+  disabled,
+  channels,
+  listId,
+}: {
+  value: string
+  onChange: (value: string) => void
+  placeholder?: string
+  disabled?: boolean
+  channels: { id: string; name: string }[]
+  listId: string
+}) {
+  return (
+    <>
+      <Input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        disabled={disabled}
+        autoComplete="off"
+        list={channels.length ? listId : undefined}
+      />
+      {channels.length ? (
+        <datalist id={listId}>
+          {channels.map((ch) => (
+            <option key={ch.id} value={`#${ch.name}`} />
+          ))}
+        </datalist>
+      ) : null}
+    </>
+  )
+}
+
 export function SecretInput({
   value,
   onChange,

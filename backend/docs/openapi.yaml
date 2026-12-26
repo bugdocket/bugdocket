@@ -1539,6 +1539,87 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+    post:
+      tags: [admin]
+      summary: List Linear teams visible to a pasted API key
+      operationId: previewLinearTeams
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [linear_api_key]
+              properties:
+                linear_api_key:
+                  type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LinearTeam"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/slack/channels:
+    get:
+      tags: [admin]
+      summary: List public Slack channels visible to the organisation bot token
+      operationId: slackChannels
+      security: [{ cookieAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SlackChannel"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [admin]
+      summary: List public Slack channels visible to a pasted bot token
+      operationId: previewSlackChannels
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slack_bot_token]
+              properties:
+                slack_bot_token:
+                  type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SlackChannel"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/linear/projects:
     get:
       tags: [admin]
@@ -2947,6 +3028,14 @@ components:
         linear_file:
           type: string
           enum: [ready, pending, unassigned, no_key, no_team, no_mapping]
+    SlackChannel:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
     LinearTeam:
       type: object
       required: [id, name]

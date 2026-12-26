@@ -55,6 +55,7 @@ export type DashboardProject = components['schemas']['DashboardProject']
 export type DashboardAssignee = components['schemas']['DashboardAssignee']
 export type LinearTeam = components['schemas']['LinearTeam']
 export type LinearProject = components['schemas']['LinearProject']
+export type SlackChannel = components['schemas']['SlackChannel']
 export type LinearDraft = components['schemas']['LinearDraft']
 export type CreateLinearIssueRequest = components['schemas']['CreateLinearIssueRequest']
 
@@ -192,6 +193,14 @@ export const api = {
   dashboard: () => req<Dashboard>('/api/dashboard'),
   issueAssignees: (id: string) => req<Person[]>(`/api/issues/${id}/assignees`),
   linearTeams: () => req<LinearTeam[]>('/api/linear/teams'),
+  previewLinearTeams: (linearApiKey: string) =>
+    req<LinearTeam[]>('/api/linear/teams', { method: 'POST', body: JSON.stringify({ linear_api_key: linearApiKey }) }),
+  slackChannels: () => req<SlackChannel[]>('/api/slack/channels'),
+  previewSlackChannels: (slackBotToken: string) =>
+    req<SlackChannel[]>('/api/slack/channels', {
+      method: 'POST',
+      body: JSON.stringify({ slack_bot_token: slackBotToken }),
+    }),
   linearProjects: (linearTeamId: string) =>
     req<LinearProject[]>(`/api/linear/projects?linear_team_id=${encodeURIComponent(linearTeamId)}`),
   issueLinear: (id: string) => req<LinearDraft>(`/api/issues/${encodeURIComponent(id)}/linear`),
