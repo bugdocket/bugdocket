@@ -78,8 +78,7 @@ func run(log *slog.Logger) error {
 	if u := os.Getenv("LINEAR_API_BASE"); u != "" {
 		lin.BaseURL = u
 	}
-	srv := &httpapi.Server{Store: st, PublicURL: publicURL, IngestURL: ingestURL, Frontend: frontend, UIDir: uiDir, Log: log, Slack: cli, Linear: lin}
-	srv.StartLinearPoller(context.Background(), linearPollInterval())
+	srv := &httpapi.Server{Store: st, PublicURL: publicURL, IngestURL: ingestURL, Frontend: frontend, UIDir: uiDir, Log: log, Slack: cli, Linear: lin, LinearPollInterval: linearPollInterval()}
 	public := &http.Server{Addr: listen, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	listeners := []namedListener{{name: "bugdocket api listening", srv: public}}
 	if ingestListen != "" {

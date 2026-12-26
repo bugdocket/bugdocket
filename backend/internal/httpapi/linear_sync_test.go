@@ -173,7 +173,18 @@ func TestLinearOwnerAndStatusSyncAPI(t *testing.T) {
 	}
 
 	fake.setIssue("issue-1", "user-jane", "completed")
-	srv.pollLinearOnce(ctx)
+	listed, err := st.GetIssue(ctx, owner, "APP-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if listed.Status != "open" {
+		t.Fatalf("list/store read pulled Linear: %s", listed.Status)
+	}
+	if code, body := commentJSON(h, cookies, http.MethodGet, "/api/issues/APP-1", ""); code != http.StatusOK {
+		t.Fatalf("load issue: %d %s", code, body)
+	} else if !strings.Contains(body, `"status":"resolved"`) {
+		t.Fatalf("inbound done %s", body)
+	}
 	issue, err = st.GetIssue(ctx, owner, "APP-1")
 	if err != nil {
 		t.Fatal(err)
@@ -186,13 +197,17 @@ func TestLinearOwnerAndStatusSyncAPI(t *testing.T) {
 	}
 
 	updatesAfterInbound := fake.updateCount()
-	srv.pollLinearOnce(ctx)
+	if code, body := commentJSON(h, cookies, http.MethodGet, "/api/issues/APP-1", ""); code != http.StatusOK {
+		t.Fatalf("reload issue: %d %s", code, body)
+	}
 	if fake.updateCount() != updatesAfterInbound {
-		t.Fatal("poll echoed a Linear write")
+		t.Fatal("load echoed a Linear write")
 	}
 
 	fake.setIssue("issue-1", "", "unstarted")
-	srv.pollLinearOnce(ctx)
+	if code, body := commentJSON(h, cookies, http.MethodGet, "/api/issues/APP-1", ""); code != http.StatusOK {
+		t.Fatalf("reload reopen: %d %s", code, body)
+	}
 	issue, err = st.GetIssue(ctx, owner, "APP-1")
 	if err != nil {
 		t.Fatal(err)

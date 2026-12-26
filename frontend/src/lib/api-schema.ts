@@ -925,6 +925,8 @@ export interface components {
         Bootstrap: {
             needs_setup: boolean;
             version: string;
+            /** @description How often an open issue page reloads so Bugdocket can pull that filed issue from Linear. */
+            linear_poll_interval_ms: number;
             login_email?: string;
             user: components["schemas"]["User"] | null;
         };

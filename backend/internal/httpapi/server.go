@@ -32,6 +32,9 @@ type Server struct {
 	Log       *slog.Logger
 	Slack     *slack.Client
 	Linear    *linear.Client
+	// LinearPollInterval is how often an open issue page reloads, which
+	// pulls that one filed issue from Linear. Zero means 30s.
+	LinearPollInterval time.Duration
 
 	slackOnce  sync.Once
 	outbound   *slack.Sender
@@ -281,7 +284,12 @@ func (s *Server) bootstrap(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
-	body := gin.H{"needs_setup": needs, "user": nil, "version": version.Version}
+	body := gin.H{
+		"needs_setup":             needs,
+		"user":                    nil,
+		"version":                 version.Version,
+		"linear_poll_interval_ms": s.linearPollInterval().Milliseconds(),
+	}
 	if needs {
 		email, err := s.Store.SetupLoginEmail(c.Request.Context())
 		if err != nil {
@@ -646,9 +654,21 @@ func (s *Server) issue(c *gin.Context) {
 			writeErr(c, err)
 			return
 		}
+		s.pullLinearIssue(c.Request.Context(), u.OrganisationID, issue.PublicID)
+		issue, err = s.Store.GetIssue(c.Request.Context(), u, issue.PublicID)
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
 		writeJSON(c, http.StatusOK, issue)
 	case "all":
 		detail, err := s.Store.GetIssueDetail(c.Request.Context(), u, c.Param("id"), c.Query("event"))
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
+		s.pullLinearIssue(c.Request.Context(), u.OrganisationID, detail.Issue.PublicID)
+		detail, err = s.Store.GetIssueDetail(c.Request.Context(), u, detail.Issue.PublicID, c.Query("event"))
 		if err != nil {
 			writeErr(c, err)
 			return

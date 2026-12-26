@@ -2270,12 +2270,15 @@ components:
           description: Current account password
     Bootstrap:
       type: object
-      required: [needs_setup, user, version]
+      required: [needs_setup, user, version, linear_poll_interval_ms]
       properties:
         needs_setup:
           type: boolean
         version:
           type: string
+        linear_poll_interval_ms:
+          type: integer
+          description: How often an open issue page reloads so Bugdocket can pull that filed issue from Linear.
         login_email:
           type: string
         user:

@@ -9,7 +9,12 @@ vi.mock('@tanstack/react-router', () => ({
 
 vi.mock('@/lib/api', () => ({
   api: {
-    bootstrap: vi.fn().mockResolvedValue({ needs_setup: false, user: null, version: 'dev' }),
+    bootstrap: vi.fn().mockResolvedValue({
+      needs_setup: false,
+      user: null,
+      version: 'dev',
+      linear_poll_interval_ms: 30_000,
+    }),
     login: vi.fn(),
   },
 }))
@@ -35,6 +40,7 @@ describe('LoginPage', () => {
       needs_setup: false,
       user: null,
       version: 'v0.2.0',
+      linear_poll_interval_ms: 30_000,
     })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(

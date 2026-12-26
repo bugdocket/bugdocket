@@ -27,13 +27,6 @@ type LinearSyncIssue struct {
 	LinearUpdatedAt *time.Time
 }
 
-// LinearPollOrg is an organisation that can poll Linear.
-type LinearPollOrg struct {
-	ID        string
-	APIKey    string
-	PollAfter *time.Time
-}
-
 // LinearSyncForPublicID loads the filed Linear issue for outbound sync.
 func (s *Store) LinearSyncForPublicID(ctx context.Context, orgID, publicID string) (LinearSyncIssue, error) {
 	return s.scanLinearSync(ctx, `
@@ -89,75 +82,12 @@ func (s *Store) scanLinearSync(ctx context.Context, where string, args ...any) (
 	return zero, nil
 }
 
-// ListLinearPollOrgs returns organisations that have a Linear API key.
-func (s *Store) ListLinearPollOrgs(ctx context.Context) ([]LinearPollOrg, error) {
-	rows, err := s.pool.Query(ctx, `
-		SELECT id, linear_api_key, linear_poll_after
-		FROM organisations
-		WHERE linear_api_key IS NOT NULL AND linear_api_key <> ''`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []LinearPollOrg
-	for rows.Next() {
-		var org LinearPollOrg
-		var key string
-		if err := rows.Scan(&org.ID, &key, &org.PollAfter); err != nil {
-			return nil, err
-		}
-		plain, err := s.openSecret(key)
-		if err != nil {
-			return nil, err
-		}
-		org.APIKey = strings.TrimSpace(plain)
-		if org.APIKey == "" {
-			continue
-		}
-		out = append(out, org)
-	}
-	return out, rows.Err()
-}
-
-// ListFiledLinearIDs returns Linear ids for issues that already have a URL.
-func (s *Store) ListFiledLinearIDs(ctx context.Context, orgID string) ([]string, error) {
-	rows, err := s.pool.Query(ctx, `
-		SELECT linear_issue_id FROM issues
-		WHERE organisation_id = $1
-		  AND linear_issue_url IS NOT NULL AND linear_issue_url <> ''
-		  AND linear_issue_id IS NOT NULL AND linear_issue_id <> ''
-		  AND linear_issue_id NOT LIKE 'pending:%'`, orgID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out = append(out, id)
-	}
-	if out == nil {
-		out = []string{}
-	}
-	return out, rows.Err()
-}
-
 // MarkLinearSynced records a successful outbound or inbound sync.
 func (s *Store) MarkLinearSynced(ctx context.Context, issueID string, linearUpdatedAt time.Time) error {
 	now := time.Now().UTC()
 	_, err := s.pool.Exec(ctx, `
 		UPDATE issues SET linear_synced_at = $2, linear_updated_at = $3
 		WHERE id = $1`, issueID, now, linearUpdatedAt.UTC())
-	return err
-}
-
-// SetLinearPollAfter stores the last successful poll cursor for an organisation.
-func (s *Store) SetLinearPollAfter(ctx context.Context, orgID string, at time.Time) error {
-	_, err := s.pool.Exec(ctx, `
-		UPDATE organisations SET linear_poll_after = $2 WHERE id = $1`, orgID, at.UTC())
 	return err
 }
 

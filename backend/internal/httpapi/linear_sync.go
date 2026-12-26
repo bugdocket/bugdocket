@@ -11,24 +11,33 @@ import (
 
 const defaultLinearPoll = 30 * time.Second
 
-// StartLinearPoller polls Linear for filed issues until ctx is cancelled.
-func (s *Server) StartLinearPoller(ctx context.Context, every time.Duration) {
-	if every <= 0 {
-		every = defaultLinearPoll
+func (s *Server) linearPollInterval() time.Duration {
+	if s.LinearPollInterval > 0 {
+		return s.LinearPollInterval
 	}
-	go func() {
-		t := time.NewTicker(every)
-		defer t.Stop()
-		s.pollLinearOnce(ctx)
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				s.pollLinearOnce(ctx)
-			}
-		}
-	}()
+	return defaultLinearPoll
+}
+
+// pullLinearIssue reads one filed Linear issue and applies owner or done
+// changes. Failures are logged; the Bugdocket issue is still returned.
+func (s *Server) pullLinearIssue(ctx context.Context, orgID, publicID string) {
+	if s.Store == nil || strings.TrimSpace(publicID) == "" {
+		return
+	}
+	issue, err := s.Store.LinearSyncForPublicID(ctx, orgID, publicID)
+	if err != nil || issue.LinearIssueURL == "" || issue.LinearIssueID == "" || issue.APIKey == "" {
+		return
+	}
+	linearCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	snaps, err := s.linearAPI().IssuesByIDs(linearCtx, issue.APIKey, []string{issue.LinearIssueID}, nil)
+	if err != nil {
+		s.log().Warn("linear pull failed", "err", err, "issue", publicID)
+		return
+	}
+	if len(snaps) == 1 {
+		s.applyLinearSnapshot(ctx, orgID, snaps[0])
+	}
 }
 
 func (s *Server) pushLinearIssue(ctx context.Context, orgID, publicID string) {
@@ -93,48 +102,6 @@ func (s *Server) writeLinearIssue(ctx context.Context, issue store.LinearSyncIss
 		return err
 	}
 	return s.Store.MarkLinearSynced(ctx, issue.ID, updated.UpdatedAt)
-}
-
-func (s *Server) pollLinearOnce(ctx context.Context) {
-	if s.Store == nil {
-		return
-	}
-	orgs, err := s.Store.ListLinearPollOrgs(ctx)
-	if err != nil {
-		s.log().Warn("linear poll orgs failed", "err", err)
-		return
-	}
-	for _, org := range orgs {
-		s.pollLinearOrg(ctx, org)
-	}
-}
-
-func (s *Server) pollLinearOrg(ctx context.Context, org store.LinearPollOrg) {
-	ids, err := s.Store.ListFiledLinearIDs(ctx, org.ID)
-	if err != nil {
-		s.log().Warn("linear poll ids failed", "err", err, "org", org.ID)
-		return
-	}
-	if len(ids) == 0 {
-		return
-	}
-	started := time.Now().UTC()
-	since := org.PollAfter
-	if since != nil {
-		overlap := since.Add(-time.Second)
-		since = &overlap
-	}
-	snaps, err := s.linearAPI().IssuesByIDs(ctx, org.APIKey, ids, since)
-	if err != nil {
-		s.log().Warn("linear poll failed", "err", err, "org", org.ID)
-		return
-	}
-	for _, snap := range snaps {
-		s.applyLinearSnapshot(ctx, org.ID, snap)
-	}
-	if err := s.Store.SetLinearPollAfter(ctx, org.ID, started); err != nil {
-		s.log().Warn("linear poll cursor failed", "err", err, "org", org.ID)
-	}
 }
 
 func (s *Server) applyLinearSnapshot(ctx context.Context, orgID string, snap linear.IssueSnapshot) {
