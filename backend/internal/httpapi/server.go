@@ -33,8 +33,9 @@ type Server struct {
 	Slack     *slack.Client
 	Linear    *linear.Client
 
-	slackOnce sync.Once
-	outbound  *slack.Sender
+	slackOnce  sync.Once
+	outbound   *slack.Sender
+	linearBusy sync.Map
 }
 
 func (s *Server) slackBot() *slack.Client {
@@ -853,6 +854,9 @@ func (s *Server) patchIssues(c *gin.Context) {
 	for _, job := range jobs {
 		s.notifySlack(job)
 	}
+	if linearPatchNeedsSync(patch) {
+		s.pushLinearIssues(c.Request.Context(), u.OrganisationID, body.IDs)
+	}
 	writeJSON(c, http.StatusOK, result)
 }
 
@@ -877,6 +881,9 @@ func (s *Server) patchIssue(c *gin.Context) {
 	}
 	for _, job := range jobs {
 		s.notifySlack(job)
+	}
+	if linearPatchNeedsSync(patch) {
+		s.pushLinearIssue(c.Request.Context(), u.OrganisationID, issue.PublicID)
 	}
 	writeJSON(c, http.StatusOK, issue)
 }
