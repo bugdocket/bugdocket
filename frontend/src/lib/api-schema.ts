@@ -587,7 +587,8 @@ export interface paths {
         /** List Linear teams visible to the organisation API key */
         get: operations["linearTeams"];
         put?: never;
-        post?: never;
+        /** List Linear teams visible to a pasted API key */
+        post: operations["previewLinearTeams"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3147,6 +3148,35 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinearTeam"][];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    previewLinearTeams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    linear_api_key: string;
+                };
+            };
+        };
         responses: {
             /** @description OK */
             200: {

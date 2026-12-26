@@ -141,6 +141,7 @@ func (s *Server) Handler() http.Handler {
 	r.GET("/api/issues/:id/linear", s.issueLinear)
 	r.POST("/api/issues/:id/linear", s.createLinearIssue)
 	r.GET("/api/linear/teams", s.linearTeams)
+	r.POST("/api/linear/teams", s.previewLinearTeams)
 	r.GET("/api/linear/projects", s.linearProjects)
 	r.GET("/api/issues/:id", s.issue)
 	r.PATCH("/api/issues/:id", s.patchIssue)

@@ -31,6 +31,28 @@ func (s *Server) linearTeams(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
+	s.writeLinearTeams(c, key)
+}
+
+func (s *Server) previewLinearTeams(c *gin.Context) {
+	if _, ok := s.requireOwner(c); !ok {
+		return
+	}
+	var body struct {
+		LinearAPIKey string `json:"linear_api_key"`
+	}
+	if !bindJSON(c, &body) {
+		return
+	}
+	key := strings.TrimSpace(body.LinearAPIKey)
+	if key == "" {
+		writeErr(c, fmt.Errorf("%w: Linear API key required", store.ErrBadRequest))
+		return
+	}
+	s.writeLinearTeams(c, key)
+}
+
+func (s *Server) writeLinearTeams(c *gin.Context, key string) {
 	teams, err := s.linearAPI().Teams(c.Request.Context(), key)
 	if err != nil {
 		writeErr(c, linearErr(err))

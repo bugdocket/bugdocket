@@ -192,6 +192,8 @@ export const api = {
   dashboard: () => req<Dashboard>('/api/dashboard'),
   issueAssignees: (id: string) => req<Person[]>(`/api/issues/${id}/assignees`),
   linearTeams: () => req<LinearTeam[]>('/api/linear/teams'),
+  previewLinearTeams: (linearApiKey: string) =>
+    req<LinearTeam[]>('/api/linear/teams', { method: 'POST', body: JSON.stringify({ linear_api_key: linearApiKey }) }),
   linearProjects: (linearTeamId: string) =>
     req<LinearProject[]>(`/api/linear/projects?linear_team_id=${encodeURIComponent(linearTeamId)}`),
   issueLinear: (id: string) => req<LinearDraft>(`/api/issues/${encodeURIComponent(id)}/linear`),

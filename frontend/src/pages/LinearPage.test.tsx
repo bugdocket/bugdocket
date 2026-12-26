@@ -16,6 +16,7 @@ vi.mock('@/lib/api', () => ({
     org: vi.fn(),
     updateOrg: vi.fn(),
     linearTeams: vi.fn(),
+    previewLinearTeams: vi.fn(),
   },
 }))
 
@@ -47,7 +48,7 @@ describe('LinearPage', () => {
       linear_team_id: null,
       linear_team_name: null,
     })
-    vi.mocked(api.linearTeams).mockResolvedValue([
+    vi.mocked(api.previewLinearTeams).mockResolvedValue([
       { id: 'eng', name: 'Engineering' },
       { id: 'plat', name: 'Platform' },
     ])
@@ -85,14 +86,21 @@ describe('LinearPage', () => {
     expect(linear).toHaveAttribute('type', 'password')
   })
 
-  it('keeps the default Linear team disabled until a key is saved', async () => {
+  it('keeps the default Linear team disabled until a key is pasted', async () => {
     render(wrap(<LinearPage />))
     const team = await screen.findByRole('combobox', { name: 'Default Linear team' })
     expect(team).toBeDisabled()
-    expect(api.linearTeams).not.toHaveBeenCalled()
+    expect(api.previewLinearTeams).not.toHaveBeenCalled()
   })
 
-  it('asks for a save before refreshing teams after the key changes', async () => {
+  it('loads Linear teams from a pasted key before save', async () => {
+    render(wrap(<LinearPage />))
+    fireEvent.change(await screen.findByPlaceholderText('lin_api_…'), { target: { value: 'lin_api_secret' } })
+    await waitFor(() => expect(api.previewLinearTeams).toHaveBeenCalledWith('lin_api_secret'))
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Default Linear team' })).toBeEnabled())
+  })
+
+  it('reloads teams from a changed key before save', async () => {
     vi.mocked(api.org).mockResolvedValue({
       id: 'o1',
       name: 'Bezos',
@@ -115,7 +123,8 @@ describe('LinearPage', () => {
     expect(team).toHaveTextContent('Engineering')
     fireEvent.change(screen.getByPlaceholderText('lin_api_…'), { target: { value: 'lin_api_new' } })
     expect(team).toBeDisabled()
-    expect(screen.getByText('Save the key to refresh teams.')).toBeInTheDocument()
+    await waitFor(() => expect(api.previewLinearTeams).toHaveBeenCalledWith('lin_api_new'))
+    await waitFor(() => expect(team).toBeEnabled())
   })
 
   it('keeps the organisation name, default project, and Slack when Linear is saved', async () => {
