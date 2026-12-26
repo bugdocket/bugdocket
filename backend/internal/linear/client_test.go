@@ -115,6 +115,99 @@ func TestCreateIssueOmitsPriorityAndState(t *testing.T) {
 	}
 }
 
+func TestCreateIssueSendsAssigneeAndStateWhenSet(t *testing.T) {
+	var got map[string]any
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Errorf("body: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{"issueCreate":{"success":true,"issue":{"id":"iss_1","identifier":"ENG-1","url":"https://linear.app/e2e/issue/ENG-1/title","updatedAt":"2026-01-02T00:00:00Z"}}}}`))
+	}))
+	t.Cleanup(ts.Close)
+	c := New()
+	c.BaseURL = ts.URL
+	c.HTTP = ts.Client()
+	if _, err := c.CreateIssue(context.Background(), "lin_api_e2e", CreateInput{
+		Title: "APP-1 boom", Description: "hello", TeamID: "eng", ProjectID: "bill",
+		AssigneeID: "user-1", StateID: "done",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	vars := got["variables"].(map[string]any)["input"].(map[string]any)
+	if vars["assigneeId"] != "user-1" || vars["stateId"] != "done" {
+		t.Fatalf("input %#v", vars)
+	}
+}
+
+func TestUpdateIssuePostsAssigneeAndState(t *testing.T) {
+	var got map[string]any
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Errorf("body: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{"issueUpdate":{"success":true,"issue":{"id":"iss_1","updatedAt":"2026-01-02T00:00:00Z","assignee":{"id":"user-1","name":"Mara","email":"mara@example.com"},"state":{"id":"done","type":"completed"}}}}}`))
+	}))
+	t.Cleanup(ts.Close)
+	c := New()
+	c.BaseURL = ts.URL
+	c.HTTP = ts.Client()
+	assignee := "user-1"
+	out, err := c.UpdateIssue(context.Background(), "lin_api_e2e", "iss_1", UpdateInput{AssigneeID: &assignee, StateID: "done"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.ID != "iss_1" || out.State == nil || out.State.Type != "completed" {
+		t.Fatalf("updated %+v", out)
+	}
+	input := got["variables"].(map[string]any)["input"].(map[string]any)
+	if input["assigneeId"] != "user-1" || input["stateId"] != "done" {
+		t.Fatalf("input %#v", input)
+	}
+}
+
+func TestUsersAndTeamStatesAndIssuesByIDs(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		if err := json.Unmarshal(raw, &body); err != nil {
+			t.Errorf("body: %v", err)
+		}
+		query, _ := body["query"].(string)
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.Contains(query, "users("):
+			_, _ = w.Write([]byte(`{"data":{"users":{"nodes":[{"id":"user-1","name":"Mara","email":"mara@example.com"}],"pageInfo":{"hasNextPage":false}}}}`))
+		case strings.Contains(query, "states"):
+			_, _ = w.Write([]byte(`{"data":{"team":{"id":"eng","states":{"nodes":[{"id":"todo","name":"Todo","type":"unstarted"},{"id":"done","name":"Done","type":"completed"}]}}}}`))
+		case strings.Contains(query, "issues("):
+			_, _ = w.Write([]byte(`{"data":{"issues":{"nodes":[{"id":"iss_1","updatedAt":"2026-01-02T00:00:00Z","assignee":{"id":"user-1","email":"mara@example.com"},"state":{"id":"done","type":"completed"}}],"pageInfo":{"hasNextPage":false}}}}`))
+		default:
+			t.Errorf("unexpected query %s", query)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	t.Cleanup(ts.Close)
+	c := New()
+	c.BaseURL = ts.URL
+	c.HTTP = ts.Client()
+	users, err := c.Users(context.Background(), "lin_api_e2e")
+	if err != nil || len(users) != 1 || users[0].Email != "mara@example.com" {
+		t.Fatalf("users %+v %v", users, err)
+	}
+	states, err := c.TeamStates(context.Background(), "lin_api_e2e", "eng")
+	if err != nil || len(states) != 2 || states[1].Type != "completed" {
+		t.Fatalf("states %+v %v", states, err)
+	}
+	issues, err := c.IssuesByIDs(context.Background(), "lin_api_e2e", []string{"iss_1"}, nil)
+	if err != nil || len(issues) != 1 || issues[0].State == nil || issues[0].State.Type != "completed" {
+		t.Fatalf("issues %+v %v", issues, err)
+	}
+}
+
 func TestCreateCommentPostsIssueAndBody(t *testing.T) {
 	var got map[string]any
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
