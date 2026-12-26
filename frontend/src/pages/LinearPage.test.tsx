@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LinearPage } from './LinearPage'
@@ -98,6 +99,36 @@ describe('LinearPage', () => {
     fireEvent.change(await screen.findByPlaceholderText('lin_api_…'), { target: { value: 'lin_api_secret' } })
     await waitFor(() => expect(api.previewLinearTeams).toHaveBeenCalledWith('lin_api_secret'))
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Default Linear team' })).toBeEnabled())
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('combobox', { name: 'Default Linear team' }))
+    expect(await screen.findByRole('option', { name: 'Engineering' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Platform' })).toBeInTheDocument()
+  })
+
+  it('saves a team chosen from the pasted key', async () => {
+    render(wrap(<LinearPage />))
+    fireEvent.change(await screen.findByPlaceholderText('lin_api_…'), { target: { value: 'lin_api_secret' } })
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Default Linear team' })).toBeEnabled())
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('combobox', { name: 'Default Linear team' }))
+    await user.click(await screen.findByRole('option', { name: 'Engineering' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(api.updateOrg).toHaveBeenCalledWith(
+        expect.objectContaining({
+          linear_api_key: 'lin_api_secret',
+          linear_team_id: 'eng',
+        }),
+      ),
+    )
+  })
+
+  it('keeps the team list disabled when Linear rejects the pasted key', async () => {
+    vi.mocked(api.previewLinearTeams).mockRejectedValue(new Error('Linear rejected the API key'))
+    render(wrap(<LinearPage />))
+    fireEvent.change(await screen.findByPlaceholderText('lin_api_…'), { target: { value: 'lin_api_nope' } })
+    expect(await screen.findByText('Linear rejected the API key')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Default Linear team' })).toBeDisabled()
   })
 
   it('reloads teams from a changed key before save', async () => {

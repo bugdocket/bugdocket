@@ -62,6 +62,30 @@ func TestPreviewLinearTeamsUsesPastedKey(t *testing.T) {
 	if code != http.StatusBadRequest || !strings.Contains(body, "add Linear under Integrations first") {
 		t.Fatalf("saved key missing: %d %s", code, body)
 	}
+
+	code, body = groupingJSON(t, handler, http.MethodPost, "/api/linear/teams", cookie, map[string]any{
+		"linear_api_key": "  ",
+	})
+	if code != http.StatusBadRequest || !strings.Contains(body, "Linear API key required") {
+		t.Fatalf("empty key: %d %s", code, body)
+	}
+
+	member := inviteMemberCookie(t, handler, st, mustOwner(t, st))
+	code, body = groupingJSON(t, handler, http.MethodPost, "/api/linear/teams", member, map[string]any{
+		"linear_api_key": "lin_api_preview",
+	})
+	if code != http.StatusForbidden {
+		t.Fatalf("member preview: %d %s", code, body)
+	}
+}
+
+func mustOwner(t *testing.T, st *store.Store) store.User {
+	t.Helper()
+	user, _, err := st.Login(t.Context(), store.AdminEmail, "password12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return user
 }
 
 func TestPreviewSlackChannelsUsesPastedToken(t *testing.T) {
@@ -117,5 +141,34 @@ func TestPreviewSlackChannelsUsesPastedToken(t *testing.T) {
 	code, body = groupingJSON(t, handler, http.MethodGet, "/api/slack/channels", cookie, nil)
 	if code != http.StatusBadRequest || !strings.Contains(body, "add Slack under Notifications first") {
 		t.Fatalf("saved token missing: %d %s", code, body)
+	}
+
+	code, body = groupingJSON(t, handler, http.MethodPost, "/api/slack/channels", cookie, map[string]any{
+		"slack_bot_token": "",
+	})
+	if code != http.StatusBadRequest || !strings.Contains(body, "Slack bot token required") {
+		t.Fatalf("empty token: %d %s", code, body)
+	}
+
+	owner := mustOwner(t, st)
+	org, err := st.GetOrg(t.Context(), owner.OrganisationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := "xoxb-preview"
+	if _, err := st.UpdateOrg(t.Context(), org.ID, org.Name, org.DefaultProjectID, org.LinearAPIKey, org.LinearTeamID, org.LinearTeamName, &token, org.SlackChannelID, org.SlackNotifyResolved, org.SlackNotifyAssigned, org.SlackNotifyMuted, org.SlackNotifyCommented, org.LinearSyncComments, org.SlackMessageFields); err != nil {
+		t.Fatal(err)
+	}
+	code, body = groupingJSON(t, handler, http.MethodGet, "/api/slack/channels", cookie, nil)
+	if code != http.StatusOK || !strings.Contains(body, `"name":"alerts"`) {
+		t.Fatalf("saved token list: %d %s", code, body)
+	}
+
+	member := inviteMemberCookie(t, handler, st, owner)
+	code, body = groupingJSON(t, handler, http.MethodPost, "/api/slack/channels", member, map[string]any{
+		"slack_bot_token": "xoxb-preview",
+	})
+	if code != http.StatusForbidden {
+		t.Fatalf("member preview: %d %s", code, body)
 	}
 }
