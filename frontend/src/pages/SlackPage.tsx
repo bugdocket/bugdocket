@@ -2,14 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { CircleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Field, SecretInput } from '@/components/Field'
+import { Field, SecretInput, SlackChannelInput } from '@/components/Field'
 import { SettingsBreadcrumb } from '@/components/SettingsBreadcrumb'
 import { SlackMessageFields } from '@/components/SlackMessageFields'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { defaultSlackMessageFields, type SlackMessageField } from '@/lib/slack-message-fields'
+import { useDebouncedValue } from '@/lib/use-debounced-value'
 
 export function SlackPage() {
   const qc = useQueryClient()
@@ -22,6 +22,12 @@ export function SlackPage() {
   const [notifyMuted, setNotifyMuted] = useState(false)
   const [notifyCommented, setNotifyCommented] = useState(false)
   const [messageFields, setMessageFields] = useState<SlackMessageField[]>(defaultSlackMessageFields)
+  const lookupToken = useDebouncedValue(slack.trim(), 300)
+  const channels = useQuery({
+    queryKey: ['slack-channels', lookupToken],
+    queryFn: () => api.previewSlackChannels(lookupToken),
+    enabled: lookupToken.startsWith('xoxb-'),
+  })
 
   useEffect(() => {
     if (!org.data) return
@@ -83,9 +89,17 @@ export function SlackPage() {
           </p>
         </Field>
         <Field label="Default Slack channel (optional)">
-          <Input value={slackChannel} onChange={(e) => setSlackChannel(e.target.value)} placeholder="C… or #alerts" />
+          <SlackChannelInput
+            value={slackChannel}
+            onChange={setSlackChannel}
+            placeholder="C… or #alerts"
+            channels={channels.data ?? []}
+            listId="slack-default-channels"
+          />
           <p className="text-xs text-muted-foreground">
-            Used when a project does not set its own channel. Channel id or #name.
+            {channels.error
+              ? channels.error.message
+              : 'Used when a project does not set its own channel. Pick a listed channel, or type an id or #name.'}
           </p>
         </Field>
         <Field label="Also notify">

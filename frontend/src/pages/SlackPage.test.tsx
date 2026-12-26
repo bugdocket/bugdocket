@@ -15,6 +15,7 @@ vi.mock('@/lib/api', () => ({
   api: {
     org: vi.fn(),
     updateOrg: vi.fn(),
+    previewSlackChannels: vi.fn(),
   },
 }))
 
@@ -46,6 +47,10 @@ describe('SlackPage', () => {
       linear_team_id: 'eng',
       linear_team_name: 'Engineering',
     })
+    vi.mocked(api.previewSlackChannels).mockResolvedValue([
+      { id: 'C1', name: 'alerts' },
+      { id: 'C2', name: 'app-alerts' },
+    ])
     vi.mocked(api.updateOrg).mockResolvedValue({
       id: 'o1',
       name: 'Bezos',
@@ -134,6 +139,13 @@ describe('SlackPage', () => {
         }),
       ),
     )
+  })
+
+  it('suggests Slack channels from a pasted bot token', async () => {
+    render(wrap(<SlackPage />))
+    fireEvent.change(await screen.findByPlaceholderText('xoxb-…'), { target: { value: 'xoxb-secret' } })
+    await waitFor(() => expect(api.previewSlackChannels).toHaveBeenCalledWith('xoxb-secret'))
+    await waitFor(() => expect(document.querySelector('#slack-default-channels option[value="#alerts"]')).toBeTruthy())
   })
 
   it('returns to the notifications list after a successful save', async () => {

@@ -595,6 +595,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/slack/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List public Slack channels visible to the organisation bot token */
+        get: operations["slackChannels"];
+        put?: never;
+        /** List public Slack channels visible to a pasted bot token */
+        post: operations["previewSlackChannels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/linear/projects": {
         parameters: {
             query?: never;
@@ -1253,6 +1271,10 @@ export interface components {
             linear_issue_url?: string | null;
             /** @enum {string} */
             linear_file: "ready" | "pending" | "unassigned" | "no_key" | "no_team" | "no_mapping";
+        };
+        SlackChannel: {
+            id: string;
+            name: string;
         };
         LinearTeam: {
             id: string;
@@ -3185,6 +3207,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinearTeam"][];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    slackChannels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackChannel"][];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    previewSlackChannels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    slack_bot_token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackChannel"][];
                 };
             };
             400: components["responses"]["Error"];

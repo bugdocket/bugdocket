@@ -143,6 +143,8 @@ func (s *Server) Handler() http.Handler {
 	r.GET("/api/linear/teams", s.linearTeams)
 	r.POST("/api/linear/teams", s.previewLinearTeams)
 	r.GET("/api/linear/projects", s.linearProjects)
+	r.GET("/api/slack/channels", s.slackChannels)
+	r.POST("/api/slack/channels", s.previewSlackChannels)
 	r.GET("/api/issues/:id", s.issue)
 	r.PATCH("/api/issues/:id", s.patchIssue)
 	r.DELETE("/api/issues/:id", s.deleteIssue)
