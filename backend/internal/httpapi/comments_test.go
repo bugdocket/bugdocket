@@ -315,7 +315,7 @@ func TestIssueCommentSyncAPI(t *testing.T) {
 	cmt := linearComments[0]
 	linearMu.Unlock()
 	raw, _ := json.Marshal(cmt)
-	if !strings.Contains(string(raw), "From Bugdocket") || !strings.Contains(string(raw), "Looked at the stack") || !strings.Contains(string(raw), "iss_1") {
+	if !strings.Contains(string(raw), "From Owner (admin@bugdocket) via Bugdocket") || !strings.Contains(string(raw), "Looked at the stack") || !strings.Contains(string(raw), "iss_1") {
 		t.Fatalf("linear comment %s", raw)
 	}
 
@@ -352,7 +352,7 @@ func TestIssueCommentSyncAPI(t *testing.T) {
 	updated := linearComments[1]
 	linearMu.Unlock()
 	raw, _ = json.Marshal(updated)
-	if !strings.Contains(string(raw), "commentUpdate") || !strings.Contains(string(raw), "cmt_1") || !strings.Contains(string(raw), "Looked again") {
+	if !strings.Contains(string(raw), "commentUpdate") || !strings.Contains(string(raw), "cmt_1") || !strings.Contains(string(raw), "Looked again") || !strings.Contains(string(raw), "From Owner (admin@bugdocket) via Bugdocket") {
 		t.Fatalf("linear update %s", raw)
 	}
 }

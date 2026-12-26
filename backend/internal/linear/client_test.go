@@ -222,7 +222,7 @@ func TestCreateCommentPostsIssueAndBody(t *testing.T) {
 	c := New()
 	c.BaseURL = ts.URL
 	c.HTTP = ts.Client()
-	id, err := c.CreateComment(context.Background(), "lin_api_e2e", "iss_1", "From Bugdocket · Ada\n\nLooked at the stack")
+	id, err := c.CreateComment(context.Background(), "lin_api_e2e", "iss_1", "From Ada (ada@example.com) via Bugdocket\n\nLooked at the stack")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func TestCreateCommentPostsIssueAndBody(t *testing.T) {
 		t.Fatalf("id %q", id)
 	}
 	vars := got["variables"].(map[string]any)["input"].(map[string]any)
-	if vars["issueId"] != "iss_1" || !strings.Contains(vars["body"].(string), "From Bugdocket") {
+	if vars["issueId"] != "iss_1" || !strings.Contains(vars["body"].(string), "via Bugdocket") {
 		t.Fatalf("input %#v", vars)
 	}
 }
@@ -249,7 +249,7 @@ func TestUpdateCommentPostsIDAndBody(t *testing.T) {
 	c := New()
 	c.BaseURL = ts.URL
 	c.HTTP = ts.Client()
-	if err := c.UpdateComment(context.Background(), "lin_api_e2e", "cmt_1", "From Bugdocket · Ada\n\nLooked again"); err != nil {
+	if err := c.UpdateComment(context.Background(), "lin_api_e2e", "cmt_1", "From Ada (ada@example.com) via Bugdocket\n\nLooked again"); err != nil {
 		t.Fatal(err)
 	}
 	vars := got["variables"].(map[string]any)

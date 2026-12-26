@@ -117,8 +117,9 @@ export function LinearPage() {
               <span>Copy comments to Linear</span>
             </label>
             <p className="text-xs text-muted-foreground">
-              Off unless you turn it on. A project can override this. The Linear comment says it came from
-              Bugdocket. An edit updates that Linear comment. Nothing is posted until that issue has been filed.
+              Off unless you turn it on. A project can override this. The Linear comment is attributed as From
+              name (email) via Bugdocket. An edit updates that Linear comment. Nothing is posted until that issue
+              has been filed.
             </p>
           </Field>
           {save.error ? (
