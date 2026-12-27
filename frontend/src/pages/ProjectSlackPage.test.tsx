@@ -60,6 +60,7 @@ describe('ProjectSlackPage', () => {
     vi.mocked(api.bootstrap).mockResolvedValue({
       needs_setup: false,
       version: 'dev',
+      linear_poll_interval_ms: 30_000,
       user: {
         id: 'u1',
         organisation_id: 'o1',
@@ -82,6 +83,7 @@ describe('ProjectSlackPage', () => {
       slack_notify_commented: false,
       slack_message_fields: ['title', 'team', 'count'],
       linear_sync_comments: false,
+      linear_poll_interval_seconds: 30,
       linear_api_key: null,
       linear_team_id: null,
       linear_team_name: null,
@@ -126,6 +128,7 @@ describe('ProjectSlackPage', () => {
       slack_notify_commented: false,
       slack_message_fields: ['title', 'team', 'count'],
       linear_sync_comments: false,
+      linear_poll_interval_seconds: 30,
       linear_api_key: null,
       linear_team_id: null,
       linear_team_name: null,

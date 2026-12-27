@@ -49,6 +49,15 @@ describe('historyLabel', () => {
   it('labels a comment', () => {
     expect(historyLabel(entry('commented'))).toBe('Comment')
   })
+
+  it('names Linear as the source of an inbound change', () => {
+    expect(historyLabel(entry('resolved', { source: 'linear' }))).toBe('Resolved from Linear')
+    expect(historyLabel(entry('unresolved', { source: 'linear' }))).toBe('Reopened from Linear')
+    expect(historyLabel(entry('unassigned', { source: 'linear' }))).toBe('Unassigned from Linear')
+    expect(historyLabel(entry('assigned', { source: 'linear', assignee_name: 'Jane' }))).toBe(
+      'Assigned to Jane from Linear',
+    )
+  })
 })
 
 describe('HistoryList comments', () => {

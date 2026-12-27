@@ -26,8 +26,11 @@ type ingestKeyRow struct {
 
 // IngestResult is the ingest outcome: the stored event id and an optional Slack job.
 type IngestResult struct {
-	EventID string
-	Notify  *slack.NotifyJob
+	EventID        string
+	Notify         *slack.NotifyJob
+	PublicID       string
+	OrganisationID string
+	Regressed      bool
 }
 
 // Ingest authenticates the DSN, routes the event, and upserts the issue.
@@ -80,10 +83,14 @@ func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey stri
 		return IngestResult{}, wrap("ingest", err)
 	}
 	job, err := s.slackNotifyJob(ctx, up, parsed)
+	publicID, orgID, idErr := s.IssuePublicID(ctx, up.ID)
 	if err != nil {
-		return IngestResult{EventID: id}, nil
+		return IngestResult{EventID: id, PublicID: publicID, OrganisationID: key.OrganisationID, Regressed: up.Regressed}, nil
 	}
-	return IngestResult{EventID: id, Notify: job}, nil
+	if idErr != nil {
+		return IngestResult{EventID: id, Notify: job, OrganisationID: key.OrganisationID, Regressed: up.Regressed}, nil
+	}
+	return IngestResult{EventID: id, Notify: job, PublicID: publicID, OrganisationID: orgID, Regressed: up.Regressed}, nil
 }
 
 // recordIngestHistory writes first_seen, regression, and mute-expiry rows for one ingest.

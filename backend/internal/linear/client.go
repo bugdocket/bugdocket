@@ -1,6 +1,6 @@
-// Package linear calls the Linear GraphQL API to list teams and projects,
-// to create one issue, and to add or edit a comment. Priority and workflow
-// state are omitted so Linear applies its own defaults.
+// Package linear calls the Linear GraphQL API to list teams, projects, users,
+// and workflow states, to create or update one issue, and to add or edit a
+// comment. Priority is omitted so Linear applies its own default.
 package linear
 
 import (
@@ -36,17 +36,54 @@ type Project struct {
 
 // CreatedIssue is the issue Linear returned from issueCreate.
 type CreatedIssue struct {
-	ID         string `json:"id"`
-	Identifier string `json:"identifier"`
-	URL        string `json:"url"`
+	ID         string    `json:"id"`
+	Identifier string    `json:"identifier"`
+	URL        string    `json:"url"`
+	UpdatedAt  time.Time `json:"updatedAt"`
 }
 
-// CreateInput is the issue bugdocket sends. Priority and state are not set.
+// CreateInput is the issue bugdocket sends. Priority is not set.
+// AssigneeID and StateID are omitted when empty so Linear keeps its defaults.
 type CreateInput struct {
 	Title       string
 	Description string
 	TeamID      string
 	ProjectID   string
+	AssigneeID  string
+	StateID     string
+}
+
+// User is a Linear user the API key can see.
+type User struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+// WorkflowState is one status on a Linear team.
+type WorkflowState struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// IssueSnapshot is the owner and workflow state of one Linear issue.
+type IssueSnapshot struct {
+	ID        string    `json:"id"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Assignee  *User     `json:"assignee"`
+	State     *struct {
+		ID   string `json:"id"`
+		Type string `json:"type"`
+	} `json:"state"`
+}
+
+// UpdateInput is a partial issueUpdate. Nil AssigneeID leaves the assignee.
+// ClearAssignee sends null. Empty StateID leaves the workflow state.
+type UpdateInput struct {
+	AssigneeID    *string
+	ClearAssignee bool
+	StateID       string
 }
 
 // New returns a Client with a 15s timeout, talking to api.linear.app.
@@ -180,7 +217,7 @@ func cursorVars(after *string) map[string]any {
 	return map[string]any{"after": *after}
 }
 
-// CreateIssue files one issue. The request does not send priority or stateId.
+// CreateIssue files one issue. The request does not send priority.
 func (c *Client) CreateIssue(ctx context.Context, key string, in CreateInput) (CreatedIssue, error) {
 	var zero CreatedIssue
 	title := strings.TrimSpace(in.Title)
@@ -190,11 +227,17 @@ func (c *Client) CreateIssue(ctx context.Context, key string, in CreateInput) (C
 	if strings.TrimSpace(in.TeamID) == "" || strings.TrimSpace(in.ProjectID) == "" {
 		return zero, fmt.Errorf("Linear team and project are required")
 	}
-	input := map[string]string{
+	input := map[string]any{
 		"title":       title,
 		"description": in.Description,
 		"teamId":      in.TeamID,
 		"projectId":   in.ProjectID,
+	}
+	if id := strings.TrimSpace(in.AssigneeID); id != "" {
+		input["assigneeId"] = id
+	}
+	if id := strings.TrimSpace(in.StateID); id != "" {
+		input["stateId"] = id
 	}
 	var data struct {
 		IssueCreate struct {
@@ -202,7 +245,7 @@ func (c *Client) CreateIssue(ctx context.Context, key string, in CreateInput) (C
 			Issue   *CreatedIssue `json:"issue"`
 		} `json:"issueCreate"`
 	}
-	q := `mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier url } } }`
+	q := `mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier url updatedAt } } }`
 	if err := c.post(ctx, key, q, map[string]any{"input": input}, &data); err != nil {
 		return zero, err
 	}
@@ -210,6 +253,145 @@ func (c *Client) CreateIssue(ctx context.Context, key string, in CreateInput) (C
 		return zero, fmt.Errorf("Linear did not create the issue")
 	}
 	return *data.IssueCreate.Issue, nil
+}
+
+// UpdateIssue changes assignee and/or workflow state on a filed issue.
+func (c *Client) UpdateIssue(ctx context.Context, key, issueID string, in UpdateInput) (IssueSnapshot, error) {
+	var zero IssueSnapshot
+	issueID = strings.TrimSpace(issueID)
+	if issueID == "" {
+		return zero, fmt.Errorf("Linear issue id required")
+	}
+	input := map[string]any{}
+	if in.ClearAssignee {
+		input["assigneeId"] = nil
+	} else if in.AssigneeID != nil {
+		input["assigneeId"] = strings.TrimSpace(*in.AssigneeID)
+	}
+	if id := strings.TrimSpace(in.StateID); id != "" {
+		input["stateId"] = id
+	}
+	if len(input) == 0 {
+		return zero, nil
+	}
+	var data struct {
+		IssueUpdate struct {
+			Success bool           `json:"success"`
+			Issue   *IssueSnapshot `json:"issue"`
+		} `json:"issueUpdate"`
+	}
+	q := `mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success issue { id updatedAt assignee { id name email } state { id type } } } }`
+	if err := c.post(ctx, key, q, map[string]any{"id": issueID, "input": input}, &data); err != nil {
+		return zero, err
+	}
+	if !data.IssueUpdate.Success || data.IssueUpdate.Issue == nil || data.IssueUpdate.Issue.ID == "" {
+		return zero, fmt.Errorf("Linear did not update the issue")
+	}
+	return *data.IssueUpdate.Issue, nil
+}
+
+// Users lists every user visible to the key.
+func (c *Client) Users(ctx context.Context, key string) ([]User, error) {
+	var all []User
+	var after *string
+	q := `query($after: String) { users(first: 50, after: $after) { nodes { id name email } pageInfo { hasNextPage endCursor } } }`
+	for page := 0; page < maxPages; page++ {
+		var data struct {
+			Users struct {
+				Nodes    []User   `json:"nodes"`
+				PageInfo pageInfo `json:"pageInfo"`
+			} `json:"users"`
+		}
+		if err := c.post(ctx, key, q, cursorVars(after), &data); err != nil {
+			return nil, err
+		}
+		all = append(all, data.Users.Nodes...)
+		if !data.Users.PageInfo.HasNextPage {
+			if all == nil {
+				return []User{}, nil
+			}
+			return all, nil
+		}
+		next := data.Users.PageInfo.EndCursor
+		if next == "" || (after != nil && next == *after) {
+			return nil, fmt.Errorf("could not reach Linear")
+		}
+		after = &next
+	}
+	return nil, fmt.Errorf("could not reach Linear")
+}
+
+// TeamStates lists workflow states on one Linear team.
+func (c *Client) TeamStates(ctx context.Context, key, teamID string) ([]WorkflowState, error) {
+	teamID = strings.TrimSpace(teamID)
+	if teamID == "" {
+		return nil, fmt.Errorf("Linear team not found")
+	}
+	var data struct {
+		Team *struct {
+			ID     string `json:"id"`
+			States struct {
+				Nodes []WorkflowState `json:"nodes"`
+			} `json:"states"`
+		} `json:"team"`
+	}
+	q := `query($id: String!) { team(id: $id) { id states { nodes { id name type } } } }`
+	if err := c.post(ctx, key, q, map[string]any{"id": teamID}, &data); err != nil {
+		return nil, err
+	}
+	if data.Team == nil || data.Team.ID == "" {
+		return nil, fmt.Errorf("Linear team not found")
+	}
+	if data.Team.States.Nodes == nil {
+		return []WorkflowState{}, nil
+	}
+	return data.Team.States.Nodes, nil
+}
+
+// IssuesByIDs returns the named issues. since, when set, keeps issues updated after that time.
+func (c *Client) IssuesByIDs(ctx context.Context, key string, ids []string, since *time.Time) ([]IssueSnapshot, error) {
+	clean := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if id = strings.TrimSpace(id); id != "" {
+			clean = append(clean, id)
+		}
+	}
+	if len(clean) == 0 {
+		return []IssueSnapshot{}, nil
+	}
+	filter := map[string]any{"id": map[string]any{"in": clean}}
+	if since != nil && !since.IsZero() {
+		filter["updatedAt"] = map[string]any{"gt": since.UTC().Format(time.RFC3339Nano)}
+	}
+	var all []IssueSnapshot
+	var after *string
+	q := `query($filter: IssueFilter!, $after: String) { issues(filter: $filter, first: 50, after: $after) { nodes { id updatedAt assignee { id name email } state { id type } } pageInfo { hasNextPage endCursor } } }`
+	for page := 0; page < maxPages; page++ {
+		vars := cursorVars(after)
+		vars["filter"] = filter
+		var data struct {
+			Issues struct {
+				Nodes    []IssueSnapshot `json:"nodes"`
+				PageInfo pageInfo        `json:"pageInfo"`
+			} `json:"issues"`
+		}
+		if err := c.post(ctx, key, q, vars, &data); err != nil {
+			return nil, err
+		}
+		all = append(all, data.Issues.Nodes...)
+		if !data.Issues.PageInfo.HasNextPage {
+			if all == nil {
+				return []IssueSnapshot{}, nil
+			}
+			return all, nil
+		}
+		next := data.Issues.PageInfo.EndCursor
+		if next == "" || (after != nil && next == *after) {
+			return nil, fmt.Errorf("could not reach Linear")
+		}
+		after = &next
+	}
+	return nil, fmt.Errorf("could not reach Linear")
 }
 
 // CreateComment posts one Markdown comment on a Linear issue and returns its id.
