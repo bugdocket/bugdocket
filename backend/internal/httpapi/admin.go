@@ -31,18 +31,19 @@ func (s *Server) updateOrg(c *gin.Context) {
 		return
 	}
 	var body struct {
-		Name                 string   `json:"name"`
-		DefaultProjectID     *string  `json:"default_project_id"`
-		LinearAPIKey         *string  `json:"linear_api_key"`
-		LinearTeamID         *string  `json:"linear_team_id"`
-		SlackBotToken        *string  `json:"slack_bot_token"`
-		SlackChannelID       *string  `json:"slack_channel_id"`
-		SlackNotifyResolved  bool     `json:"slack_notify_resolved"`
-		SlackNotifyAssigned  bool     `json:"slack_notify_assigned"`
-		SlackNotifyMuted     bool     `json:"slack_notify_muted"`
-		SlackNotifyCommented bool     `json:"slack_notify_commented"`
-		SlackMessageFields   []string `json:"slack_message_fields"`
-		LinearSyncComments   bool     `json:"linear_sync_comments"`
+		Name                      string   `json:"name"`
+		DefaultProjectID          *string  `json:"default_project_id"`
+		LinearAPIKey              *string  `json:"linear_api_key"`
+		LinearTeamID              *string  `json:"linear_team_id"`
+		SlackBotToken             *string  `json:"slack_bot_token"`
+		SlackChannelID            *string  `json:"slack_channel_id"`
+		SlackNotifyResolved       bool     `json:"slack_notify_resolved"`
+		SlackNotifyAssigned       bool     `json:"slack_notify_assigned"`
+		SlackNotifyMuted          bool     `json:"slack_notify_muted"`
+		SlackNotifyCommented      bool     `json:"slack_notify_commented"`
+		SlackMessageFields        []string `json:"slack_message_fields"`
+		LinearSyncComments        bool     `json:"linear_sync_comments"`
+		LinearPollIntervalSeconds *int     `json:"linear_poll_interval_seconds"`
 	}
 	if !bindJSON(c, &body) {
 		return
@@ -50,6 +51,12 @@ func (s *Server) updateOrg(c *gin.Context) {
 	if err := s.checkNewSlackToken(c, body.SlackBotToken); err != nil {
 		writeErr(c, err)
 		return
+	}
+	if body.LinearPollIntervalSeconds != nil {
+		if err := store.ValidateLinearPollIntervalSeconds(*body.LinearPollIntervalSeconds); err != nil {
+			writeErr(c, err)
+			return
+		}
 	}
 	key, teamID, teamName, err := s.resolveOrgLinear(c, u.OrganisationID, body.LinearAPIKey, body.LinearTeamID)
 	if err != nil {
@@ -63,6 +70,17 @@ func (s *Server) updateOrg(c *gin.Context) {
 	if err != nil {
 		writeErr(c, err)
 		return
+	}
+	if body.LinearPollIntervalSeconds != nil {
+		if err := s.Store.UpdateLinearPollIntervalSeconds(c.Request.Context(), u.OrganisationID, *body.LinearPollIntervalSeconds); err != nil {
+			writeErr(c, err)
+			return
+		}
+		o, err = s.Store.GetOrg(c.Request.Context(), u.OrganisationID)
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
 	}
 	writeJSON(c, http.StatusOK, o)
 }

@@ -67,7 +67,10 @@ export function LinearIssueDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Create Linear issue</DialogTitle>
-          <DialogDescription>Filed as the Linear user who owns the API key.</DialogDescription>
+          <DialogDescription>
+            Filed as the Linear user who owns the API key. After filing, owner and done stay in sync. People match by
+            email.
+          </DialogDescription>
         </DialogHeader>
         {draft.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
         {draft.error ? <p className="text-sm text-destructive">{draft.error.message}</p> : null}
