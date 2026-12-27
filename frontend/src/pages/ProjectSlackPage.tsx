@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { Field, SelectBox } from '@/components/Field'
+import { Field, SelectBox, SlackChannelInput } from '@/components/Field'
 import { SlackMessageFields } from '@/components/SlackMessageFields'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -61,6 +61,11 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
   const org = useQuery({ queryKey: ['org'], queryFn: api.org, enabled: owner })
   const orgChannel = org.data?.slack_channel_id?.trim() ?? ''
   const orgReady = Boolean(org.data)
+  const channels = useQuery({
+    queryKey: ['slack-channels'],
+    queryFn: api.slackChannels,
+    enabled: owner && Boolean(org.data?.slack_bot_token),
+  })
   const [slack, setSlack] = useState('')
   const [quiet, setQuiet] = useState('')
   const [notifyResolved, setNotifyResolved] = useState('inherit')
@@ -122,11 +127,13 @@ export function ProjectSlackPage({ projectKey }: { projectKey: string }) {
       <h2 className="mb-6 text-lg font-semibold tracking-tight">Slack</h2>
     <Card className="grid max-w-xl gap-3">
       <Field label="Slack channel (optional)">
-        <Input
+        <SlackChannelInput
           value={slack}
-          onChange={(e) => setSlack(e.target.value)}
+          onChange={setSlack}
           placeholder={channelPlaceholder(orgChannel)}
           disabled={!owner}
+          channels={channels.data ?? []}
+          listId="slack-project-channels"
         />
         <p className="text-xs text-muted-foreground">{channelHelp(orgChannel, orgReady)}</p>
       </Field>

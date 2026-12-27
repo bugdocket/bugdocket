@@ -16,13 +16,24 @@ func commentAuthor(u store.User) string {
 	return strings.TrimSpace(u.Email)
 }
 
-func linearCommentBody(author, publicID, link, body string) string {
-	var b strings.Builder
-	b.WriteString("From Bugdocket")
-	if author != "" {
-		b.WriteString(" · ")
-		b.WriteString(author)
+func linearCommentAttribution(name, email string) string {
+	name = strings.TrimSpace(name)
+	email = strings.TrimSpace(email)
+	switch {
+	case name != "" && email != "":
+		return "From " + name + " (" + email + ") via Bugdocket"
+	case name != "":
+		return "From " + name + " via Bugdocket"
+	case email != "":
+		return "From " + email + " via Bugdocket"
+	default:
+		return "From Bugdocket"
 	}
+}
+
+func linearCommentBody(name, email, publicID, link, body string) string {
+	var b strings.Builder
+	b.WriteString(linearCommentAttribution(name, email))
 	b.WriteString("\n\n")
 	b.WriteString(strings.TrimSpace(body))
 	if link != "" && publicID != "" {
@@ -63,19 +74,19 @@ func (s *Server) syncIssueComment(ctx context.Context, u store.User, publicID st
 	if push.LinearKey == "" || push.LinearIssueID == "" {
 		return
 	}
-	s.pushLinearComment(ctx, publicID, entry, push, slackAuthor, edited)
+	s.pushLinearComment(ctx, publicID, entry, push, u.Name, u.Email, edited)
 }
 
-func (s *Server) pushLinearComment(ctx context.Context, publicID string, entry store.HistoryEntry, push store.CommentPush, author string, edited bool) {
+func (s *Server) pushLinearComment(ctx context.Context, publicID string, entry store.HistoryEntry, push store.CommentPush, name, email string, edited bool) {
 	if edited {
-		if name, err := s.Store.CommentAuthorLabel(ctx, entry.ID); err != nil {
+		if authorName, authorEmail, err := s.Store.CommentAuthor(ctx, entry.ID); err != nil {
 			s.log().Warn("comment author lookup failed", "err", err, "issue", publicID)
-		} else if name != "" {
-			author = name
+		} else {
+			name, email = authorName, authorEmail
 		}
 	}
 	link := slack.IssueURL(s.Frontend, s.PublicURL, push.PublicID)
-	body := linearCommentBody(author, push.PublicID, link, *entry.Body)
+	body := linearCommentBody(name, email, push.PublicID, link, *entry.Body)
 	linearCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	if edited && s.updateExistingLinearComment(linearCtx, publicID, entry.ID, push.LinearKey, body) {

@@ -6,7 +6,11 @@ import { Field, SecretInput, SelectBox } from '@/components/Field'
 import { SettingsBreadcrumb } from '@/components/SettingsBreadcrumb'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
+import { useDebouncedValue } from '@/lib/use-debounced-value'
+
+const defaultLinearPollSeconds = 30
 
 export function LinearPage() {
   const qc = useQueryClient()
@@ -15,12 +19,12 @@ export function LinearPage() {
   const [linear, setLinear] = useState('')
   const [linearTeam, setLinearTeam] = useState('')
   const [syncComments, setSyncComments] = useState(false)
-  const savedKey = org.data?.linear_api_key ?? ''
-  const keyDirty = linear !== savedKey
+  const [pollSeconds, setPollSeconds] = useState(String(defaultLinearPollSeconds))
+  const lookupKey = useDebouncedValue(linear.trim(), 300)
   const linearTeams = useQuery({
-    queryKey: ['linear-teams'],
-    queryFn: api.linearTeams,
-    enabled: !!savedKey && !keyDirty,
+    queryKey: ['linear-teams', lookupKey],
+    queryFn: () => api.previewLinearTeams(lookupKey),
+    enabled: lookupKey !== '',
   })
 
   useEffect(() => {
@@ -28,6 +32,7 @@ export function LinearPage() {
     setLinear(org.data.linear_api_key ?? '')
     setLinearTeam(org.data.linear_team_id ?? '')
     setSyncComments(org.data.linear_sync_comments)
+    setPollSeconds(String(org.data.linear_poll_interval_seconds || defaultLinearPollSeconds))
   }, [org.data])
 
   const save = useMutation({
@@ -45,16 +50,25 @@ export function LinearPage() {
         slack_notify_commented: org.data?.slack_notify_commented ?? false,
         slack_message_fields: org.data?.slack_message_fields,
         linear_sync_comments: syncComments,
+        linear_poll_interval_seconds: Number(pollSeconds),
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['org'] })
       qc.invalidateQueries({ queryKey: ['linear-teams'] })
+      qc.invalidateQueries({ queryKey: ['bootstrap'] })
       navigate({ to: '/settings/integrations' })
     },
   })
 
   if (org.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
   if (!org.data) return <p className="text-sm text-destructive">Could not load organisation.</p>
+
+  const teamsReady = lookupKey !== '' && linear.trim() === lookupKey && linearTeams.isSuccess
+  const teamHelp = linearTeams.error
+    ? linearTeams.error.message
+    : lookupKey !== '' && !teamsReady
+      ? 'Loading Linear teams…'
+      : 'Used when a BugDocket team does not set its own.'
 
   return (
     <>
@@ -69,15 +83,26 @@ export function LinearPage() {
           }}
         >
           <Field label="Linear API key (optional)">
-            <SecretInput secret="Linear API key" value={linear} onChange={setLinear} placeholder="lin_api_…" />
-            <p className="text-xs text-muted-foreground">Personal API key from Linear settings.</p>
+            <SecretInput
+              secret="Linear API key"
+              value={linear}
+              onChange={(value) => {
+                setLinear(value)
+                if (value.trim() !== linear.trim()) setLinearTeam('')
+              }}
+              placeholder="lin_api_…"
+            />
+            <p className="text-xs text-muted-foreground">
+              Personal API key from Linear settings. After an issue is filed, the owner and the done state stay in
+              sync with Linear. People match by email.
+            </p>
           </Field>
           <Field label="Default Linear team">
             <SelectBox
               aria-label="Default Linear team"
               value={linearTeam}
               onValueChange={setLinearTeam}
-              disabled={!savedKey || keyDirty || linearTeams.isLoading}
+              disabled={!teamsReady}
               options={[
                 { value: '', label: 'None' },
                 ...(linearTeams.data ?? []).map((t) => ({ value: t.id, label: t.name })),
@@ -86,10 +111,21 @@ export function LinearPage() {
                   : []),
               ]}
             />
+            <p className="text-xs text-muted-foreground">{teamHelp}</p>
+          </Field>
+          <Field label="Read Linear every (seconds)">
+            <Input
+              type="number"
+              min={1}
+              max={3600}
+              step={1}
+              inputMode="numeric"
+              aria-label="Read Linear every (seconds)"
+              value={pollSeconds}
+              onChange={(e) => setPollSeconds(e.target.value)}
+            />
             <p className="text-xs text-muted-foreground">
-              {keyDirty
-                ? 'Save the key to refresh teams.'
-                : 'Used when a BugDocket team does not set its own.'}
+              While an issue is open, Bugdocket reads that Linear ticket again this often. Default 30.
             </p>
           </Field>
           <Field label="Comments">
@@ -103,8 +139,9 @@ export function LinearPage() {
               <span>Copy comments to Linear</span>
             </label>
             <p className="text-xs text-muted-foreground">
-              Off unless you turn it on. A project can override this. The Linear comment says it came from
-              Bugdocket. An edit updates that Linear comment. Nothing is posted until that issue has been filed.
+              Off unless you turn it on. A project can override this. The Linear comment is attributed as From
+              name (email) via Bugdocket. An edit updates that Linear comment. Nothing is posted until that issue
+              has been filed.
             </p>
           </Field>
           {save.error ? (

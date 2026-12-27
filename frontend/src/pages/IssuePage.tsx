@@ -1,6 +1,6 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ContextBreakdown } from '@/components/issue/ContextBreakdown'
@@ -101,14 +101,23 @@ function CulpritLine({ culprit }: { culprit: string }) {
   )
 }
 
+const defaultLinearPollMs = 30_000
+
 export function IssuePage({ id }: { id: string }) {
   const navigate = useNavigate()
+  const qc = useQueryClient()
   const from = useRouterState({ select: (s) => s.location.state.fromProject })
   const [tab, setTab] = useState<Tab>('details')
   const [eventId, setEventId] = useState<string | undefined>()
   const [focusKey, setFocusKey] = useState<string>()
+  const boot = useQuery({ queryKey: ['bootstrap'], queryFn: api.bootstrap })
+  const pollMs = boot.data?.linear_poll_interval_ms || defaultLinearPollMs
 
-  const issueQ = useQuery({ queryKey: ['issue', id], queryFn: () => api.issue(id) })
+  const issueQ = useQuery({
+    queryKey: ['issue', id],
+    queryFn: () => api.issue(id),
+    refetchInterval: pollMs,
+  })
   const eventsQ = useQuery({ queryKey: ['issue', id, 'events'], queryFn: () => api.issueEvents(id) })
   const trendQ = useQuery({ queryKey: ['issue', id, 'trend'], queryFn: () => api.issueTrend(id) })
   const events = eventsQ.data ?? []
@@ -129,12 +138,17 @@ export function IssuePage({ id }: { id: string }) {
     queryKey: ['issue', id, 'history'],
     queryFn: () => api.issueHistory(id),
     enabled: tab === 'history',
+    refetchInterval: tab === 'history' ? pollMs : false,
   })
   const groupingQ = useQuery({
     queryKey: ['issue', id, 'grouping', selectedId ?? ''],
     queryFn: () => api.issueDetail(id, selectedId),
     enabled: tab === 'grouping',
   })
+
+  useEffect(() => {
+    void qc.invalidateQueries({ queryKey: ['issue', id, 'history'] })
+  }, [qc, id, issueQ.dataUpdatedAt])
 
   if (issueQ.isLoading || eventsQ.isLoading || trendQ.isLoading) {
     return (

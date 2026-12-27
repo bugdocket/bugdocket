@@ -35,9 +35,11 @@ function detailStr(detail: HistoryEntry['detail'], key: string) {
 
 export function historyLabel(h: HistoryEntry): string {
   const d = h.detail
+  const fromLinear = detailStr(d, 'source') === 'linear'
   if (h.kind === 'assigned') {
     const who = detailStr(d, 'assignee_name').trim() || detailStr(d, 'assignee_email')
-    return who ? `Assigned to ${who}` : labels.assigned
+    const label = who ? `Assigned to ${who}` : labels.assigned
+    return fromLinear ? `${label} from Linear` : label
   }
   if (h.kind === 'muted') {
     if (d?.forever === true) return 'Muted forever'
@@ -57,7 +59,14 @@ export function historyLabel(h: HistoryEntry): string {
     }
     return `Moved from ${from} to ${to}`
   }
-  return labels[h.kind]
+  const label = labels[h.kind]
+  return fromLinear ? `${label} from Linear` : label
+}
+
+function historyActor(h: HistoryEntry) {
+  if (h.actor_email) return ` · ${h.actor_email}`
+  if (detailStr(h.detail, 'source') === 'linear') return ' · Linear'
+  return ' · automatically'
 }
 
 function historyKey(h: HistoryEntry) {
@@ -122,7 +131,7 @@ export function HistoryList({
                   <p className="text-sm font-medium">{historyLabel(h)}</p>
                   <p className="text-xs text-muted-foreground">
                     {formatWhen(h.created_at)}
-                    {h.actor_email ? ` · ${h.actor_email}` : ' · automatically'}
+                    {historyActor(h)}
                   </p>
                 </>
               )}

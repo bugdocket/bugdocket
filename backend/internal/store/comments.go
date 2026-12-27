@@ -228,8 +228,8 @@ func (s *Store) SaveCommentLinearID(ctx context.Context, commentID, linearID str
 	return nil
 }
 
-// CommentAuthorLabel is the original author's name, or email if the name is empty.
-func (s *Store) CommentAuthorLabel(ctx context.Context, commentID string) (string, error) {
+// CommentAuthor is the original author's name and email.
+func (s *Store) CommentAuthor(ctx context.Context, commentID string) (string, string, error) {
 	var name, email *string
 	err := s.pool.QueryRow(ctx, `
 		SELECT u.name, u.email
@@ -237,15 +237,12 @@ func (s *Store) CommentAuthorLabel(ctx context.Context, commentID string) (strin
 		LEFT JOIN users u ON u.id = c.author_id
 		WHERE c.id = $1`, commentID).Scan(&name, &email)
 	if err == pgx.ErrNoRows {
-		return "", ErrNotFound
+		return "", "", ErrNotFound
 	}
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	if label := strings.TrimSpace(deref(name)); label != "" {
-		return label, nil
-	}
-	return strings.TrimSpace(deref(email)), nil
+	return strings.TrimSpace(deref(name)), strings.TrimSpace(deref(email)), nil
 }
 
 func (s *Store) lookupComment(ctx context.Context, issueID, commentID string) (authorID *string, body string, email *string, created, updated time.Time, err error) {

@@ -20,20 +20,21 @@ import (
 
 // Organisation is the API JSON for the single install organisation.
 type Organisation struct {
-	ID                   string   `json:"id"`
-	Name                 string   `json:"name"`
-	DefaultProjectID     *string  `json:"default_project_id"`
-	LinearAPIKey         *string  `json:"linear_api_key,omitempty"`
-	LinearTeamID         *string  `json:"linear_team_id"`
-	LinearTeamName       *string  `json:"linear_team_name"`
-	SlackBotToken        *string  `json:"slack_bot_token,omitempty"`
-	SlackChannelID       *string  `json:"slack_channel_id,omitempty"`
-	SlackNotifyResolved  bool     `json:"slack_notify_resolved"`
-	SlackNotifyAssigned  bool     `json:"slack_notify_assigned"`
-	SlackNotifyMuted     bool     `json:"slack_notify_muted"`
-	SlackNotifyCommented bool     `json:"slack_notify_commented"`
-	SlackMessageFields   []string `json:"slack_message_fields"`
-	LinearSyncComments   bool     `json:"linear_sync_comments"`
+	ID                        string   `json:"id"`
+	Name                      string   `json:"name"`
+	DefaultProjectID          *string  `json:"default_project_id"`
+	LinearAPIKey              *string  `json:"linear_api_key,omitempty"`
+	LinearTeamID              *string  `json:"linear_team_id"`
+	LinearTeamName            *string  `json:"linear_team_name"`
+	SlackBotToken             *string  `json:"slack_bot_token,omitempty"`
+	SlackChannelID            *string  `json:"slack_channel_id,omitempty"`
+	SlackNotifyResolved       bool     `json:"slack_notify_resolved"`
+	SlackNotifyAssigned       bool     `json:"slack_notify_assigned"`
+	SlackNotifyMuted          bool     `json:"slack_notify_muted"`
+	SlackNotifyCommented      bool     `json:"slack_notify_commented"`
+	SlackMessageFields        []string `json:"slack_message_fields"`
+	LinearSyncComments        bool     `json:"linear_sync_comments"`
+	LinearPollIntervalSeconds int      `json:"linear_poll_interval_seconds"`
 }
 
 func (s *Store) GetOrg(ctx context.Context, orgID string) (Organisation, error) {
@@ -42,12 +43,12 @@ func (s *Store) GetOrg(ctx context.Context, orgID string) (Organisation, error) 
 		SELECT id, name, default_project_id, linear_api_key, linear_team_id, linear_team_name,
 			slack_bot_token, slack_channel_id,
 			slack_notify_resolved, slack_notify_assigned, slack_notify_muted, slack_notify_commented,
-			coalesce(slack_message_fields, '{}'), linear_sync_comments
+			coalesce(slack_message_fields, '{}'), linear_sync_comments, linear_poll_interval_seconds
 		FROM organisations WHERE id = $1`, orgID).
 		Scan(&o.ID, &o.Name, &o.DefaultProjectID, &o.LinearAPIKey, &o.LinearTeamID, &o.LinearTeamName,
 			&o.SlackBotToken, &o.SlackChannelID,
 			&o.SlackNotifyResolved, &o.SlackNotifyAssigned, &o.SlackNotifyMuted, &o.SlackNotifyCommented,
-			&o.SlackMessageFields, &o.LinearSyncComments)
+			&o.SlackMessageFields, &o.LinearSyncComments, &o.LinearPollIntervalSeconds)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, ErrNotFound
 	}
@@ -129,6 +130,30 @@ func (s *Store) UpdateOrg(ctx context.Context, orgID, name string, defaultProjec
 		return Organisation{}, err
 	}
 	return s.GetOrg(ctx, orgID)
+}
+
+const (
+	DefaultLinearPollIntervalSeconds = 30
+	MinLinearPollIntervalSeconds     = 1
+	MaxLinearPollIntervalSeconds     = 3600
+)
+
+func ValidateLinearPollIntervalSeconds(seconds int) error {
+	if seconds < MinLinearPollIntervalSeconds || seconds > MaxLinearPollIntervalSeconds {
+		return badRequest("linear poll interval must be between 1 and 3600 seconds")
+	}
+	return nil
+}
+
+// UpdateLinearPollIntervalSeconds sets how often an open issue page rereads Linear.
+func (s *Store) UpdateLinearPollIntervalSeconds(ctx context.Context, orgID string, seconds int) error {
+	if err := ValidateLinearPollIntervalSeconds(seconds); err != nil {
+		return err
+	}
+	_, err := s.pool.Exec(ctx, `
+		UPDATE organisations SET linear_poll_interval_seconds = $2, updated_at = now()
+		WHERE id = $1`, orgID, seconds)
+	return err
 }
 
 type UserAdmin struct {
