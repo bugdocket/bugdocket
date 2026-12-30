@@ -43,6 +43,7 @@ describe('AccountPage', () => {
       needs_setup: false,
       user,
       version: 'dev',
+      linear_poll_interval_ms: 30_000,
     })
     vi.mocked(api.uploadAvatar).mockReset()
     vi.mocked(api.deleteAvatar).mockReset()
@@ -69,6 +70,7 @@ describe('AccountPage', () => {
       needs_setup: false,
       user: { ...user, has_avatar: true },
       version: 'dev',
+      linear_poll_interval_ms: 30_000,
     })
     vi.mocked(api.deleteAvatar).mockRejectedValue(new Error('Could not remove picture'))
     render(wrap(<AccountPage />))
