@@ -94,21 +94,32 @@ export const api = {
   me: () => req<User>('/api/me'),
   updateMe: (body: UpdateMeRequest) => req<User>('/api/me', { method: 'PATCH', body: JSON.stringify(body) }),
   uploadAvatar: (file: File) => {
+    if (file.size > 2 << 20) {
+      return Promise.reject(new Error('picture is too large (2 MB max)'))
+    }
+    if (file.type && !['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(file.type)) {
+      return Promise.reject(new Error('use a jpeg, png, gif, or webp'))
+    }
     const body = new FormData()
     body.append('file', file)
-    return fetch('/api/me/avatar', { method: 'PUT', credentials: 'include', body }).then(async (res) => {
-      if (!res.ok) {
-        let msg = res.status === 413 ? 'picture is too large (2 MB max)' : 'Could not upload picture'
-        try {
-          const err = (await res.json()) as { error?: string }
-          if (err.error) msg = err.error
-        } catch {
-          /* ignore */
+    return fetch('/api/me/avatar', { method: 'PUT', credentials: 'include', body }).then(
+      async (res) => {
+        if (!res.ok) {
+          let msg = res.status === 413 ? 'picture is too large (2 MB max)' : 'Could not upload picture'
+          try {
+            const err = (await res.json()) as { error?: string }
+            if (err.error) msg = err.error
+          } catch {
+            /* ignore */
+          }
+          throw new Error(msg)
         }
-        throw new Error(msg)
-      }
-      return res.json() as Promise<User>
-    })
+        return res.json() as Promise<User>
+      },
+      () => {
+        throw new Error(file.size > 2 << 20 ? 'picture is too large (2 MB max)' : 'Could not upload picture')
+      },
+    )
   },
   deleteAvatar: () => req<User>('/api/me/avatar', { method: 'DELETE' }),
   tokens: () => req<APIToken[]>('/api/me/tokens'),
