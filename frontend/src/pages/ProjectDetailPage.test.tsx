@@ -63,6 +63,7 @@ describe('ProjectDetailPage', () => {
         email: 'n@x',
         role: 'owner',
         has_avatar: false,
+        issue_preview: true,
       },
     })
     vi.mocked(api.projects).mockResolvedValue([project])

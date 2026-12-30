@@ -103,7 +103,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update current user */
+        /** Update current user profile or issue preview preference */
         patch: operations["patchMe"];
         trace?: never;
     };
@@ -878,13 +878,18 @@ export interface components {
             /** @enum {string} */
             role: "owner" | "member";
             has_avatar: boolean;
+            /** @description When true, clicking an issue row opens the side preview. Default true. */
+            issue_preview: boolean;
         };
         UpdateMeRequest: {
             name?: string;
-            email: string;
+            /** @description Required to change profile fields. Omit for a preference-only patch. */
+            email?: string;
             /** @description Required to change email or password. */
             current_password?: string;
             new_password?: string;
+            /** @description Show the issue list preview. Does not require email or the current password. */
+            issue_preview?: boolean;
         };
         APIToken: {
             id: string;

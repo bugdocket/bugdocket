@@ -127,7 +127,7 @@ paths:
           $ref: "#/components/responses/Error"
     patch:
       tags: [auth]
-      summary: Update current user
+      summary: Update current user profile or issue preview preference
       operationId: patchMe
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       requestBody:
@@ -2124,7 +2124,7 @@ components:
           example: fc6d8c0c43fc4630ad850ee518f1b9d0
     User:
       type: object
-      required: [id, organisation_id, email, name, role, has_avatar]
+      required: [id, organisation_id, email, name, role, has_avatar, issue_preview]
       properties:
         id:
           type: string
@@ -2139,20 +2139,26 @@ components:
           enum: [owner, member]
         has_avatar:
           type: boolean
+        issue_preview:
+          type: boolean
+          description: When true, clicking an issue row opens the side preview. Default true.
     UpdateMeRequest:
       type: object
-      required: [email]
       properties:
         name:
           type: string
         email:
           type: string
+          description: Required to change profile fields. Omit for a preference-only patch.
         current_password:
           type: string
           description: Required to change email or password.
         new_password:
           type: string
           minLength: 10
+        issue_preview:
+          type: boolean
+          description: Show the issue list preview. Does not require email or the current password.
     APIToken:
       type: object
       required: [id, name, token_prefix, created_at]

@@ -598,6 +598,27 @@ func TestPasswordChangeRevokesOtherAccess(t *testing.T) {
 	}
 }
 
+func TestIssuePreviewDefaultAndPatch(t *testing.T) {
+	in := setupInstall(t)
+	if !in.user.IssuePreview {
+		t.Fatal("default issue_preview")
+	}
+	got, err := in.store.SetIssuePreview(in.ctx, in.user, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.IssuePreview {
+		t.Fatal("issue_preview still true")
+	}
+	again, _, err := in.store.Login(in.ctx, in.user.Email, "password12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.IssuePreview {
+		t.Fatal("login lost issue_preview")
+	}
+}
+
 func TestUpdateMeEmailRequiresPassword(t *testing.T) {
 	in := setupInstall(t)
 	name, email := in.user.Name, in.user.Email

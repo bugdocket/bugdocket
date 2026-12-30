@@ -338,19 +338,20 @@ type User struct {
 	Name           string `json:"name"`
 	Role           string `json:"role"`
 	HasAvatar      bool   `json:"has_avatar"`
+	IssuePreview   bool   `json:"issue_preview"`
 }
 
 func (s *Store) Login(ctx context.Context, email, password string) (User, string, error) {
 	var u User
 	var hash string
 	err := s.pool.QueryRow(ctx, `
-		SELECT u.id, m.organisation_id, u.email, u.name, m.role, u.password_hash, u.avatar IS NOT NULL
+		SELECT u.id, m.organisation_id, u.email, u.name, m.role, u.password_hash, u.avatar IS NOT NULL, u.issue_preview
 		FROM users u
 		JOIN organisation_members m ON m.user_id = u.id
 		WHERE u.email = $1 AND m.disabled_at IS NULL
 		ORDER BY m.created_at ASC
 		LIMIT 1`, email).
-		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &hash, &u.HasAvatar)
+		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &hash, &u.HasAvatar, &u.IssuePreview)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return u, "", ErrUnauthorized
 	}
@@ -379,12 +380,12 @@ func (s *Store) UserBySession(ctx context.Context, token string) (User, error) {
 	}
 	sum := sha256.Sum256([]byte(token))
 	err := s.pool.QueryRow(ctx, `
-		SELECT u.id, s.organisation_id, u.email, u.name, m.role, u.avatar IS NOT NULL
+		SELECT u.id, s.organisation_id, u.email, u.name, m.role, u.avatar IS NOT NULL, u.issue_preview
 		FROM sessions s
 		JOIN users u ON u.id = s.user_id
 		JOIN organisation_members m ON m.user_id = u.id AND m.organisation_id = s.organisation_id
 		WHERE s.token_hash = $1 AND s.expires_at > now() AND m.disabled_at IS NULL`, sum[:]).
-		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &u.HasAvatar)
+		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &u.HasAvatar, &u.IssuePreview)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return u, ErrUnauthorized
 	}
@@ -401,13 +402,13 @@ func (s *Store) UpdateMe(ctx context.Context, userID, name, email, currentPasswo
 	var hash string
 	var u User
 	err := s.pool.QueryRow(ctx, `
-		SELECT u.id, m.organisation_id, u.email, u.name, m.role, coalesce(u.password_hash, ''), u.avatar IS NOT NULL
+		SELECT u.id, m.organisation_id, u.email, u.name, m.role, coalesce(u.password_hash, ''), u.avatar IS NOT NULL, u.issue_preview
 		FROM users u
 		JOIN organisation_members m ON m.user_id = u.id
 		WHERE u.id = $1 AND m.disabled_at IS NULL
 		ORDER BY m.created_at ASC
 		LIMIT 1`, userID).
-		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &hash, &u.HasAvatar)
+		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &hash, &u.HasAvatar, &u.IssuePreview)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrUnauthorized
 	}
@@ -443,6 +444,19 @@ func (s *Store) UpdateMe(ctx context.Context, userID, name, email, currentPasswo
 		}
 	}
 	return s.userByID(ctx, userID, u.OrganisationID)
+}
+
+func (s *Store) SetIssuePreview(ctx context.Context, user User, preview bool) (User, error) {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE users SET issue_preview = $2, updated_at = now()
+		WHERE id = $1`, user.ID, preview)
+	if err != nil {
+		return User{}, err
+	}
+	if tag.RowsAffected() == 0 {
+		return User{}, ErrUnauthorized
+	}
+	return s.userByID(ctx, user.ID, user.OrganisationID)
 }
 
 func confirmSensitiveAccountChange(currentEmail, email, currentPassword, newPassword, hash string) error {
@@ -532,11 +546,11 @@ func (s *Store) ClearAvatar(ctx context.Context, user User) (User, error) {
 func (s *Store) userByID(ctx context.Context, userID, orgID string) (User, error) {
 	var u User
 	err := s.pool.QueryRow(ctx, `
-		SELECT u.id, m.organisation_id, u.email, u.name, m.role, u.avatar IS NOT NULL
+		SELECT u.id, m.organisation_id, u.email, u.name, m.role, u.avatar IS NOT NULL, u.issue_preview
 		FROM users u
 		JOIN organisation_members m ON m.user_id = u.id AND m.organisation_id = $2
 		WHERE u.id = $1 AND m.disabled_at IS NULL`, userID, orgID).
-		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &u.HasAvatar)
+		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &u.HasAvatar, &u.IssuePreview)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrUnauthorized
 	}
@@ -580,12 +594,12 @@ func (s *Store) UserByAPIToken(ctx context.Context, token string) (User, error) 
 	}
 	sum := sha256.Sum256([]byte(token))
 	err := s.pool.QueryRow(ctx, `
-		SELECT u.id, t.organisation_id, u.email, u.name, m.role, u.avatar IS NOT NULL
+		SELECT u.id, t.organisation_id, u.email, u.name, m.role, u.avatar IS NOT NULL, u.issue_preview
 		FROM api_tokens t
 		JOIN users u ON u.id = t.user_id
 		JOIN organisation_members m ON m.user_id = u.id AND m.organisation_id = t.organisation_id
 		WHERE t.token_hash = $1 AND m.disabled_at IS NULL`, sum[:]).
-		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &u.HasAvatar)
+		Scan(&u.ID, &u.OrganisationID, &u.Email, &u.Name, &u.Role, &u.HasAvatar, &u.IssuePreview)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return u, ErrUnauthorized
 	}
