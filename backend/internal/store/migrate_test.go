@@ -69,6 +69,9 @@ func TestMigrateAppliesAllAndIsIdempotent(t *testing.T) {
 	if !hasColumn(t, url, "organisations", "linear_poll_interval_seconds") {
 		t.Fatal("expected organisations.linear_poll_interval_seconds after all migrations")
 	}
+	if !hasColumn(t, url, "users", "issue_preview") {
+		t.Fatal("expected users.issue_preview after all migrations")
+	}
 	for _, name := range []string{
 		"events_org_received_idx",
 		"events_project_idx",
