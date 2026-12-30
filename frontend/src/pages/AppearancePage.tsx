@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { AccountBreadcrumb } from '@/components/AccountBreadcrumb'
 import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -7,12 +8,14 @@ import { api } from '@/lib/api'
 export function AppearancePage() {
   const qc = useQueryClient()
   const boot = useQuery({ queryKey: ['bootstrap'], queryFn: api.bootstrap })
-  const preview = boot.data?.user?.issue_preview ?? true
+  const [draft, setDraft] = useState<boolean | null>(null)
+  const preview = draft ?? boot.data?.user?.issue_preview ?? true
   const ready = !!boot.data?.user
 
   const save = useMutation({
     mutationFn: (issuePreview: boolean) => api.updateMe({ issue_preview: issuePreview }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['bootstrap'] }),
+    onError: () => setDraft(null),
   })
 
   return (
@@ -28,7 +31,11 @@ export function AppearancePage() {
             className="mt-0.5"
             checked={preview}
             disabled={!ready || save.isPending}
-            onCheckedChange={(value) => save.mutate(value === true)}
+            onCheckedChange={(value) => {
+              const next = value === true
+              setDraft(next)
+              save.mutate(next)
+            }}
             aria-label="Show issue preview"
           />
           <span>
