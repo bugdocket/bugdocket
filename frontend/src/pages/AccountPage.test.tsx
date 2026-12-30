@@ -47,6 +47,7 @@ describe('AccountPage', () => {
     })
     vi.mocked(api.uploadAvatar).mockReset()
     vi.mocked(api.deleteAvatar).mockReset()
+    vi.mocked(api.updateMe).mockResolvedValue(user)
   })
 
   it('shows the picture limit and an upload error', async () => {
@@ -76,5 +77,30 @@ describe('AccountPage', () => {
     render(wrap(<AccountPage />))
     fireEvent.click(await screen.findByRole('button', { name: 'Remove' }))
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Could not remove picture'))
+  })
+
+  it('stretches picture, profile, and password across the page', async () => {
+    const { container } = render(wrap(<AccountPage />))
+    expect(await screen.findByDisplayValue('Nick Melis')).toBeInTheDocument()
+    expect(screen.getByRole('form', { name: 'Profile' })).toBeInTheDocument()
+    expect(screen.getByRole('form', { name: 'Password' })).toBeInTheDocument()
+    const cards = container.querySelectorAll('.rounded-lg.border.bg-card')
+    expect(cards).toHaveLength(3)
+    for (const card of cards) {
+      expect(card.className).not.toMatch(/max-w-/)
+    }
+  })
+
+  it('saves the profile name', async () => {
+    render(wrap(<AccountPage />))
+    fireEvent.change(await screen.findByDisplayValue('Nick Melis'), { target: { value: 'Nick' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(api.updateMe).toHaveBeenCalledWith({
+        name: 'Nick',
+        email: 'nick@example.com',
+      }),
+    )
+    expect(await screen.findByText('Saved.')).toBeInTheDocument()
   })
 })

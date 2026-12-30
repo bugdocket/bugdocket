@@ -71,8 +71,8 @@ export function AccountPage() {
   })
 
   return (
-    <>
-      <Card className="mb-8 grid max-w-xl gap-3">
+    <div className="grid gap-8">
+      <Card className="grid gap-3">
         <Field label="Picture">
           <div className="flex items-center gap-3">
             <UserAvatar
@@ -129,7 +129,7 @@ export function AccountPage() {
         </Field>
       </Card>
 
-      <Card className="max-w-xl">
+      <Card>
       <form
         aria-label="Profile"
         className="grid gap-3"
@@ -164,7 +164,7 @@ export function AccountPage() {
       </form>
       </Card>
 
-      <Card className="mt-10 max-w-xl">
+      <Card>
       <form
         aria-label="Password"
         className="grid gap-3"
@@ -210,6 +210,6 @@ export function AccountPage() {
         </Button>
       </form>
       </Card>
-    </>
+    </div>
   )
 }
