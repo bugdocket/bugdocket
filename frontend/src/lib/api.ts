@@ -98,7 +98,7 @@ export const api = {
     body.append('file', file)
     return fetch('/api/me/avatar', { method: 'PUT', credentials: 'include', body }).then(async (res) => {
       if (!res.ok) {
-        let msg = res.statusText
+        let msg = res.status === 413 ? 'picture is too large (2 MB max)' : 'Could not upload picture'
         try {
           const err = (await res.json()) as { error?: string }
           if (err.error) msg = err.error
