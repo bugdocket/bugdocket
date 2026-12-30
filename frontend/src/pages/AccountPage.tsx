@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CircleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Field } from '@/components/Field'
 import { UserAvatar } from '@/components/UserAvatar'
@@ -6,6 +7,11 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
+
+function pictureErrorMessage(err: Error | null) {
+  const msg = err?.message.trim()
+  return msg || 'Could not update picture'
+}
 
 export function AccountPage() {
   const qc = useQueryClient()
@@ -33,6 +39,7 @@ export function AccountPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['bootstrap'] }),
   })
 
+  const pictureError = upload.error ?? removePhoto.error
   const emailChanged = !!user && email.trim().toLowerCase() !== user.email.toLowerCase()
 
   const saveProfile = useMutation({
@@ -87,7 +94,9 @@ export function AccountPage() {
                   onChange={(e) => {
                     const file = e.target.files?.[0]
                     e.target.value = ''
-                    if (file) upload.mutate(file)
+                    if (!file) return
+                    removePhoto.reset()
+                    upload.mutate(file)
                   }}
                 />
               </Button>
@@ -97,14 +106,26 @@ export function AccountPage() {
                   variant="outline"
                   size="sm"
                   disabled={removePhoto.isPending}
-                  onClick={() => removePhoto.mutate()}
+                  onClick={() => {
+                    upload.reset()
+                    removePhoto.mutate()
+                  }}
                 >
                   Remove
                 </Button>
               ) : null}
             </div>
           </div>
-          {upload.error ? <p className="text-sm text-destructive">{upload.error.message}</p> : null}
+          <p className="text-xs text-muted-foreground">JPEG, PNG, GIF, or WebP. 2 MB max.</p>
+          {pictureError ? (
+            <div
+              role="alert"
+              className="flex gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            >
+              <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <p>{pictureErrorMessage(pictureError)}</p>
+            </div>
+          ) : null}
         </Field>
       </Card>
 
