@@ -111,8 +111,8 @@ export function ProjectLinearPage({ projectKey }: { projectKey: string }) {
             ]}
           />
           <p className="text-xs text-muted-foreground">
-            The Linear comment says it came from Bugdocket. An edit updates that Linear comment. Nothing is
-            posted until the issue has been filed.
+            The Linear comment is attributed as From name (email) via Bugdocket. An edit updates that Linear
+            comment. Nothing is posted until the issue has been filed.
           </p>
         </Field>
         {save.error ? <p className="text-sm text-destructive">{save.error.message}</p> : null}

@@ -78,6 +78,8 @@ describe('LinearIssueDialog', () => {
     expect(screen.getByText('No priority')).toBeInTheDocument()
     expect(screen.getByText("The Linear team's default status")).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Linear project' })).toHaveTextContent('Checkout')
+    expect(screen.getByText(/After filing, owner and done stay in sync/)).toBeInTheDocument()
+    expect(screen.getByText(/People match by email/)).toBeInTheDocument()
   })
 
   it('files the chosen project without updating the saved mapping', async () => {

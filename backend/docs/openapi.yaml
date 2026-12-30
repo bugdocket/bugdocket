@@ -1539,6 +1539,87 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+    post:
+      tags: [admin]
+      summary: List Linear teams visible to a pasted API key
+      operationId: previewLinearTeams
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [linear_api_key]
+              properties:
+                linear_api_key:
+                  type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LinearTeam"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/slack/channels:
+    get:
+      tags: [admin]
+      summary: List public Slack channels visible to the organisation bot token
+      operationId: slackChannels
+      security: [{ cookieAuth: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SlackChannel"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [admin]
+      summary: List public Slack channels visible to a pasted bot token
+      operationId: previewSlackChannels
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slack_bot_token]
+              properties:
+                slack_bot_token:
+                  type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SlackChannel"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/linear/projects:
     get:
       tags: [admin]
@@ -2195,12 +2276,15 @@ components:
           description: Current account password
     Bootstrap:
       type: object
-      required: [needs_setup, user, version]
+      required: [needs_setup, user, version, linear_poll_interval_ms]
       properties:
         needs_setup:
           type: boolean
         version:
           type: string
+        linear_poll_interval_ms:
+          type: integer
+          description: How often an open issue page reloads so Bugdocket can pull that filed issue from Linear. Taken from the organisation Linear setting when signed in. Default 30000.
         login_email:
           type: string
         user:
@@ -2250,7 +2334,7 @@ components:
           $ref: "#/components/schemas/User"
     Organisation:
       type: object
-      required: [id, name, slack_notify_resolved, slack_notify_assigned, slack_notify_muted, slack_notify_commented, slack_message_fields, linear_sync_comments]
+      required: [id, name, slack_notify_resolved, slack_notify_assigned, slack_notify_muted, slack_notify_commented, slack_message_fields, linear_sync_comments, linear_poll_interval_seconds]
       properties:
         id:
           type: string
@@ -2286,6 +2370,11 @@ components:
           $ref: "#/components/schemas/SlackMessageFields"
         linear_sync_comments:
           type: boolean
+        linear_poll_interval_seconds:
+          type: integer
+          minimum: 1
+          maximum: 3600
+          description: How often an open issue page rereads that filed Linear ticket. Default 30.
     UpdateOrgRequest:
       type: object
       required: [name]
@@ -2320,6 +2409,11 @@ components:
           $ref: "#/components/schemas/SlackMessageFields"
         linear_sync_comments:
           type: boolean
+        linear_poll_interval_seconds:
+          type: integer
+          minimum: 1
+          maximum: 3600
+          description: Omit to leave the stored interval. How often an open issue page rereads that filed Linear ticket.
     SlackMessageField:
       type: string
       enum: [title, team, service, environment, release, frame, assignee, count, link]
@@ -2953,6 +3047,14 @@ components:
         linear_file:
           type: string
           enum: [ready, pending, unassigned, no_key, no_team, no_mapping]
+    SlackChannel:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
     LinearTeam:
       type: object
       required: [id, name]

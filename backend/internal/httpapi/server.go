@@ -33,8 +33,9 @@ type Server struct {
 	Slack     *slack.Client
 	Linear    *linear.Client
 
-	slackOnce sync.Once
-	outbound  *slack.Sender
+	slackOnce  sync.Once
+	outbound   *slack.Sender
+	linearBusy sync.Map
 }
 
 func (s *Server) slackBot() *slack.Client {
@@ -141,7 +142,10 @@ func (s *Server) Handler() http.Handler {
 	r.GET("/api/issues/:id/linear", s.issueLinear)
 	r.POST("/api/issues/:id/linear", s.createLinearIssue)
 	r.GET("/api/linear/teams", s.linearTeams)
+	r.POST("/api/linear/teams", s.previewLinearTeams)
 	r.GET("/api/linear/projects", s.linearProjects)
+	r.GET("/api/slack/channels", s.slackChannels)
+	r.POST("/api/slack/channels", s.previewSlackChannels)
 	r.GET("/api/issues/:id", s.issue)
 	r.PATCH("/api/issues/:id", s.patchIssue)
 	r.DELETE("/api/issues/:id", s.deleteIssue)
@@ -277,7 +281,12 @@ func (s *Server) bootstrap(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
-	body := gin.H{"needs_setup": needs, "user": nil, "version": version.Version}
+	body := gin.H{
+		"needs_setup":             needs,
+		"user":                    nil,
+		"version":                 version.Version,
+		"linear_poll_interval_ms": s.linearPollInterval(c, "").Milliseconds(),
+	}
 	if needs {
 		email, err := s.Store.SetupLoginEmail(c.Request.Context())
 		if err != nil {
@@ -294,6 +303,7 @@ func (s *Server) bootstrap(c *gin.Context) {
 		return
 	}
 	body["user"] = u
+	body["linear_poll_interval_ms"] = s.linearPollInterval(c, u.OrganisationID).Milliseconds()
 	writeJSON(c, http.StatusOK, body)
 }
 
@@ -657,9 +667,21 @@ func (s *Server) issue(c *gin.Context) {
 			writeErr(c, err)
 			return
 		}
+		s.pullLinearIssue(c.Request.Context(), u.OrganisationID, issue.PublicID)
+		issue, err = s.Store.GetIssue(c.Request.Context(), u, issue.PublicID)
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
 		writeJSON(c, http.StatusOK, issue)
 	case "all":
 		detail, err := s.Store.GetIssueDetail(c.Request.Context(), u, c.Param("id"), c.Query("event"))
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
+		s.pullLinearIssue(c.Request.Context(), u.OrganisationID, detail.Issue.PublicID)
+		detail, err = s.Store.GetIssueDetail(c.Request.Context(), u, detail.Issue.PublicID, c.Query("event"))
 		if err != nil {
 			writeErr(c, err)
 			return
@@ -865,6 +887,9 @@ func (s *Server) patchIssues(c *gin.Context) {
 	for _, job := range jobs {
 		s.notifySlack(job)
 	}
+	if linearPatchNeedsSync(patch) {
+		s.pushLinearIssues(c.Request.Context(), u.OrganisationID, body.IDs)
+	}
 	writeJSON(c, http.StatusOK, result)
 }
 
@@ -889,6 +914,9 @@ func (s *Server) patchIssue(c *gin.Context) {
 	}
 	for _, job := range jobs {
 		s.notifySlack(job)
+	}
+	if linearPatchNeedsSync(patch) {
+		s.pushLinearIssue(c.Request.Context(), u.OrganisationID, issue.PublicID)
 	}
 	writeJSON(c, http.StatusOK, issue)
 }

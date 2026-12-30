@@ -31,6 +31,28 @@ func (s *Server) linearTeams(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
+	s.writeLinearTeams(c, key)
+}
+
+func (s *Server) previewLinearTeams(c *gin.Context) {
+	if _, ok := s.requireOwner(c); !ok {
+		return
+	}
+	var body struct {
+		LinearAPIKey string `json:"linear_api_key"`
+	}
+	if !bindJSON(c, &body) {
+		return
+	}
+	key := strings.TrimSpace(body.LinearAPIKey)
+	if key == "" {
+		writeErr(c, fmt.Errorf("%w: Linear API key required", store.ErrBadRequest))
+		return
+	}
+	s.writeLinearTeams(c, key)
+}
+
+func (s *Server) writeLinearTeams(c *gin.Context, key string) {
 	teams, err := s.linearAPI().Teams(c.Request.Context(), key)
 	if err != nil {
 		writeErr(c, linearErr(err))
@@ -74,7 +96,7 @@ func (s *Server) issueLinear(c *gin.Context) {
 	}
 	draft := linearDraft{
 		PriorityLabel:       "No priority",
-		StatusLabel:         "The Linear team's default status",
+		StatusLabel:         linearCreateStatusLabel(issue.Status),
 		Title:               linearTitle(issue),
 		DescriptionMarkdown: linearDescription(s.issueLink(issue.PublicID), issue),
 		Projects:            []linear.Project{},
@@ -143,12 +165,14 @@ func (s *Server) createLinearIssue(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
-	created, err := s.linearAPI().CreateIssue(c.Request.Context(), bind.APIKey, linear.CreateInput{
+	in := linear.CreateInput{
 		Title:       body.Title,
 		Description: body.Description,
 		TeamID:      bind.TeamID,
 		ProjectID:   strings.TrimSpace(body.LinearProjectID),
-	})
+	}
+	s.fillLinearCreate(c.Request.Context(), bind, issue, &in)
+	created, err := s.linearAPI().CreateIssue(c.Request.Context(), bind.APIKey, in)
 	if err != nil {
 		_ = s.Store.ReleaseLinearClaim(c.Request.Context(), u.OrganisationID, issue.ID, claim)
 		writeErr(c, linearErr(err))
@@ -158,6 +182,9 @@ func (s *Server) createLinearIssue(c *gin.Context) {
 		s.log().Error("linear issue created but not linked", "issue", issue.ID, "linear_id", created.ID, "err", err)
 		writeErr(c, err)
 		return
+	}
+	if !created.UpdatedAt.IsZero() {
+		_ = s.Store.MarkLinearSynced(c.Request.Context(), issue.ID, created.UpdatedAt)
 	}
 	out, err := s.Store.GetIssue(c.Request.Context(), u, issue.PublicID)
 	if err != nil {
@@ -314,6 +341,17 @@ func linearDescription(link string, issue store.Issue) string {
 
 func (s *Server) issueLink(publicID string) string {
 	return slack.IssueURL(s.Frontend, s.PublicURL, publicID)
+}
+
+func linearCreateStatusLabel(status string) string {
+	switch status {
+	case "resolved":
+		return "Completed in Linear"
+	case "archived":
+		return "Canceled in Linear"
+	default:
+		return "The Linear team's default status"
+	}
 }
 
 // linearDraft is the API JSON for GET /api/issues/{id}/linear.

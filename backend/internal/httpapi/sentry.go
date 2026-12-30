@@ -44,6 +44,9 @@ func (s *Server) envelope(c *gin.Context, listener string) {
 			return
 		}
 		s.notifySlack(res.Notify)
+		if res.Regressed {
+			s.pushLinearIssue(c.Request.Context(), res.OrganisationID, res.PublicID)
+		}
 		if id == "" {
 			id = res.EventID
 		}
@@ -69,6 +72,9 @@ func (s *Server) storeJSON(c *gin.Context, listener string) {
 		return
 	}
 	s.notifySlack(res.Notify)
+	if res.Regressed {
+		s.pushLinearIssue(c.Request.Context(), res.OrganisationID, res.PublicID)
+	}
 	writeSentryID(c, res.EventID)
 }
 

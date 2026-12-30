@@ -587,7 +587,26 @@ export interface paths {
         /** List Linear teams visible to the organisation API key */
         get: operations["linearTeams"];
         put?: never;
-        post?: never;
+        /** List Linear teams visible to a pasted API key */
+        post: operations["previewLinearTeams"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/slack/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List public Slack channels visible to the organisation bot token */
+        get: operations["slackChannels"];
+        put?: never;
+        /** List public Slack channels visible to a pasted bot token */
+        post: operations["previewSlackChannels"];
         delete?: never;
         options?: never;
         head?: never;
@@ -911,6 +930,8 @@ export interface components {
         Bootstrap: {
             needs_setup: boolean;
             version: string;
+            /** @description How often an open issue page reloads so Bugdocket can pull that filed issue from Linear. Taken from the organisation Linear setting when signed in. Default 30000. */
+            linear_poll_interval_ms: number;
             login_email?: string;
             user: components["schemas"]["User"] | null;
         };
@@ -949,6 +970,8 @@ export interface components {
             slack_notify_commented: boolean;
             slack_message_fields: components["schemas"]["SlackMessageFields"];
             linear_sync_comments: boolean;
+            /** @description How often an open issue page rereads that filed Linear ticket. Default 30. */
+            linear_poll_interval_seconds: number;
         };
         UpdateOrgRequest: {
             name: string;
@@ -965,6 +988,8 @@ export interface components {
             /** @description Omit to leave the stored list. Issue id and new/regression heading always post. */
             slack_message_fields?: components["schemas"]["SlackMessageFields"];
             linear_sync_comments?: boolean;
+            /** @description Omit to leave the stored interval. How often an open issue page rereads that filed Linear ticket. */
+            linear_poll_interval_seconds?: number;
         };
         /** @enum {string} */
         SlackMessageField: "title" | "team" | "service" | "environment" | "release" | "frame" | "assignee" | "count" | "link";
@@ -1257,6 +1282,10 @@ export interface components {
             linear_issue_url?: string | null;
             /** @enum {string} */
             linear_file: "ready" | "pending" | "unassigned" | "no_key" | "no_team" | "no_mapping";
+        };
+        SlackChannel: {
+            id: string;
+            name: string;
         };
         LinearTeam: {
             id: string;
@@ -3160,6 +3189,87 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinearTeam"][];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    previewLinearTeams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    linear_api_key: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinearTeam"][];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    slackChannels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackChannel"][];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    previewSlackChannels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    slack_bot_token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackChannel"][];
                 };
             };
             400: components["responses"]["Error"];

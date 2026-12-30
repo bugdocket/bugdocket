@@ -18,6 +18,7 @@ vi.mock('@/lib/api', () => ({
     projects: vi.fn(),
     org: vi.fn(),
     updateProject: vi.fn(),
+    slackChannels: vi.fn(),
   },
 }))
 
@@ -59,6 +60,7 @@ describe('ProjectSlackPage', () => {
     vi.mocked(api.bootstrap).mockResolvedValue({
       needs_setup: false,
       version: 'dev',
+      linear_poll_interval_ms: 30_000,
       user: {
         id: 'u1',
         organisation_id: 'o1',
@@ -82,17 +84,24 @@ describe('ProjectSlackPage', () => {
       slack_notify_commented: false,
       slack_message_fields: ['title', 'team', 'count'],
       linear_sync_comments: false,
+      linear_poll_interval_seconds: 30,
       linear_api_key: null,
       linear_team_id: null,
       linear_team_name: null,
     })
     vi.mocked(api.updateProject).mockResolvedValue(project)
+    vi.mocked(api.slackChannels).mockResolvedValue([
+      { id: 'C1', name: 'alerts' },
+      { id: 'C2', name: 'app-alerts' },
+    ])
   })
 
   it('shows the organisation Slack defaults when the project inherits them', async () => {
     render(wrap(<ProjectSlackPage projectKey="APP" />))
     expect(await screen.findByPlaceholderText('Use organisation default (#alerts)')).toBeInTheDocument()
     expect(screen.getByText('Channel id or #name. Leave empty to use the organisation default, #alerts.')).toBeInTheDocument()
+    await waitFor(() => expect(api.slackChannels).toHaveBeenCalled())
+    expect(document.querySelector('#slack-project-channels option[value="#app-alerts"]')).toBeTruthy()
     expect(screen.getByRole('combobox', { name: 'Notify when resolved or reopened' })).toHaveTextContent(
       'Use organisation default (On)',
     )
@@ -120,6 +129,7 @@ describe('ProjectSlackPage', () => {
       slack_notify_commented: false,
       slack_message_fields: ['title', 'team', 'count'],
       linear_sync_comments: false,
+      linear_poll_interval_seconds: 30,
       linear_api_key: null,
       linear_team_id: null,
       linear_team_name: null,

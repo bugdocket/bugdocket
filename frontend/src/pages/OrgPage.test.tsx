@@ -34,6 +34,7 @@ const org: Organisation = {
   slack_notify_commented: false,
   slack_message_fields: ['title', 'team', 'service', 'environment', 'release', 'frame', 'assignee', 'count', 'link'],
   linear_sync_comments: false,
+  linear_poll_interval_seconds: 30,
   linear_api_key: 'lin_api_saved',
   linear_team_id: 'eng',
   linear_team_name: 'Engineering',
@@ -82,6 +83,7 @@ describe('OrgPage', () => {
         slack_notify_commented: false,
         slack_message_fields: ['title', 'team', 'service', 'environment', 'release', 'frame', 'assignee', 'count', 'link'],
         linear_sync_comments: false,
+        linear_poll_interval_seconds: 30,
       }),
     )
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/settings' }))
