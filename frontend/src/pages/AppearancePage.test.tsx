@@ -41,7 +41,7 @@ describe('AppearancePage', () => {
   afterEach(cleanup)
 
   beforeEach(() => {
-    vi.mocked(api.bootstrap).mockResolvedValue({ needs_setup: false, user, version: 'dev' })
+    vi.mocked(api.bootstrap).mockResolvedValue({ needs_setup: false, user, version: 'dev', linear_poll_interval_ms: 30_000 })
     vi.mocked(api.updateMe).mockResolvedValue({ ...user, issue_preview: false })
   })
 
