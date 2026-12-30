@@ -9,13 +9,21 @@ import {
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb'
 
-type Crumb = {
+export type Crumb = {
   label: string
   to?: LinkProps['to']
 }
 
-export function SettingsBreadcrumb({ crumbs }: { crumbs: Crumb[] }) {
-  const items: Crumb[] = [{ label: 'Settings', to: '/settings' }, ...crumbs]
+export function SettingsBreadcrumb({
+  crumbs,
+  rootLabel = 'Settings',
+  rootTo = '/settings',
+}: {
+  crumbs: Crumb[]
+  rootLabel?: string
+  rootTo?: LinkProps['to']
+}) {
+  const items: Crumb[] = [{ label: rootLabel, to: rootTo }, ...crumbs]
   return (
     <Breadcrumb className="mb-4">
       <BreadcrumbList>

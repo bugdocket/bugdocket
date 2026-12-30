@@ -51,7 +51,9 @@ import { RewriteRuleNewPage } from '@/pages/RewriteRuleNewPage'
 import { RewriteRuleDetailPage } from '@/pages/RewriteRuleDetailPage'
 import { FingerprintRuleNewPage } from '@/pages/FingerprintRuleNewPage'
 import { FingerprintRuleDetailPage } from '@/pages/FingerprintRuleDetailPage'
+import { AccountHub } from '@/pages/AccountHub'
 import { AccountPage } from '@/pages/AccountPage'
+import { AppearancePage } from '@/pages/AppearancePage'
 import { TokensPage } from '@/pages/TokensPage'
 import { initTheme } from '@/lib/theme'
 import { SetupPage } from '@/pages/SetupPage'
@@ -272,10 +274,22 @@ const accountRoute = createRoute({
   component: AccountLayout,
 })
 
-const accountProfileRoute = createRoute({
+const accountIndexRoute = createRoute({
   getParentRoute: () => accountRoute,
   path: '/',
+  component: AccountHub,
+})
+
+const accountProfileRoute = createRoute({
+  getParentRoute: () => accountRoute,
+  path: 'profile',
   component: AccountPage,
+})
+
+const accountAppearanceRoute = createRoute({
+  getParentRoute: () => accountRoute,
+  path: 'appearance',
+  component: AppearancePage,
 })
 
 const accountTokensRoute = createRoute({
@@ -488,7 +502,7 @@ const routeTree = rootRoute.addChildren([
       projectSlackRedirect,
     ]),
     projectIssuesRoute,
-    accountRoute.addChildren([accountProfileRoute, accountTokensRoute]),
+    accountRoute.addChildren([accountIndexRoute, accountProfileRoute, accountAppearanceRoute, accountTokensRoute]),
     settingsRoute.addChildren([
       settingsIndexRoute,
       orgRoute,

@@ -26,4 +26,10 @@ describe('SettingsBreadcrumb', () => {
     expect(screen.getByText('People').tagName).toBe('SPAN')
     expect(screen.getByText('Invite created')).toHaveAttribute('aria-current', 'page')
   })
+
+  it('can root the trail at Account', () => {
+    render(<SettingsBreadcrumb crumbs={[{ label: 'Profile' }]} rootLabel="Account" rootTo="/account" />)
+    expect(screen.getByRole('link', { name: 'Account' })).toHaveAttribute('href', '/account')
+    expect(screen.getByText('Profile')).toHaveAttribute('aria-current', 'page')
+  })
 })
