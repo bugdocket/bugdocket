@@ -525,6 +525,26 @@ func TestCompleteSetup(t *testing.T) {
 	if needs {
 		t.Fatal("setup still required")
 	}
+	onboarding, step, err := s.Onboarding(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !onboarding || step != "dsn" {
+		t.Fatalf("onboarding after setup: needs=%v step=%q", onboarding, step)
+	}
+	if err := s.SetOnboardingStep(ctx, user.OrganisationID, "teams"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CompleteOnboarding(ctx, user.OrganisationID); err != nil {
+		t.Fatal(err)
+	}
+	onboarding, step, err = s.Onboarding(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if onboarding || step != "done" {
+		t.Fatalf("onboarding after finish: needs=%v step=%q", onboarding, step)
+	}
 	if _, _, err := s.CompleteSetup(ctx, user, SetupInput{
 		Name: "Nick", Password: "password12", OrgName: "Acme",
 		TeamName: "Engineering", ProjectName: "App", ProjectKey: "APP",

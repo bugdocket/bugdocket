@@ -70,6 +70,8 @@ func (s *Server) Handler() http.Handler {
 	r.GET("/api/health", s.health)
 	r.GET("/api/bootstrap", s.bootstrap)
 	r.POST("/api/setup", s.setup)
+	r.PATCH("/api/onboarding", s.patchOnboarding)
+	r.POST("/api/onboarding/complete", s.completeOnboarding)
 	r.POST("/api/login", s.login)
 	r.POST("/api/logout", s.logout)
 	r.GET("/api/me", s.me)
@@ -281,8 +283,15 @@ func (s *Server) bootstrap(c *gin.Context) {
 		writeErr(c, err)
 		return
 	}
+	onboarding, step, err := s.Store.Onboarding(c.Request.Context())
+	if err != nil {
+		writeErr(c, err)
+		return
+	}
 	body := gin.H{
 		"needs_setup":             needs,
+		"needs_onboarding":        onboarding,
+		"onboarding_step":         step,
 		"user":                    nil,
 		"version":                 version.Version,
 		"linear_poll_interval_ms": s.linearPollInterval(c, "").Milliseconds(),
@@ -345,6 +354,36 @@ func (s *Server) setup(c *gin.Context) {
 		return
 	}
 	writeCreated(c, gin.H{"dsn": res.DSN, "project_key": res.ProjectKey, "user": user})
+}
+
+func (s *Server) patchOnboarding(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Step string `json:"step"`
+	}
+	if !bindJSON(c, &body) {
+		return
+	}
+	if err := s.Store.SetOnboardingStep(c.Request.Context(), u.OrganisationID, body.Step); err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, gin.H{"ok": true, "step": body.Step})
+}
+
+func (s *Server) completeOnboarding(c *gin.Context) {
+	u, ok := s.requireOwner(c)
+	if !ok {
+		return
+	}
+	if err := s.Store.CompleteOnboarding(c.Request.Context(), u.OrganisationID); err != nil {
+		writeErr(c, err)
+		return
+	}
+	writeJSON(c, http.StatusOK, gin.H{"ok": true})
 }
 
 func (s *Server) login(c *gin.Context) {
