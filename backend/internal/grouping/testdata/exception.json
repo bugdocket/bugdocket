@@ -1,0 +1,18 @@
+{
+  "event_id": "11111111111111111111111111111111",
+  "platform": "python",
+  "level": "error",
+  "exception": {
+    "values": [
+      {
+        "type": "ValueError",
+        "value": "user 42 failed",
+        "stacktrace": {
+          "frames": [
+            {"filename": "app.py", "function": "charge", "in_app": true}
+          ]
+        }
+      }
+    ]
+  }
+}
