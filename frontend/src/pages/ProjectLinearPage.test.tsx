@@ -195,4 +195,10 @@ describe('ProjectLinearPage', () => {
     expect(await screen.findByText('project mapping failed')).toBeInTheDocument()
     expect(navigate).not.toHaveBeenCalled()
   })
+
+  it('stretches the form across the page', async () => {
+    render(wrap(<ProjectLinearPage projectKey="APP" />))
+    const heading = await screen.findByRole('heading', { name: 'Linear' })
+    expect(heading.nextElementSibling?.className).not.toMatch(/max-w-/)
+  })
 })

@@ -77,7 +77,7 @@ export function ProjectLinearPage({ projectKey }: { projectKey: string }) {
   return (
     <div>
       <h2 className="mb-6 text-lg font-semibold tracking-tight">Linear</h2>
-      <Card className="grid max-w-xl gap-3">
+      <Card className="grid gap-3">
         <Field label="Linear project">
           <SelectBox
             aria-label="Linear project"
