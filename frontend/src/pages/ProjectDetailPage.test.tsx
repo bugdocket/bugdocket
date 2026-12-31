@@ -122,4 +122,10 @@ describe('ProjectDetailPage', () => {
     expect(await screen.findByText('name is required')).toBeInTheDocument()
     expect(navigate).not.toHaveBeenCalled()
   })
+
+  it('stretches the form across the page', async () => {
+    render(wrap(<ProjectDetailPage projectKey="APP" />))
+    const heading = await screen.findByRole('heading', { name: 'Project settings' })
+    expect(heading.nextElementSibling?.className).not.toMatch(/max-w-/)
+  })
 })
