@@ -66,6 +66,16 @@ jobs:
         run: go vet ./...
       - name: Pull Postgres
         run: docker pull postgres:17
+      - name: Latest release upgrade dump
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release download --pattern upgrade.sql --dir "$RUNNER_TEMP/upgrade-dump"; then
+            echo "UPGRADE_DUMP=$RUNNER_TEMP/upgrade-dump/upgrade.sql" >> "$GITHUB_ENV"
+          else
+            echo "no upgrade.sql on the latest release; using the committed v0.0.5 dump"
+          fi
       - name: Test
         run: go test -race ./...
       - name: Build
