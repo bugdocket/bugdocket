@@ -37,7 +37,7 @@ jobs:
       - name: Pull Postgres
         run: docker pull postgres:17
       - name: Test
-        run: go test ./...
+        run: go test -race ./...
       - name: Build
         run: go build -trimpath -o /tmp/bugdocket ./cmd/server && go build -trimpath -o /tmp/bugdocket-erd ./cmd/erd
 
