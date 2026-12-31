@@ -50,7 +50,7 @@ with urllib.request.urlopen(req) as resp:
 PY
 
 issues=$(curl -fsS "$BASE_URL/api/issues?status=all&env=all" -H "Authorization: Bearer $token")
-issue_id=$(printf '%s' "$issues" | python3 -c 'import json,sys; items=json.load(sys.stdin); items=items["items"] if isinstance(items, dict) else items; assert items, "no issues"; print(items[0]["id"])')
+issue_id=$(printf '%s' "$issues" | python3 -c 'import json,sys; items=json.load(sys.stdin); items=items["items"] if isinstance(items, dict) else items; assert items, "no issues"; print(items[0]["public_id"])')
 
 curl -fsS -X POST "$BASE_URL/api/issues/$issue_id/comments" \
   -H "Authorization: Bearer $token" \
