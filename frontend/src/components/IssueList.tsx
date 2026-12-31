@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { SelectBox } from '@/components/Field'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { IssueActions } from '@/components/IssueActions'
 import { IssueBulkActions, bulkError } from '@/components/IssueBulkActions'
 import { IssueInspector } from '@/components/IssueInspector'
 import { StatusPill } from '@/components/StatusPill'
@@ -113,6 +114,9 @@ export function IssueList({
   const [selected, setSelected] = useState<Map<string, Issue>>(() => new Map())
   const [bulkMessage, setBulkMessage] = useState<string | null>(null)
 
+  const boot = useQuery({ queryKey: ['bootstrap'], queryFn: api.bootstrap })
+  const previewOn = !mobile && (boot.data?.user?.issue_preview ?? true)
+  const rowActions = !previewOn
   const people = useQuery({ queryKey: ['users'], queryFn: api.users })
   const peopleById = useMemo(() => new Map((people.data ?? []).map((u) => [u.id, u])), [people.data])
   const rows = issues ?? EMPTY_ISSUES
@@ -136,7 +140,7 @@ export function IssueList({
   }
 
   function onRow(issue: Issue) {
-    if (mobile) {
+    if (!previewOn) {
       open(issue)
       return
     }
@@ -262,14 +266,15 @@ export function IssueList({
                   sort={sort}
                   order={order}
                   onSortChange={onSortChange}
-                  className="hidden w-24 pr-3 md:table-cell"
+                  className={cn('hidden w-24 md:table-cell', !rowActions && 'pr-3')}
                   align="right"
                 />
+                {rowActions ? <TableHead className={cn(headCell, 'w-10 pr-3')} /> : null}
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.map((issue) => {
-                const active = !mobile && preview?.id === issue.id
+                const active = previewOn && preview?.id === issue.id
                 const person = issue.assignee_id ? peopleById.get(issue.assignee_id) : undefined
                 return (
                   <TableRow
@@ -334,7 +339,8 @@ export function IssueList({
                     <TableCell
                       className={cn(
                         bodyCell,
-                        'hidden w-24 pr-3 text-right text-xs text-muted-foreground md:table-cell',
+                        'hidden w-24 text-right text-xs text-muted-foreground md:table-cell',
+                        !rowActions && 'pr-3',
                       )}
                     >
                       <Tooltip>
@@ -344,13 +350,20 @@ export function IssueList({
                         <TooltipContent>{formatWhen(issue.last_seen)}</TooltipContent>
                       </Tooltip>
                     </TableCell>
+                    {rowActions ? (
+                      <TableCell className={cn(bodyCell, 'w-10 pr-3')}>
+                        <span className="flex justify-end" onClick={stopRow} onPointerDown={stopRow}>
+                          <IssueActions issue={issue} menuIcon menuLabel={`Actions for ${issue.public_id}`} />
+                        </span>
+                      </TableCell>
+                    ) : null}
                   </TableRow>
                 )
               })}
             </TableBody>
           </Table>
         </div>
-        {preview && !mobile ? <IssueInspector issue={preview} fromProject={fromProject} /> : null}
+        {preview && previewOn ? <IssueInspector issue={preview} fromProject={fromProject} /> : null}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">

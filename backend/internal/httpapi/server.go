@@ -408,15 +408,30 @@ func (s *Server) updateMe(c *gin.Context) {
 		Email           string `json:"email"`
 		CurrentPassword string `json:"current_password"`
 		NewPassword     string `json:"new_password"`
+		IssuePreview    *bool  `json:"issue_preview"`
 	}
 	if !bindJSON(c, &body) {
 		return
 	}
 	keep, _ := c.Cookie("bugdocket_session")
-	out, err := s.Store.UpdateMe(c.Request.Context(), u.ID, body.Name, body.Email, body.CurrentPassword, body.NewPassword, keep)
-	if err != nil {
-		writeErr(c, err)
-		return
+	profile := strings.TrimSpace(body.Email) != "" || body.NewPassword != "" || body.CurrentPassword != "" || body.IssuePreview == nil
+	var out store.User
+	var err error
+	if profile {
+		out, err = s.Store.UpdateMe(c.Request.Context(), u.ID, body.Name, body.Email, body.CurrentPassword, body.NewPassword, keep)
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
+	} else {
+		out = u
+	}
+	if body.IssuePreview != nil {
+		out, err = s.Store.SetIssuePreview(c.Request.Context(), out, *body.IssuePreview)
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
 	}
 	writeJSON(c, http.StatusOK, out)
 }

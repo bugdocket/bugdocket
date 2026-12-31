@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { AccountBreadcrumb } from '@/components/AccountBreadcrumb'
 import { DataTable } from '@/components/DataTable'
 import { Field } from '@/components/Field'
 import { Button } from '@/components/ui/button'
@@ -27,6 +28,11 @@ export function TokensPage() {
 
   return (
     <>
+      <AccountBreadcrumb crumbs={[{ label: 'API tokens' }]} />
+      <div className="mb-4">
+        <h1 className="text-xl font-semibold tracking-tight">API tokens</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Personal tokens for scripts and the HTTP API.</p>
+      </div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
           For scripts and MCP servers. The secret is shown once. Send it as a Bearer token.

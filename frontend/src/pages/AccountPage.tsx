@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CircleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { AccountBreadcrumb } from '@/components/AccountBreadcrumb'
 import { Field } from '@/components/Field'
 import { UserAvatar } from '@/components/UserAvatar'
 import { Button } from '@/components/ui/button'
@@ -71,7 +72,13 @@ export function AccountPage() {
   })
 
   return (
-    <div className="grid gap-8">
+    <>
+      <AccountBreadcrumb crumbs={[{ label: 'Profile' }]} />
+      <div className="mb-4">
+        <h1 className="text-xl font-semibold tracking-tight">Profile</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Name, email, password, and picture.</p>
+      </div>
+      <div className="grid gap-8">
       <Card className="grid gap-3">
         <Field label="Picture">
           <div className="flex items-center gap-3">
@@ -210,6 +217,7 @@ export function AccountPage() {
         </Button>
       </form>
       </Card>
-    </div>
+      </div>
+    </>
   )
 }

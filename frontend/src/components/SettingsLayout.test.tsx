@@ -27,6 +27,7 @@ const owner = {
   name: 'Owner',
   role: 'owner' as const,
   has_avatar: false,
+  issue_preview: true,
 }
 
 function wrap(ui: ReactNode) {

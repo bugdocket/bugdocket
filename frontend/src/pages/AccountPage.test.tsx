@@ -4,6 +4,10 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AccountPage } from './AccountPage'
 
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children, to }: { children?: ReactNode; to?: string }) => <a href={String(to ?? '#')}>{children}</a>,
+}))
+
 vi.mock('@/lib/api', () => ({
   api: {
     bootstrap: vi.fn(),
@@ -22,6 +26,7 @@ const user = {
   name: 'Nick Melis',
   role: 'owner' as const,
   has_avatar: false,
+  issue_preview: true,
 }
 
 function wrap(ui: ReactNode) {
