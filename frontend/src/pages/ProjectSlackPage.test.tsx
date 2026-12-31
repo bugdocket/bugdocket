@@ -68,6 +68,7 @@ describe('ProjectSlackPage', () => {
         email: 'n@x',
         role: 'owner',
         has_avatar: false,
+        issue_preview: true,
       },
     })
     vi.mocked(api.projects).mockResolvedValue([project])
@@ -213,5 +214,11 @@ describe('ProjectSlackPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
     expect(await screen.findByText('channel is invalid')).toBeInTheDocument()
     expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('stretches the form across the page', async () => {
+    render(wrap(<ProjectSlackPage projectKey="APP" />))
+    const heading = await screen.findByRole('heading', { name: 'Slack' })
+    expect(heading.nextElementSibling?.className).not.toMatch(/max-w-/)
   })
 })

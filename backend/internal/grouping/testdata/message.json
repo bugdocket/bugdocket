@@ -1,0 +1,6 @@
+{
+  "event_id": "22222222222222222222222222222222",
+  "platform": "javascript",
+  "level": "error",
+  "message": "checkout timed out after 1500ms"
+}

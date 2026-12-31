@@ -1,13 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Issue } from '@/lib/api'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { IssueList, projectKeyFromPath } from './IssueList'
 
+const { navigate, mobile } = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  mobile: { value: false },
+}))
+
 vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => () => {},
+  useNavigate: () => navigate,
   useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) =>
     select({ location: { pathname: '/issues' } }),
 }))
@@ -17,13 +22,19 @@ vi.mock('@/components/IssueInspector', () => ({
 }))
 
 vi.mock('@/hooks/use-mobile', () => ({
-  useIsMobile: () => false,
+  useIsMobile: () => mobile.value,
 }))
 
 vi.mock('@/lib/api', () => ({
   api: {
+    bootstrap: vi.fn(),
     patchIssues: vi.fn(),
+    patchIssue: vi.fn(),
+    deleteIssue: vi.fn(),
     issueAssignees: vi.fn(),
+    issueLinear: vi.fn(),
+    createLinearIssue: vi.fn(),
+    updateProject: vi.fn(),
     projects: vi.fn(),
     users: vi.fn(),
   },
@@ -122,10 +133,31 @@ function renderList(
   }
 }
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  mobile.value = false
+})
 
 beforeEach(() => {
+  navigate.mockReset()
   vi.mocked(api.users).mockResolvedValue([])
+  vi.mocked(api.bootstrap).mockResolvedValue({
+    needs_setup: false,
+    version: 'dev',
+    linear_poll_interval_ms: 30_000,
+    user: {
+      id: 'u1',
+      organisation_id: 'o1',
+      email: 'owner@example.com',
+      name: 'Owner',
+      role: 'owner',
+      has_avatar: false,
+      issue_preview: true,
+    },
+  })
+  vi.mocked(api.issueAssignees).mockResolvedValue([])
+  vi.mocked(api.projects).mockResolvedValue([])
+  vi.mocked(api.patchIssue).mockImplementation(async (_id, body) => issue(1, body as Partial<Issue>))
 })
 
 describe('projectKeyFromPath', () => {
@@ -158,6 +190,87 @@ describe('IssueList selection', () => {
     fireEvent.click(screen.getByText('boom 1'))
     expect(screen.getByText('inspector')).toBeInTheDocument()
     fireEvent.click(screen.getByText('boom 1'))
+    expect(screen.queryByText('inspector')).not.toBeInTheDocument()
+  })
+
+  it('does not show row Actions while the preview is on', () => {
+    renderList({ issues: [issue(1)] })
+    expect(screen.queryByRole('button', { name: 'Actions for APP-1' })).not.toBeInTheDocument()
+  })
+})
+
+describe('IssueList preview off', () => {
+  beforeEach(() => {
+    vi.mocked(api.bootstrap).mockResolvedValue({
+      needs_setup: false,
+      version: 'dev',
+      linear_poll_interval_ms: 30_000,
+      user: {
+        id: 'u1',
+        organisation_id: 'o1',
+        email: 'owner@example.com',
+        name: 'Owner',
+        role: 'owner',
+        has_avatar: false,
+        issue_preview: false,
+      },
+    })
+  })
+
+  it('opens the issue when a row is clicked', async () => {
+    renderList({ issues: [issue(1), issue(2)] })
+    expect(await screen.findByRole('button', { name: 'Actions for APP-1' })).toBeInTheDocument()
+    fireEvent.click(screen.getByText('boom 2'))
+    expect(navigate).toHaveBeenCalledWith({
+      to: '/issues/$id',
+      params: { id: 'APP-2' },
+      state: undefined,
+    })
+    expect(screen.queryByText('inspector')).not.toBeInTheDocument()
+  })
+
+  it('does not open the issue when a row checkbox is clicked', async () => {
+    renderList({ issues: [issue(1), issue(2)] })
+    expect(await screen.findByRole('button', { name: 'Actions for APP-2' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select APP-2' }))
+    expect(navigate).not.toHaveBeenCalled()
+    expect(screen.getByText('1 selected')).toBeInTheDocument()
+  })
+
+  it('resolves from row Actions without opening the issue', async () => {
+    renderList({ issues: [issue(1)] })
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions for APP-1' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Resolve' }))
+    expect(api.patchIssue).toHaveBeenCalledWith('APP-1', { status: 'resolved' })
+    expect(navigate).not.toHaveBeenCalled()
+    expect(screen.queryByText('inspector')).not.toBeInTheDocument()
+  })
+
+  it('mutes from row Actions without opening the issue', async () => {
+    renderList({ issues: [issue(1)] })
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions for APP-1' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Mute' }))
+    expect(await screen.findByRole('dialog', { name: 'Mute issue' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Forever' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mute' }))
+    await waitFor(() =>
+      expect(api.patchIssue).toHaveBeenCalledWith('APP-1', { status: 'muted', muted_until: null }),
+    )
+    expect(navigate).not.toHaveBeenCalled()
+  })
+})
+
+describe('IssueList mobile', () => {
+  it('shows row Actions and opens the issue', async () => {
+    mobile.value = true
+    renderList({ issues: [issue(1)] })
+    expect(await screen.findByRole('button', { name: 'Actions for APP-1' })).toBeInTheDocument()
+    fireEvent.click(screen.getByText('boom 1'))
+    expect(navigate).toHaveBeenCalledWith({
+      to: '/issues/$id',
+      params: { id: 'APP-1' },
+      state: undefined,
+    })
     expect(screen.queryByText('inspector')).not.toBeInTheDocument()
   })
 })

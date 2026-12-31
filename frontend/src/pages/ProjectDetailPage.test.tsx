@@ -64,6 +64,7 @@ describe('ProjectDetailPage', () => {
         email: 'n@x',
         role: 'owner',
         has_avatar: false,
+        issue_preview: true,
       },
     })
     vi.mocked(api.projects).mockResolvedValue([project])
@@ -120,5 +121,11 @@ describe('ProjectDetailPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
     expect(await screen.findByText('name is required')).toBeInTheDocument()
     expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('stretches the form across the page', async () => {
+    render(wrap(<ProjectDetailPage projectKey="APP" />))
+    const heading = await screen.findByRole('heading', { name: 'Project settings' })
+    expect(heading.nextElementSibling?.className).not.toMatch(/max-w-/)
   })
 })

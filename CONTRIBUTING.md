@@ -21,8 +21,18 @@ make dev
 
 After OpenAPI changes: `make generate-api`. After schema migrations: `make erd`.
 
-PRs and merges to `main` run lint, test, and build. A GitHub Release and
-`ghcr.io/bugdocket/bugdocket` image (`linux/amd64` and `linux/arm64`) are
-published only from the manual Release workflow.
+Do not edit a migration file that a release has already applied. Add the next
+`NNN_description.sql` instead. CI fails if a `.sql` file from the latest
+release tag changed or was removed.
+
+CI also restores the latest release database dump and migrates it to the
+current schema. The Release workflow writes that dump (`upgrade.sql`) from the
+image being published. Until a release includes the asset, CI uses
+`backend/internal/store/testdata/upgrade-v0.0.5.sql`.
+
+PRs and merges to `main` run lint, test, and build. The manual Release workflow
+boots the `linux/amd64` image, checks `/api/health`, and writes `upgrade.sql`
+before it publishes the GitHub Release and the `ghcr.io/bugdocket/bugdocket`
+image (`linux/amd64` and `linux/arm64`).
 
 Do not commit `.env`, `.local/`, secrets, or gitignored files.

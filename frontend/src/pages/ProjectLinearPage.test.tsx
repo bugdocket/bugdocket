@@ -66,6 +66,7 @@ describe('ProjectLinearPage', () => {
         email: 'n@x',
         role: 'owner',
         has_avatar: false,
+        issue_preview: true,
       },
     })
     vi.mocked(api.projects).mockResolvedValue([project])
@@ -193,5 +194,11 @@ describe('ProjectLinearPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
     expect(await screen.findByText('project mapping failed')).toBeInTheDocument()
     expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('stretches the form across the page', async () => {
+    render(wrap(<ProjectLinearPage projectKey="APP" />))
+    const heading = await screen.findByRole('heading', { name: 'Linear' })
+    expect(heading.nextElementSibling?.className).not.toMatch(/max-w-/)
   })
 })

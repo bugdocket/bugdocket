@@ -38,6 +38,7 @@ describe('SetupPage', () => {
         name: 'Owner',
         role: 'owner',
         has_avatar: false,
+        issue_preview: true,
       },
     })
   })

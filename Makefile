@@ -27,7 +27,7 @@ lint:
 	cd frontend && npm run lint
 
 test:
-	cd backend && go test ./...
+	cd backend && go test -race ./...
 	cd frontend && npm run test
 
 build:
@@ -43,6 +43,6 @@ help:
 	@echo "make generate-api  Regenerate frontend/src/lib/api-schema.ts from OpenAPI"
 	@echo "make erd           Regenerate docs/schema.md from the live database"
 	@echo "make lint          gofmt, go vet, oxlint"
-	@echo "make test          Go tests (Docker Postgres) and Vitest"
+	@echo "make test          Go tests with -race (Docker Postgres) and Vitest"
 	@echo "make build         Compile the API and the UI"
 	@echo "make check         lint + test + build"

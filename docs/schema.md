@@ -297,6 +297,7 @@ erDiagram
         boolean must_change_password
         timestamptz created_at
         timestamptz updated_at
+        boolean issue_preview
     }
     organisation_members ||--o{ api_tokens : organisation_id
     organisations ||--o{ api_tokens : organisation_id

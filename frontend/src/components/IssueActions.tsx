@@ -91,10 +91,14 @@ export function IssueActions({
   issue,
   onMoved,
   onDeleted,
+  menuLabel,
+  menuIcon,
 }: {
   issue: Issue
   onMoved?: (next: Issue) => void
   onDeleted?: () => void
+  menuLabel?: string
+  menuIcon?: boolean
 }) {
   const qc = useQueryClient()
   const [dialog, setDialog] = useState<DialogKind>(null)
@@ -130,7 +134,7 @@ export function IssueActions({
 
   return (
     <>
-      <ActionsMenu>
+      <ActionsMenu label={menuLabel} icon={menuIcon}>
         {issue.status !== 'resolved' ? (
           <DropdownMenuItem disabled={pending} onSelect={() => act.mutate({ status: 'resolved' })}>
             <CircleCheck />

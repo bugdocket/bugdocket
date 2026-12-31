@@ -21,10 +21,40 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
+      - name: Released migrations are unchanged
+        working-directory: .
+        run: |
+          git fetch --tags --force origin
+          latest=$(git ls-remote --tags --refs origin 'v*' | awk -F/ '{print $3}' | grep -E '^v[0-9]' | sort -V | tail -n 1)
+          if [ -z "$latest" ]; then
+            echo "no release tag"
+            exit 0
+          fi
+          echo "comparing migrations with $latest"
+          changed=0
+          while IFS= read -r file; do
+            [ -n "$file" ] || continue
+            if [ ! -f "$file" ]; then
+              echo "$file was removed after $latest"
+              changed=1
+              continue
+            fi
+            if ! git diff --quiet "$latest" -- "$file"; then
+              echo "$file changed after $latest"
+              git diff "$latest" -- "$file"
+              changed=1
+            fi
+          done < <(git ls-tree -r --name-only "$latest" -- backend/migrations | grep '\.sql$' || true)
+          if [ "$changed" -ne 0 ]; then
+            echo "Released migration files are immutable. Add the next NNN_description.sql instead."
+            exit 1
+          fi
       - name: Format
         run: |
           unformatted=$(gofmt -l .)
@@ -36,8 +66,18 @@ jobs:
         run: go vet ./...
       - name: Pull Postgres
         run: docker pull postgres:17
+      - name: Latest release upgrade dump
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release download --pattern upgrade.sql --dir "$RUNNER_TEMP/upgrade-dump"; then
+            echo "UPGRADE_DUMP=$RUNNER_TEMP/upgrade-dump/upgrade.sql" >> "$GITHUB_ENV"
+          else
+            echo "no upgrade.sql on the latest release; using the committed v0.0.5 dump"
+          fi
       - name: Test
-        run: go test ./...
+        run: go test -race ./...
       - name: Build
         run: go build -trimpath -o /tmp/bugdocket ./cmd/server && go build -trimpath -o /tmp/bugdocket-erd ./cmd/erd
 
