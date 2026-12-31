@@ -101,9 +101,17 @@ func writeErr(c *gin.Context, err error) {
 	}
 }
 
+const maxJSONBytes = 1 << 20
+
 func bindJSON(c *gin.Context, dest any) bool {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxJSONBytes)
 	if err := c.ShouldBindJSON(dest); err != nil {
-		writeJSON(c, http.StatusBadRequest, gin.H{"error": "invalid json"})
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) || strings.Contains(err.Error(), "http: request body too large") {
+			writeJSON(c, http.StatusRequestEntityTooLarge, gin.H{"error": "This request is too large. Send a smaller payload."})
+			return false
+		}
+		writeJSON(c, http.StatusBadRequest, gin.H{"error": "The request body is not valid JSON."})
 		return false
 	}
 	return true

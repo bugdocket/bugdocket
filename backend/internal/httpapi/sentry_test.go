@@ -34,11 +34,8 @@ func TestEnvelopeEmptyReturnsID(t *testing.T) {
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/1/envelope/", strings.NewReader(body))
 	srv.Handler().ServeHTTP(w, req)
-	if w.Code != http.StatusOK {
-		t.Fatalf("status %d", w.Code)
-	}
-	if !strings.Contains(w.Body.String(), `"id":"fc6d8c0c43fc4630ad850ee518f1b9d0"`) {
-		t.Fatalf("body %s", w.Body.String())
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("status %d %s", w.Code, w.Body.String())
 	}
 }
 
@@ -46,12 +43,17 @@ func TestParseEnvelope(t *testing.T) {
 	t.Parallel()
 	event := `{"event_id":"aa","message":"boom"}`
 	body := "{}\n" + fmt.Sprintf(`{"type":"event","length":%d}`, len(event)) + "\n" + event + "\n"
-	got := parseEnvelope([]byte(body))
-	if len(got) != 1 || string(got[0]) != event {
-		t.Fatalf("got %#v", got)
+	got, err := parseEnvelope([]byte(body))
+	if err != nil || len(got) != 1 || string(got[0]) != event {
+		t.Fatalf("got %#v %v", got, err)
 	}
-	if parseEnvelope(nil) != nil {
-		t.Fatal("empty")
+	empty, err := parseEnvelope(nil)
+	if err != nil || empty != nil {
+		t.Fatalf("empty %#v %v", empty, err)
+	}
+	short := "{}\n" + `{"type":"event","length":20}` + "\n" + `{"message":"x"}`
+	if _, err := parseEnvelope([]byte(short)); err == nil {
+		t.Fatal("truncated item accepted")
 	}
 }
 
@@ -130,7 +132,7 @@ func TestIngestHandlerIsIngestOnly(t *testing.T) {
 	body := `{"event_id":"fc6d8c0c43fc4630ad850ee518f1b9d0"}` + "\n"
 	envelope := httptest.NewRecorder()
 	h.ServeHTTP(envelope, httptest.NewRequest(http.MethodPost, "/api/1/envelope/", strings.NewReader(body)))
-	if envelope.Code != http.StatusOK {
+	if envelope.Code != http.StatusUnauthorized {
 		t.Fatalf("envelope %d %s", envelope.Code, envelope.Body.String())
 	}
 
@@ -140,7 +142,9 @@ func TestIngestHandlerIsIngestOnly(t *testing.T) {
 		t.Fatalf("session %d", session.Code)
 	}
 	login := httptest.NewRecorder()
-	h.ServeHTTP(login, httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(`{"email":"a@b.c","password":"password12"}`)))
+	loginReq := httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(`{"email":"a@b.c","password":"password12"}`))
+	loginReq.Header.Set("Origin", "http://localhost:5173")
+	h.ServeHTTP(login, loginReq)
 	if login.Code != http.StatusNotFound {
 		t.Fatalf("login %d", login.Code)
 	}

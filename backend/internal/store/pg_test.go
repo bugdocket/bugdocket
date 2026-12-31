@@ -48,7 +48,7 @@ func stopPostgres() {
 	if pgCtrID == "" {
 		return
 	}
-	_ = exec.Command("docker", "rm", "-f", pgCtrID).Run()
+	_ = exec.Command("docker", "rm", "-fv", pgCtrID).Run()
 	pgCtrID = ""
 }
 
@@ -65,6 +65,7 @@ func startPostgres(t *testing.T) string {
 			"-e", "POSTGRES_PASSWORD=bugdocket",
 			"-e", "POSTGRES_DB=bugdocket",
 			"-p", "127.0.0.1::5432",
+			"--tmpfs", "/var/lib/postgresql/data",
 			"postgres:17",
 		)
 		var stdout, stderr bytes.Buffer
@@ -675,14 +676,14 @@ func TestCreateAPITokenRequiresPassword(t *testing.T) {
 
 func TestRevokeInvite(t *testing.T) {
 	in := setupInstall(t)
-	inv, err := in.store.CreateInvite(in.ctx, in.user.OrganisationID, in.user.ID, testEmail(t)+"@example.com", "member", nil)
+	inv, err := in.store.CreateInvite(in.ctx, in.user.OrganisationID, in.user.ID, testEmail(t)+"@example.com", "member", []string{in.team("Engineering").ID})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := in.store.RevokeInvite(in.ctx, in.user.OrganisationID, inv.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := in.store.InvitePreview(in.ctx, inv.Token); err != ErrNotFound {
+	if _, err := in.store.InvitePreview(in.ctx, inv.Token); err == nil || !strings.Contains(err.Error(), "invite is no longer valid") {
 		t.Fatalf("preview after revoke: %v", err)
 	}
 	if err := in.store.RevokeInvite(in.ctx, in.user.OrganisationID, inv.ID); err != ErrNotFound {

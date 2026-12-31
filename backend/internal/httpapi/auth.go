@@ -10,6 +10,9 @@ import (
 )
 
 func (s *Server) user(c *gin.Context) (store.User, error) {
+	if s.Store == nil {
+		return store.User{}, store.ErrUnauthorized
+	}
 	if tok := bearerToken(c.Request); tok != "" {
 		return s.Store.UserByAPIToken(c.Request.Context(), tok)
 	}

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -110,6 +111,7 @@ func patchIngestKey(h http.Handler, id, body string) (int, string) {
 	login := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(`{"email":"`+store.AdminEmail+`","password":"password12"}`))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", "https://bugs.example.com")
 	h.ServeHTTP(login, req)
 	if login.Code != http.StatusOK {
 		return login.Code, login.Body.String()
@@ -129,6 +131,7 @@ func postLogin(h http.Handler) int {
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(`{"email":"nobody@example.com","password":"password12"}`))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", "https://bugs.example.com")
 	h.ServeHTTP(w, req)
 	return w.Code
 }
@@ -182,18 +185,21 @@ func randomID() string {
 	return hex.EncodeToString(b[:])
 }
 
+var pghttpSeq atomic.Uint64
+
 func migrateTestDatabase(t *testing.T) string {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("requires docker")
 	}
-	name := fmt.Sprintf("bugdocket-pghttp-%d", os.Getpid())
+	name := fmt.Sprintf("bugdocket-pghttp-%d-%d", os.Getpid(), pghttpSeq.Add(1))
 	cmd := exec.Command("docker", "run", "-d", "--rm",
 		"--name", name,
 		"-e", "POSTGRES_USER=bugdocket",
 		"-e", "POSTGRES_PASSWORD=bugdocket",
 		"-e", "POSTGRES_DB=bugdocket",
 		"-p", "127.0.0.1::5432",
+		"--tmpfs", "/var/lib/postgresql/data",
 		"postgres:17",
 	)
 	var stdout, stderr bytes.Buffer
@@ -207,7 +213,7 @@ func migrateTestDatabase(t *testing.T) string {
 		id = strings.TrimSpace(id[i+1:])
 	}
 	t.Cleanup(func() {
-		_ = exec.Command("docker", "rm", "-f", id).Run()
+		_ = exec.Command("docker", "rm", "-fv", id).Run()
 	})
 	var port string
 	deadline := time.Now().Add(20 * time.Second)

@@ -36,22 +36,33 @@ type IngestResult struct {
 // Ingest authenticates the DSN, routes the event, and upserts the issue.
 // A payload with neither exception type nor message is acknowledged and dropped
 // so SDKs can send session or transaction envelopes without creating issues.
-func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey string, eventJSON []byte, listener string) (IngestResult, error) {
-	parsed, err := grouping.ParseSentryEvent(eventJSON)
+func (s *Store) AuthenticateIngest(ctx context.Context, dsnID int, publicKey, secretKey, listener string) error {
+	key, err := s.lookupIngestKey(ctx, dsnID, publicKey, secretKey)
 	if err != nil {
-		return IngestResult{}, wrap("ingest", err)
+		return err
 	}
-	id := sentryEventID(parsed.EventID)
-	parsed.EventID = id
-	if parsed.ExceptionType == "" && parsed.Message == "" {
-		return IngestResult{EventID: id}, nil // not an error event
+	if !reachAllowed(key.Reach, listener) {
+		return ErrIngestReach
 	}
+	return nil
+}
+
+func (s *Store) Ingest(ctx context.Context, dsnID int, publicKey, secretKey string, eventJSON []byte, listener string) (IngestResult, error) {
 	key, err := s.lookupIngestKey(ctx, dsnID, publicKey, secretKey)
 	if err != nil {
 		return IngestResult{}, wrap("ingest", err)
 	}
 	if !reachAllowed(key.Reach, listener) {
 		return IngestResult{}, ErrIngestReach
+	}
+	parsed, err := grouping.ParseSentryEvent(eventJSON)
+	if err != nil {
+		return IngestResult{}, badRequest("The event payload is not valid JSON.")
+	}
+	id := sentryEventID(parsed.EventID)
+	parsed.EventID = id
+	if parsed.ExceptionType == "" && parsed.Message == "" {
+		return IngestResult{EventID: id}, nil // not an error event
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

@@ -362,6 +362,7 @@ func loginCookies(t *testing.T, h http.Handler, email, password string) []*http.
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(fmt.Sprintf(`{"email":%q,"password":%q}`, email, password)))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", "https://bugs.example.com")
 	h.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("login %s: %d %s", email, w.Code, w.Body.String())

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -22,16 +21,24 @@ func (s *Server) envelope(c *gin.Context, listener string) {
 		writeJSON(c, http.StatusBadRequest, gin.H{"error": "bad dsn"})
 		return
 	}
-	pub, sec := sentryAuth(c.Request)
-	body, err := io.ReadAll(io.LimitReader(c.Request.Body, 2<<20))
+	body, err := readIngestBody(c.Request)
 	if err != nil {
-		writeJSON(c, http.StatusBadRequest, gin.H{"error": "read"})
+		code, msg := ingestReadStatus(err)
+		writeJSON(c, code, gin.H{"error": msg})
 		return
 	}
+	pub, sec := sentryAuth(c.Request)
 	if p, secret := dsnFromEnvelope(body); pub == "" && p != "" {
 		pub, sec = p, secret
 	}
-	events := parseEnvelope(body)
+	if !s.authenticateIngest(c, dsnID, pub, sec, listener) {
+		return
+	}
+	events, err := parseEnvelope(body)
+	if err != nil {
+		writeJSON(c, http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 	if len(events) == 0 {
 		writeSentryID(c, envelopeHeaderEventID(body))
 		return
@@ -60,10 +67,14 @@ func (s *Server) storeJSON(c *gin.Context, listener string) {
 		writeJSON(c, http.StatusBadRequest, gin.H{"error": "bad dsn"})
 		return
 	}
-	pub, sec := sentryAuth(c.Request)
-	body, err := io.ReadAll(io.LimitReader(c.Request.Body, 2<<20))
+	body, err := readIngestBody(c.Request)
 	if err != nil {
-		writeJSON(c, http.StatusBadRequest, gin.H{"error": "read"})
+		code, msg := ingestReadStatus(err)
+		writeJSON(c, code, gin.H{"error": msg})
+		return
+	}
+	pub, sec := sentryAuth(c.Request)
+	if !s.authenticateIngest(c, dsnID, pub, sec, listener) {
 		return
 	}
 	res, err := s.Store.Ingest(c.Request.Context(), dsnID, pub, sec, body, listener)
@@ -76,6 +87,23 @@ func (s *Server) storeJSON(c *gin.Context, listener string) {
 		s.pushLinearIssue(c.Request.Context(), res.OrganisationID, res.PublicID)
 	}
 	writeSentryID(c, res.EventID)
+}
+
+func (s *Server) authenticateIngest(c *gin.Context, dsnID int, pub, sec, listener string) bool {
+	if s.Store == nil {
+		writeJSON(c, http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return false
+	}
+	if err := s.Store.AuthenticateIngest(c.Request.Context(), dsnID, pub, sec, listener); err != nil {
+		writeErr(c, err)
+		return false
+	}
+	if retry, ok := s.allowIngest(pub, c.ClientIP()); !ok {
+		c.Header("Retry-After", strconv.Itoa(retry))
+		writeJSON(c, http.StatusTooManyRequests, gin.H{"error": "Too many events. Try again shortly."})
+		return false
+	}
+	return true
 }
 
 func writeSentryID(c *gin.Context, id string) {
@@ -141,10 +169,10 @@ func dsnFromEnvelope(body []byte) (pub, sec string) {
 	return pub, sec
 }
 
-func parseEnvelope(body []byte) [][]byte {
+func parseEnvelope(body []byte) ([][]byte, error) {
 	_, rest, ok := cutLine(body)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	var events [][]byte
 	for len(rest) > 0 {
@@ -167,14 +195,12 @@ func parseEnvelope(body []byte) [][]byte {
 		var payload []byte
 		if h.Length > 0 {
 			if len(rest) < h.Length {
-				payload = rest
-				rest = nil
-			} else {
-				payload = rest[:h.Length]
-				rest = rest[h.Length:]
-				if len(rest) > 0 && rest[0] == '\n' {
-					rest = rest[1:]
-				}
+				return nil, errIncompleteEnvelope
+			}
+			payload = rest[:h.Length]
+			rest = rest[h.Length:]
+			if len(rest) > 0 && rest[0] == '\n' {
+				rest = rest[1:]
 			}
 		} else {
 			payload, rest, _ = cutLine(rest)
@@ -183,7 +209,7 @@ func parseEnvelope(body []byte) [][]byte {
 			events = append(events, payload)
 		}
 	}
-	return events
+	return events, nil
 }
 
 func (s *Server) notifySlack(job *slack.NotifyJob) {

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -168,6 +169,14 @@ type UserAdmin struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// UserPublic is the directory a signed-in member may see.
+type UserPublic struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Email     string `json:"email"`
+	HasAvatar bool   `json:"has_avatar"`
+}
+
 func (s *Store) ListUsers(ctx context.Context, orgID string) ([]UserAdmin, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT u.id, u.name, u.email, m.role, m.disabled_at IS NOT NULL, u.avatar IS NOT NULL, u.created_at,
@@ -193,6 +202,18 @@ func (s *Store) ListUsers(ctx context.Context, orgID string) ([]UserAdmin, error
 		out = append(out, u)
 	}
 	return out, rows.Err()
+}
+
+func (s *Store) ListUserDirectory(ctx context.Context, orgID string) ([]UserPublic, error) {
+	list, err := s.ListUsers(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]UserPublic, 0, len(list))
+	for _, u := range list {
+		out = append(out, UserPublic{ID: u.ID, Name: u.Name, Email: u.Email, HasAvatar: u.HasAvatar})
+	}
+	return out, nil
 }
 
 func (s *Store) GetUser(ctx context.Context, orgID, userID string) (UserAdmin, error) {
@@ -222,6 +243,9 @@ func (s *Store) UpdateUser(ctx context.Context, orgID, userID string, role *stri
 		willDisable = *disabled
 	}
 	if err := s.guardLastOwner(ctx, orgID, current.Role, currentlyDisabled, newRole, willDisable); err != nil {
+		return UserAdmin{}, err
+	}
+	if err := s.requireMemberTeams(ctx, orgID, userID, newRole, teamIDs); err != nil {
 		return UserAdmin{}, err
 	}
 
@@ -300,14 +324,91 @@ func writeMemberUpdate(ctx context.Context, tx pgx.Tx, orgID, userID, newRole st
 		return err
 	}
 	for _, tid := range *teamIDs {
-		if _, err := tx.Exec(ctx, `
+		tag, err := tx.Exec(ctx, `
 			INSERT INTO team_members (organisation_id, team_id, user_id)
 			SELECT organisation_id, id, $2 FROM teams WHERE id = $1 AND organisation_id = $3 AND archived_at IS NULL`,
-			tid, userID, orgID); err != nil {
+			tid, userID, orgID)
+		if err != nil {
 			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return badRequest("That team is missing or archived. Choose a live team.")
 		}
 	}
 	return nil
+}
+
+func (s *Store) requireInviteTeams(ctx context.Context, orgID, role string, teamIDs []string) error {
+	if role == "member" && len(teamIDs) == 0 {
+		return badRequest("Choose at least one team for this member.")
+	}
+	for _, tid := range teamIDs {
+		ok, err := s.liveTeam(ctx, orgID, tid)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return badRequest("That team is missing or archived. Choose a live team.")
+		}
+	}
+	return nil
+}
+
+func (s *Store) requireMemberTeams(ctx context.Context, orgID, userID, role string, teamIDs *[]string) error {
+	if role != "member" {
+		if teamIDs == nil {
+			return nil
+		}
+		for _, tid := range *teamIDs {
+			ok, err := s.liveTeam(ctx, orgID, tid)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return badRequest("That team is missing or archived. Choose a live team.")
+			}
+		}
+		return nil
+	}
+	if teamIDs != nil {
+		if len(*teamIDs) == 0 {
+			return badRequest("Choose at least one team for this member.")
+		}
+		for _, tid := range *teamIDs {
+			ok, err := s.liveTeam(ctx, orgID, tid)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return badRequest("That team is missing or archived. Choose a live team.")
+			}
+		}
+		return nil
+	}
+	var n int
+	err := s.pool.QueryRow(ctx, `
+		SELECT count(*) FROM team_members tm
+		JOIN teams t ON t.id = tm.team_id AND t.organisation_id = tm.organisation_id
+		WHERE tm.user_id = $1 AND tm.organisation_id = $2 AND t.archived_at IS NULL`,
+		userID, orgID).Scan(&n)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return badRequest("Choose at least one team for this member.")
+	}
+	return nil
+}
+
+func (s *Store) liveTeam(ctx context.Context, orgID, teamID string) (bool, error) {
+	if _, err := strconv.ParseInt(teamID, 10, 64); err != nil {
+		return false, nil
+	}
+	var n int
+	err := s.pool.QueryRow(ctx, `
+		SELECT count(*) FROM teams WHERE id = $1 AND organisation_id = $2 AND archived_at IS NULL`,
+		teamID, orgID).Scan(&n)
+	return n > 0, err
 }
 
 func (s *Store) userAdminByID(ctx context.Context, orgID, userID string) (UserAdmin, error) {
@@ -397,6 +498,9 @@ func (s *Store) CreateInvite(ctx context.Context, orgID, createdBy, email, role 
 	if role != "owner" && role != "member" {
 		return Invite{}, badRequest("role must be owner or member")
 	}
+	if err := s.requireInviteTeams(ctx, orgID, role, teamIDs); err != nil {
+		return Invite{}, err
+	}
 	var exists int
 	err := s.pool.QueryRow(ctx, `
 		SELECT count(*) FROM organisation_members m
@@ -435,11 +539,15 @@ func (s *Store) CreateInvite(ctx context.Context, orgID, createdBy, email, role 
 		return Invite{}, err
 	}
 	for _, tid := range teamIDs {
-		if _, err := tx.Exec(ctx, `
+		tag, err := tx.Exec(ctx, `
 			INSERT INTO invite_teams (organisation_id, invite_id, team_id)
 			SELECT organisation_id, $1, id FROM teams WHERE id = $2 AND organisation_id = $3 AND archived_at IS NULL`,
-			inv.ID, tid, orgID); err != nil {
+			inv.ID, tid, orgID)
+		if err != nil {
 			return Invite{}, err
+		}
+		if tag.RowsAffected() == 0 {
+			return Invite{}, badRequest("That team is missing or archived. Choose a live team.")
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -463,7 +571,7 @@ func (s *Store) InvitePreview(ctx context.Context, token string) (InvitePreview,
 		WHERE i.token_hash = $1`, sum[:]).
 		Scan(&p.Email, &p.Role, &p.OrgName, &p.ExpiresAt, &acceptedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return p, ErrNotFound
+		return p, conflict("invite is no longer valid")
 	}
 	if err != nil {
 		return p, err
@@ -483,7 +591,7 @@ func (s *Store) AcceptInvite(ctx context.Context, token, password string) (User,
 		return User{}, "", err
 	}
 	sum := sha256.Sum256([]byte(token))
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := hashPassword(password)
 	if err != nil {
 		return User{}, "", err
 	}
@@ -539,7 +647,7 @@ func lockInvite(ctx context.Context, tx pgx.Tx, tokenHash []byte) (inviteRow, er
 		FROM invites WHERE token_hash = $1 FOR UPDATE`, tokenHash).
 		Scan(&inv.ID, &inv.OrgID, &inv.Email, &inv.Role, &inv.ExpiresAt, &inv.AcceptedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return inviteRow{}, ErrNotFound
+		return inviteRow{}, conflict("invite is no longer valid")
 	}
 	if err != nil {
 		return inviteRow{}, err
@@ -814,7 +922,7 @@ func (s *Store) CreateProject(ctx context.Context, orgID, teamID, name, key stri
 		return Project{}, badRequest("name required")
 	}
 	if !projectKeyRe.MatchString(key) {
-		return Project{}, badRequest("key must be 2–6 characters, A–Z then A–Z/0–9")
+		return Project{}, badRequest("Key must be 2–6 characters, starting with A–Z, then A–Z or 0–9. Example: APP.")
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

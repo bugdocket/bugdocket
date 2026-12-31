@@ -78,10 +78,10 @@ func run(log *slog.Logger) error {
 		lin.BaseURL = u
 	}
 	srv := &httpapi.Server{Store: st, PublicURL: publicURL, IngestURL: ingestURL, Frontend: frontend, UIDir: uiDir, Log: log, Slack: cli, Linear: lin}
-	public := &http.Server{Addr: listen, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	public := newHTTPServer(listen, srv.Handler())
 	listeners := []namedListener{{name: "bugdocket api listening", srv: public}}
 	if ingestListen != "" {
-		ingest := &http.Server{Addr: ingestListen, Handler: srv.IngestHandler(), ReadHeaderTimeout: 10 * time.Second}
+		ingest := newHTTPServer(ingestListen, srv.IngestHandler())
 		listeners = append(listeners, namedListener{name: "bugdocket ingest listening", srv: ingest})
 	}
 	if err := serve(log, listeners...); err != nil {
@@ -185,6 +185,17 @@ func validateIngestURL(raw string) error {
 		return fmt.Errorf("INGEST_URL must be an http or https origin")
 	}
 	return nil
+}
+
+func newHTTPServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
 }
 
 func getenv(k, def string) string {

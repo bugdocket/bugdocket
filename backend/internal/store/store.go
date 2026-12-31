@@ -235,7 +235,7 @@ func (s *Store) CompleteSetup(ctx context.Context, user User, in SetupInput, pub
 	if err := validateSetupInput(in); err != nil {
 		return out, u, err
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
+	hash, err := hashPassword(in.Password)
 	if err != nil {
 		return out, u, err
 	}
@@ -244,6 +244,9 @@ func (s *Store) CompleteSetup(ctx context.Context, user User, in SetupInput, pub
 		return out, u, err
 	}
 	key := setupProjectKey(in)
+	if !projectKeyRe.MatchString(key) {
+		return out, u, badRequest("Key must be 2–6 characters, starting with A–Z, then A–Z or 0–9. Example: APP.")
+	}
 	slug := slugify(in.ProjectName)
 	teamSlug := slugify(in.TeamName)
 	userID := user.ID
@@ -398,8 +401,11 @@ func (s *Store) UserBySession(ctx context.Context, token string) (User, error) {
 func (s *Store) UpdateMe(ctx context.Context, userID, name, email, currentPassword, newPassword, keepSession string) (User, error) {
 	name = strings.TrimSpace(name)
 	email = strings.TrimSpace(email)
+	if name == "" {
+		return User{}, badRequest("Enter a name.")
+	}
 	if email == "" {
-		return User{}, badRequest("email required")
+		return User{}, badRequest("Enter an email.")
 	}
 
 	var hash string
@@ -441,7 +447,7 @@ func (s *Store) UpdateMe(ctx context.Context, userID, name, email, currentPasswo
 	if tag.RowsAffected() == 0 {
 		return User{}, ErrUnauthorized
 	}
-	if newHash != nil {
+	if newHash != nil || !strings.EqualFold(email, u.Email) {
 		if err := s.revokeOtherAccess(ctx, userID, keepSession); err != nil {
 			return User{}, err
 		}
@@ -482,7 +488,7 @@ func hashOptionalPassword(newPassword string) (*string, error) {
 	if err := CheckPassword(newPassword); err != nil {
 		return nil, err
 	}
-	b, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	b, err := hashPassword(newPassword)
 	if err != nil {
 		return nil, err
 	}
@@ -950,7 +956,7 @@ func parseIssueSort(sort, order string) (orderBy string, joinUsers bool, err err
 func issueListScope(user User, query IssueListQuery) (where string, args []any, err error) {
 	q := strings.TrimSpace(query.Q)
 	if utf8.RuneCountInString(q) > 200 {
-		return "", nil, badRequest("q must be at most 200 characters")
+		return "", nil, badRequest("Search must be at most 200 characters.")
 	}
 	where = `
 		WHERE i.organisation_id = $1`
