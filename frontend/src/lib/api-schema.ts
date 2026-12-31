@@ -116,7 +116,10 @@ export interface paths {
         };
         /** Current user picture */
         get: operations["getMeAvatar"];
-        /** Replace current user picture */
+        /**
+         * Replace current user picture
+         * @description JPEG, PNG, GIF, or WebP. 2 MB max.
+         */
         put: operations["putMeAvatar"];
         post?: never;
         /** Remove current user picture */

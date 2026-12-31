@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CircleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { AccountBreadcrumb } from '@/components/AccountBreadcrumb'
 import { Field } from '@/components/Field'
@@ -7,6 +8,11 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
+
+function pictureErrorMessage(err: Error | null) {
+  const msg = err?.message.trim()
+  return msg || 'Could not update picture'
+}
 
 export function AccountPage() {
   const qc = useQueryClient()
@@ -34,6 +40,7 @@ export function AccountPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['bootstrap'] }),
   })
 
+  const pictureError = upload.error ?? removePhoto.error
   const emailChanged = !!user && email.trim().toLowerCase() !== user.email.toLowerCase()
 
   const saveProfile = useMutation({
@@ -71,7 +78,8 @@ export function AccountPage() {
         <h1 className="text-xl font-semibold tracking-tight">Profile</h1>
         <p className="mt-1 text-sm text-muted-foreground">Name, email, password, and picture.</p>
       </div>
-      <Card className="mb-8 grid max-w-xl gap-3">
+      <div className="grid gap-8">
+      <Card className="grid gap-3">
         <Field label="Picture">
           <div className="flex items-center gap-3">
             <UserAvatar
@@ -93,7 +101,9 @@ export function AccountPage() {
                   onChange={(e) => {
                     const file = e.target.files?.[0]
                     e.target.value = ''
-                    if (file) upload.mutate(file)
+                    if (!file) return
+                    removePhoto.reset()
+                    upload.mutate(file)
                   }}
                 />
               </Button>
@@ -103,18 +113,30 @@ export function AccountPage() {
                   variant="outline"
                   size="sm"
                   disabled={removePhoto.isPending}
-                  onClick={() => removePhoto.mutate()}
+                  onClick={() => {
+                    upload.reset()
+                    removePhoto.mutate()
+                  }}
                 >
                   Remove
                 </Button>
               ) : null}
             </div>
           </div>
-          {upload.error ? <p className="text-sm text-destructive">{upload.error.message}</p> : null}
+          <p className="text-xs text-muted-foreground">JPEG, PNG, GIF, or WebP. 2 MB max.</p>
+          {pictureError ? (
+            <div
+              role="alert"
+              className="flex gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            >
+              <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <p>{pictureErrorMessage(pictureError)}</p>
+            </div>
+          ) : null}
         </Field>
       </Card>
 
-      <Card className="max-w-xl">
+      <Card>
       <form
         aria-label="Profile"
         className="grid gap-3"
@@ -149,7 +171,7 @@ export function AccountPage() {
       </form>
       </Card>
 
-      <Card className="mt-10 max-w-xl">
+      <Card>
       <form
         aria-label="Password"
         className="grid gap-3"
@@ -195,6 +217,7 @@ export function AccountPage() {
         </Button>
       </form>
       </Card>
+      </div>
     </>
   )
 }

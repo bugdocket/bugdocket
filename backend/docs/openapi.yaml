@@ -183,6 +183,7 @@ paths:
       tags: [auth]
       summary: Replace current user picture
       operationId: putMeAvatar
+      description: JPEG, PNG, GIF, or WebP. 2 MB max.
       security: [{ cookieAuth: [] }, { bearerAuth: [] }]
       requestBody:
         required: true

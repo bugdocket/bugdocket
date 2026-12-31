@@ -25,7 +25,7 @@ export function AppearancePage() {
         <h1 className="text-xl font-semibold tracking-tight">Appearance</h1>
         <p className="mt-1 text-sm text-muted-foreground">How the issue list opens an issue.</p>
       </div>
-      <Card className="grid max-w-xl gap-3">
+      <Card className="grid gap-3">
         <label className="flex items-start gap-3 text-sm">
           <Checkbox
             className="mt-0.5"

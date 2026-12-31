@@ -480,12 +480,16 @@ func (s *Server) updateAvatar(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxAvatar+64<<10)
 	f, hdr, err := c.Request.FormFile("file")
 	if err != nil {
-		writeJSON(c, http.StatusBadRequest, gin.H{"error": "choose a picture"})
+		writeJSON(c, http.StatusBadRequest, gin.H{"error": avatarFormError(err)})
 		return
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, maxAvatar+1))
 	if err != nil {
+		if pictureTooLarge(err) {
+			writeJSON(c, http.StatusBadRequest, gin.H{"error": "picture is too large (2 MB max)"})
+			return
+		}
 		writeErr(c, err)
 		return
 	}
@@ -507,6 +511,18 @@ func (s *Server) updateAvatar(c *gin.Context) {
 		return
 	}
 	writeJSON(c, http.StatusOK, out)
+}
+
+func pictureTooLarge(err error) bool {
+	var maxErr *http.MaxBytesError
+	return errors.As(err, &maxErr)
+}
+
+func avatarFormError(err error) string {
+	if pictureTooLarge(err) {
+		return "picture is too large (2 MB max)"
+	}
+	return "choose a picture"
 }
 
 func (s *Server) deleteAvatar(c *gin.Context) {
