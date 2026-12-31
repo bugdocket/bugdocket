@@ -88,6 +88,9 @@ function asQueryList(v?: string | string[]) {
 export const api = {
   bootstrap: () => req<Bootstrap>('/api/bootstrap'),
   setup: (body: SetupRequest) => req<SetupResponse>('/api/setup', { method: 'POST', body: JSON.stringify(body) }),
+  setOnboardingStep: (step: string) =>
+    req<{ ok: boolean; step: string }>('/api/onboarding', { method: 'PATCH', body: JSON.stringify({ step }) }),
+  completeOnboarding: () => req<{ ok: boolean }>('/api/onboarding/complete', { method: 'POST' }),
   login: (email: string, password: string) =>
     req<LoginResponse>('/api/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   logout: () => req<components['schemas']['OK']>('/api/logout', { method: 'POST' }),

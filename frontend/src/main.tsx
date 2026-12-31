@@ -84,7 +84,7 @@ const setupRoute = createRoute({
     if (!boot.user) {
       throw redirect({ to: '/login' })
     }
-    if (!boot.needs_setup) {
+    if (!boot.needs_setup && !boot.needs_onboarding) {
       throw redirect({ to: '/issues' })
     }
   },
@@ -96,10 +96,10 @@ const loginRoute = createRoute({
   path: '/login',
   beforeLoad: async () => {
     const boot = await api.bootstrap()
-    if (boot.user && boot.needs_setup) {
+    if (boot.user && (boot.needs_setup || boot.needs_onboarding)) {
       throw redirect({ to: '/setup' })
     }
-    if (boot.user && !boot.needs_setup) {
+    if (boot.user && !boot.needs_setup && !boot.needs_onboarding) {
       throw redirect({ to: '/issues' })
     }
   },
@@ -123,7 +123,7 @@ const authedRoute = createRoute({
     if (!boot.user) {
       throw redirect({ to: '/login' })
     }
-    if (boot.needs_setup) {
+    if (boot.needs_setup || boot.needs_onboarding) {
       throw redirect({ to: '/setup' })
     }
   },

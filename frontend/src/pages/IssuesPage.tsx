@@ -163,7 +163,7 @@ export function IssuesPage({
         loading={issues.isLoading}
         empty={
           defaultFilters && projectsFilter.length === 0 && assigneeFilter.length === 0 && !q
-            ? 'No issues yet. Paste the org DSN into a Sentry SDK and throw.'
+            ? 'No issues yet. Paste the org DSN into a Sentry SDK and throw. The DSN is under Settings → Ingest keys.'
             : 'No issues match these filters.'
         }
         hideProject={oneProject}
