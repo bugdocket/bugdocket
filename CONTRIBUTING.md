@@ -21,6 +21,10 @@ make dev
 
 After OpenAPI changes: `make generate-api`. After schema migrations: `make erd`.
 
+Do not edit a migration file that a release has already applied. Add the next
+`NNN_description.sql` instead. CI fails if a `.sql` file from the latest
+release tag changed or was removed.
+
 PRs and merges to `main` run lint, test, and build. A GitHub Release and
 `ghcr.io/bugdocket/bugdocket` image (`linux/amd64` and `linux/arm64`) are
 published only from the manual Release workflow.
