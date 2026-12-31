@@ -143,6 +143,7 @@ beforeEach(() => {
   vi.mocked(api.users).mockResolvedValue([])
   vi.mocked(api.bootstrap).mockResolvedValue({
     needs_setup: false,
+    needs_onboarding: false,
     version: 'dev',
     linear_poll_interval_ms: 30_000,
     user: {
@@ -203,6 +204,7 @@ describe('IssueList preview off', () => {
   beforeEach(() => {
     vi.mocked(api.bootstrap).mockResolvedValue({
       needs_setup: false,
+    needs_onboarding: false,
       version: 'dev',
       linear_poll_interval_ms: 30_000,
       user: {

@@ -50,6 +50,50 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Bootstrap"
+  /api/onboarding:
+    patch:
+      tags: [auth]
+      summary: Save the current first-run wizard step
+      operationId: patchOnboarding
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OnboardingStepRequest"
+      responses:
+        "200":
+          description: Step saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnboardingStepResponse"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/onboarding/complete:
+    post:
+      tags: [auth]
+      summary: Finish the first-run wizard
+      operationId: postOnboardingComplete
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      responses:
+        "200":
+          description: Wizard finished
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OK"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/setup:
     post:
       tags: [auth]
@@ -2277,10 +2321,16 @@ components:
           description: Current account password
     Bootstrap:
       type: object
-      required: [needs_setup, user, version, linear_poll_interval_ms]
+      required: [needs_setup, needs_onboarding, user, version, linear_poll_interval_ms]
       properties:
         needs_setup:
           type: boolean
+        needs_onboarding:
+          type: boolean
+          description: True after setup until the owner finishes or leaves the first-run wizard.
+        onboarding_step:
+          type: string
+          description: Current first-run wizard panel after setup. Empty before setup. done after the wizard finishes.
         version:
           type: string
         linear_poll_interval_ms:
@@ -2292,6 +2342,21 @@ components:
           allOf:
             - $ref: "#/components/schemas/User"
           nullable: true
+    OnboardingStepRequest:
+      type: object
+      required: [step]
+      properties:
+        step:
+          type: string
+          enum: [dsn, teams, projects, routing, people, notifications, integrations, later, ready]
+    OnboardingStepResponse:
+      type: object
+      required: [ok, step]
+      properties:
+        ok:
+          type: boolean
+        step:
+          type: string
     SetupRequest:
       type: object
       required: [password, org_name, team_name, project_name]

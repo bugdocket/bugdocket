@@ -46,6 +46,7 @@ describe('AccountPage', () => {
   beforeEach(() => {
     vi.mocked(api.bootstrap).mockResolvedValue({
       needs_setup: false,
+      needs_onboarding: false,
       user,
       version: 'dev',
       linear_poll_interval_ms: 30_000,
@@ -74,6 +75,7 @@ describe('AccountPage', () => {
   it('shows a remove error', async () => {
     vi.mocked(api.bootstrap).mockResolvedValue({
       needs_setup: false,
+      needs_onboarding: false,
       user: { ...user, has_avatar: true },
       version: 'dev',
       linear_poll_interval_ms: 30_000,

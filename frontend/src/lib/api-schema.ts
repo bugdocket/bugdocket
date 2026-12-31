@@ -38,6 +38,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Save the current first-run wizard step */
+        patch: operations["patchOnboarding"];
+        trace?: never;
+    };
+    "/api/onboarding/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish the first-run wizard */
+        post: operations["postOnboardingComplete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/setup": {
         parameters: {
             query?: never;
@@ -932,11 +966,23 @@ export interface components {
         };
         Bootstrap: {
             needs_setup: boolean;
+            /** @description True after setup until the owner finishes or leaves the first-run wizard. */
+            needs_onboarding: boolean;
+            /** @description Current first-run wizard panel after setup. Empty before setup. done after the wizard finishes. */
+            onboarding_step?: string;
             version: string;
             /** @description How often an open issue page reloads so Bugdocket can pull that filed issue from Linear. Taken from the organisation Linear setting when signed in. Default 30000. */
             linear_poll_interval_ms: number;
             login_email?: string;
             user: components["schemas"]["User"] | null;
+        };
+        OnboardingStepRequest: {
+            /** @enum {string} */
+            step: "dsn" | "teams" | "projects" | "routing" | "people" | "notifications" | "integrations" | "later" | "ready";
+        };
+        OnboardingStepResponse: {
+            ok: boolean;
+            step: string;
         };
         SetupRequest: {
             name?: string;
@@ -1635,6 +1681,56 @@ export interface operations {
                     "application/json": components["schemas"]["Bootstrap"];
                 };
             };
+        };
+    };
+    patchOnboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingStepRequest"];
+            };
+        };
+        responses: {
+            /** @description Step saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingStepResponse"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    postOnboardingComplete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Wizard finished */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OK"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     postSetup: {

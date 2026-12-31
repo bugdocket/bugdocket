@@ -15,8 +15,9 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const login = useMutation({
     mutationFn: () => api.login(email, password),
-    onSuccess: () => {
-      const next = boot.data?.needs_setup ? '/setup' : '/issues'
+    onSuccess: async () => {
+      const nextBoot = await api.bootstrap()
+      const next = nextBoot.needs_setup || nextBoot.needs_onboarding ? '/setup' : '/issues'
       navigate({ to: next })
     },
   })

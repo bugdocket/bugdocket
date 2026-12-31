@@ -84,6 +84,7 @@ function mockIssueApis(context: ContextGroup[] = [], extra: Partial<Issue> = {})
   vi.mocked(api.projects).mockResolvedValue([])
   vi.mocked(api.bootstrap).mockResolvedValue({
     needs_setup: false,
+    needs_onboarding: false,
     user: null,
     version: 'dev',
     linear_poll_interval_ms: 30_000,

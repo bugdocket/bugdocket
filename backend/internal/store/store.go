@@ -315,7 +315,10 @@ func (s *Store) writeSetupRows(ctx context.Context, tx pgx.Tx, userID, orgID str
 		orgID, teamID, in.ProjectName, slug, key).Scan(&projectID); err != nil {
 		return 0, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE organisations SET default_project_id = $1 WHERE id = $2`, projectID, orgID); err != nil {
+	if _, err := tx.Exec(ctx, `
+		UPDATE organisations
+		SET default_project_id = $1, onboarding_complete = false, onboarding_step = 'dsn', updated_at = now()
+		WHERE id = $2`, projectID, orgID); err != nil {
 		return 0, err
 	}
 	sealed, err := s.sealSecret(sec)

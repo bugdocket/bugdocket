@@ -55,6 +55,7 @@ describe('ProjectDetailPage', () => {
     navigate.mockReset()
     vi.mocked(api.bootstrap).mockResolvedValue({
       needs_setup: false,
+      needs_onboarding: false,
       version: 'dev',
       linear_poll_interval_ms: 30_000,
       user: {

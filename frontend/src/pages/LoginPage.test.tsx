@@ -11,6 +11,7 @@ vi.mock('@/lib/api', () => ({
   api: {
     bootstrap: vi.fn().mockResolvedValue({
       needs_setup: false,
+      needs_onboarding: false,
       user: null,
       version: 'dev',
       linear_poll_interval_ms: 30_000,
@@ -38,6 +39,7 @@ describe('LoginPage', () => {
   it('shows the release version under the sign-in card', async () => {
     vi.mocked(api.bootstrap).mockResolvedValue({
       needs_setup: false,
+      needs_onboarding: false,
       user: null,
       version: 'v0.2.0',
       linear_poll_interval_ms: 30_000,

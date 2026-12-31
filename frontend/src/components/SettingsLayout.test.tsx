@@ -43,6 +43,7 @@ describe('SettingsLayout', () => {
   it('blocks members from organisation settings', async () => {
     vi.mocked(api.bootstrap).mockResolvedValue({
       needs_setup: false,
+      needs_onboarding: false,
       version: 'dev',
       linear_poll_interval_ms: 30_000,
       user: { ...owner, role: 'member', email: 'member@example.com', name: 'Member' },
@@ -55,6 +56,7 @@ describe('SettingsLayout', () => {
   it('renders settings pages for owners', async () => {
     vi.mocked(api.bootstrap).mockResolvedValue({
       needs_setup: false,
+      needs_onboarding: false,
       version: 'dev',
       linear_poll_interval_ms: 30_000,
       user: owner,
