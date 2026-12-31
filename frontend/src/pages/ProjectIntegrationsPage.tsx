@@ -20,6 +20,7 @@ export function ProjectIntegrationsPage({ projectKey }: { projectKey: string }) 
       <CardList
         rows={trackers}
         loading={projects.isLoading}
+        error={projects.error}
         empty="No issue trackers."
         rowKey={(s) => s.id}
         render={(s) => <LinearRow projectKey={projectKey} project={s.project} />}

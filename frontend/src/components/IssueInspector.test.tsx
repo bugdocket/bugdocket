@@ -113,4 +113,10 @@ describe('IssueInspector', () => {
     renderInspector({ ...issue, culprit: null, assignee_id: null, linear_issue_url: null })
     expect(await screen.findByText('app.py in charge')).toBeInTheDocument()
   })
+
+  it('shows a preview fetch failure', async () => {
+    vi.mocked(api.issueEventPreview).mockRejectedValue(new Error(''))
+    renderInspector()
+    expect(await screen.findByText('Could not load the event preview. Try again.')).toBeInTheDocument()
+  })
 })

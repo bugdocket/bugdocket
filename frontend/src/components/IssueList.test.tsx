@@ -432,4 +432,30 @@ describe('IssueList pagination', () => {
     expect(screen.getByRole('button', { name: 'Go to next page' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Go to last page' })).toBeDisabled()
   })
+
+  it('shows a fetch failure instead of an empty list', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <IssueList empty="No issues yet." error={new Error('internal error')} />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    )
+    expect(screen.getByText('internal error')).toBeInTheDocument()
+    expect(screen.queryByText('No issues yet.')).not.toBeInTheDocument()
+  })
+
+  it('keeps previous rows and shows a banner when a refresh fails', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <IssueList issues={[issue(1)]} total={1} empty="No issues yet." error={new Error('internal error')} />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    )
+    expect(screen.getByText('boom 1')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('internal error')
+  })
 })

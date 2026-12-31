@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
+import { errorMessage } from '@/lib/errors'
 
 export function ProjectDetailPage({ projectKey }: { projectKey: string }) {
   const qc = useQueryClient()
@@ -45,7 +46,11 @@ export function ProjectDetailPage({ projectKey }: { projectKey: string }) {
     },
   })
 
-  if (!project) return null
+  if (projects.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
+  if (projects.isError) {
+    return <p className="text-sm text-destructive">{errorMessage(projects.error, 'Could not load this project.')}</p>
+  }
+  if (!project) return <p className="text-sm text-destructive">Project not found.</p>
 
   return (
     <div>

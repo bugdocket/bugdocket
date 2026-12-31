@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { api, type IngestKey } from '@/lib/api'
+import { detailStatus } from '@/lib/detail'
 
 const reaches: { value: IngestKey['reach']; label: string }[] = [
   { value: 'external', label: 'External' },
@@ -51,8 +52,9 @@ export function IngestKeyDetailPage({ id }: { id: string }) {
     saveReach.mutate(reach)
   }
 
-  if (keyQ.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
-  if (!key) return <p className="text-sm text-destructive">Ingest key not found.</p>
+  const status = detailStatus(keyQ, 'Ingest key not found.', 'Could not load this ingest key.')
+  if (status.kind === 'loading') return <p className="text-sm text-muted-foreground">{status.text}</p>
+  if (status.kind !== 'ok' || !key) return <p className="text-sm text-destructive">{status.text}</p>
 
   const lines = dsnLines(key)
   const needsInternal = key.reach === 'internal' || key.reach === 'both'

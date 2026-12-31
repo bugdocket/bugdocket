@@ -141,6 +141,18 @@ describe('RewriteRuleDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(api.updateGroupingRewriteRule).toHaveBeenCalled())
   })
+
+  it('shows a load failure separately from not found', async () => {
+    vi.mocked(api.groupingRewriteRule).mockRejectedValue(new Error('internal error'))
+    render(wrap(<RewriteRuleDetailPage id="rw1" />))
+    expect(await screen.findByText(/Could not load this rule/)).toBeInTheDocument()
+  })
+
+  it('keeps the not-found copy for a missing rewrite rule', async () => {
+    vi.mocked(api.groupingRewriteRule).mockRejectedValue(new Error('not found'))
+    render(wrap(<RewriteRuleDetailPage id="missing" />))
+    expect(await screen.findByText('Rule not found.')).toBeInTheDocument()
+  })
 })
 
 describe('FingerprintRuleNewPage', () => {
@@ -200,5 +212,17 @@ describe('FingerprintRuleDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(api.updateGroupingFingerprintRule).toHaveBeenCalled())
     expect(navigate).toHaveBeenCalledWith({ to: '/settings/grouping' })
+  })
+
+  it('shows a load failure separately from not found', async () => {
+    vi.mocked(api.groupingFingerprintRule).mockRejectedValue(new Error('internal error'))
+    render(wrap(<FingerprintRuleDetailPage id="fp1" />))
+    expect(await screen.findByText(/Could not load this rule/)).toBeInTheDocument()
+  })
+
+  it('keeps the not-found copy for a missing fingerprint rule', async () => {
+    vi.mocked(api.groupingFingerprintRule).mockRejectedValue(new Error('not found'))
+    render(wrap(<FingerprintRuleDetailPage id="missing" />))
+    expect(await screen.findByText('Rule not found.')).toBeInTheDocument()
   })
 })

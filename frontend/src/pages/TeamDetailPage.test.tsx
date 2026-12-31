@@ -150,4 +150,16 @@ describe('TeamDetailPage Linear team', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('name is required')
     expect(navigate).not.toHaveBeenCalled()
   })
+
+  it('shows a load failure separately from not found', async () => {
+    vi.mocked(api.team).mockRejectedValue(new Error('internal error'))
+    render(wrap(<TeamDetailPage id="t1" />))
+    expect(await screen.findByText(/Could not load this team/)).toBeInTheDocument()
+  })
+
+  it('keeps the not-found copy for a missing team', async () => {
+    vi.mocked(api.team).mockRejectedValue(new Error('not found'))
+    render(wrap(<TeamDetailPage id="missing" />))
+    expect(await screen.findByText('Team not found.')).toBeInTheDocument()
+  })
 })

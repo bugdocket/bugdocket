@@ -36,6 +36,7 @@ export function IntegrationsPage() {
       <CardList
         rows={trackers}
         loading={org.isLoading}
+        error={org.error}
         empty="No issue trackers yet. Add Linear to file an issue."
         rowKey={(s) => s.id}
         render={(s) => <LinearTrackerRow team={s.team} />}

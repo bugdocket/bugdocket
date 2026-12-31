@@ -89,4 +89,11 @@ describe('EventsPage', () => {
     expect(await screen.findByRole('menuitemcheckbox', { name: 'Staging' })).toBeInTheDocument()
     expect(screen.getAllByRole('menuitemcheckbox', { name: 'Production' })).toHaveLength(1)
   })
+
+  it('shows a fetch failure instead of an empty list', async () => {
+    vi.mocked(api.events).mockRejectedValue(new Error('internal error'))
+    renderPage()
+    expect(await screen.findByText('internal error')).toBeInTheDocument()
+    expect(screen.queryByText('No events yet.')).not.toBeInTheDocument()
+  })
 })

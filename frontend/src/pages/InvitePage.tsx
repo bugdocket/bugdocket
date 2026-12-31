@@ -7,13 +7,18 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api } from '@/lib/api'
+import { passwordError } from '@/lib/errors'
 
 export function InvitePage({ token }: { token: string }) {
   const navigate = useNavigate()
   const preview = useQuery({ queryKey: ['invite', token], queryFn: () => api.invitePreview(token) })
   const [password, setPassword] = useState('')
   const accept = useMutation({
-    mutationFn: () => api.acceptInvite(token, password),
+    mutationFn: () => {
+      const issue = passwordError(password)
+      if (issue) return Promise.reject(new Error(issue))
+      return api.acceptInvite(token, password)
+    },
     onSuccess: () => navigate({ to: '/issues' }),
   })
 

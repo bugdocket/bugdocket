@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { StatusPill } from '@/components/StatusPill'
 import { IssueActions } from '@/components/IssueActions'
 import { api, type Issue } from '@/lib/api'
+import { errorMessage } from '@/lib/errors'
 import { formatWhen } from '@/lib/time'
 
 function linearIdentifier(url: string) {
@@ -61,7 +62,9 @@ export function IssueInspector({ issue, fromProject }: { issue: Issue; fromProje
       <p className="mt-1 text-xs text-muted-foreground">First seen {formatWhen(issue.first_seen)}</p>
       <p className="text-xs text-muted-foreground">Last seen {formatWhen(issue.last_seen)}</p>
       {assigneeName ? <p className="mt-1 text-xs text-muted-foreground">Assigned to {assigneeName}</p> : null}
-      {ex || inApp ? (
+      {preview.isError ? (
+        <p className="mt-3 text-xs text-destructive">{errorMessage(preview.error, 'Could not load the event preview. Try again.')}</p>
+      ) : ex || inApp ? (
         <pre className="mt-3 overflow-auto rounded-md border border-border bg-background p-2 font-mono text-[11px] leading-snug">
           {ex ? (
             <>

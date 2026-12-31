@@ -10,6 +10,7 @@ import { Card } from '@/components/ui/card'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
+import { detailStatus } from '@/lib/detail'
 
 export function TeamDetailPage({ id }: { id: string }) {
   const qc = useQueryClient()
@@ -49,8 +50,9 @@ export function TeamDetailPage({ id }: { id: string }) {
     },
   })
 
-  if (teamQ.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
-  if (!team) return <p className="text-sm text-destructive">Team not found.</p>
+  const status = detailStatus(teamQ, 'Team not found.', 'Could not load this team.')
+  if (status.kind === 'loading') return <p className="text-sm text-muted-foreground">{status.text}</p>
+  if (status.kind !== 'ok' || !team) return <p className="text-sm text-destructive">{status.text}</p>
 
   return (
     <div>

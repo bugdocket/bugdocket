@@ -21,6 +21,7 @@ export function ProjectNotificationsPage({ projectKey }: { projectKey: string })
       <CardList
         rows={services}
         loading={projects.isLoading}
+        error={projects.error}
         empty="No notification services."
         rowKey={(s) => s.id}
         render={(s) => <SlackRow projectKey={projectKey} channel={s.channel} />}

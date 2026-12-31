@@ -22,6 +22,8 @@ export type APIToken = components['schemas']['APIToken']
 export type CreatedAPIToken = components['schemas']['CreatedAPIToken']
 export type Organisation = components['schemas']['Organisation']
 export type UserAdmin = components['schemas']['UserAdmin']
+export type UserPublic = components['schemas']['UserPublic']
+export type DirectoryPerson = UserAdmin | UserPublic
 export type Invite = components['schemas']['Invite']
 export type InvitePreview = components['schemas']['InvitePreview']
 export type Team = components['schemas']['Team']
@@ -225,7 +227,7 @@ export const api = {
     }),
   org: () => req<Organisation>('/api/org'),
   updateOrg: (body: UpdateOrgRequest) => req<Organisation>('/api/org', { method: 'PATCH', body: JSON.stringify(body) }),
-  users: () => req<UserAdmin[]>('/api/users'),
+  users: () => req<DirectoryPerson[]>('/api/users'),
   user: (id: string) => req<UserAdmin>(`/api/users/${id}`),
   updateUser: (id: string, body: UpdateUserRequest) =>
     req<UserAdmin>(`/api/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),

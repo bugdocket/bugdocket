@@ -18,7 +18,12 @@ export function PersonNewPage() {
   const [teamIDs, setTeamIDs] = useState<string[]>([])
   const [inviteURL, setInviteURL] = useState<string | null>(null)
   const create = useMutation({
-    mutationFn: () => api.createInvite({ email, role, team_ids: teamIDs }),
+    mutationFn: () => {
+      if (role === 'member' && teamIDs.length === 0) {
+        return Promise.reject(new Error('Choose at least one team for this member.'))
+      }
+      return api.createInvite({ email, role, team_ids: teamIDs })
+    },
     onSuccess: (inv) => {
       setInviteURL(`${window.location.origin}/invite/${inv.token}`)
       qc.invalidateQueries({ queryKey: ['invites'] })

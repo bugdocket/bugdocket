@@ -27,6 +27,7 @@ export function IngestKeysPage() {
       <CardList
         rows={keys.data}
         loading={keys.isLoading}
+        error={keys.error}
         empty="No ingest keys."
         rowKey={(k) => k.id}
         render={(k) => <KeyRow keyRow={k} last={(keys.data?.length ?? 0) <= 1} />}

@@ -96,4 +96,11 @@ describe('OrgPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('name is required')
     expect(navigate).not.toHaveBeenCalled()
   })
+
+  it('hides the form when the organisation fails to load', async () => {
+    vi.mocked(api.org).mockRejectedValue(new Error('internal error'))
+    render(wrap(<OrgPage />))
+    expect(await screen.findByText('Could not load organisation.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+  })
 })

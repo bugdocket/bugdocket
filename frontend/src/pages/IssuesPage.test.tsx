@@ -9,7 +9,7 @@ vi.mock('@/components/Shell', () => ({
 }))
 
 vi.mock('@/components/IssueList', () => ({
-  IssueList: () => <div>list</div>,
+  IssueList: ({ error }: { error?: Error | null }) => <div>{error ? error.message : 'list'}</div>,
   DEFAULT_PAGE_SIZE: 25,
   DEFAULT_SORT: 'last_seen',
   DEFAULT_ORDER: 'desc',
@@ -120,6 +120,13 @@ describe('IssuesPage filters', () => {
         'desc',
       ),
     )
+  })
+
+  it('shows a fetch failure instead of an empty list', async () => {
+    vi.mocked(api.issues).mockRejectedValue(new Error('internal error'))
+    renderPage()
+    expect(await screen.findByText('internal error')).toBeInTheDocument()
+    expect(screen.queryByText('list')).not.toBeInTheDocument()
   })
 })
 

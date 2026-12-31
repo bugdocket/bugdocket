@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/card'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { api, type RuleCondition } from '@/lib/api'
+import { detailStatus } from '@/lib/detail'
 
 export function RuleDetailPage({ id }: { id: string }) {
   const qc = useQueryClient()
@@ -54,8 +55,9 @@ export function RuleDetailPage({ id }: { id: string }) {
     },
   })
 
-  if (ruleQ.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
-  if (!rule) return <p className="text-sm text-destructive">Rule not found.</p>
+  const status = detailStatus(ruleQ, 'Rule not found.', 'Could not load this rule.')
+  if (status.kind === 'loading') return <p className="text-sm text-muted-foreground">{status.text}</p>
+  if (status.kind !== 'ok' || !rule) return <p className="text-sm text-destructive">{status.text}</p>
 
   const destOptions = (projects.data ?? []).map((p) => ({ value: p.id, label: `${p.key} · ${p.name}` }))
   if (!destOptions.some((o) => o.value === rule.project_id)) {

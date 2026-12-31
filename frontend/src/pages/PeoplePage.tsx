@@ -8,10 +8,12 @@ import { Badge } from '@/components/ui/badge'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { UserAvatar } from '@/components/UserAvatar'
 import { api, type Invite, type UserAdmin } from '@/lib/api'
+import { errorMessage } from '@/lib/errors'
 
 export function PeoplePage() {
   const navigate = useNavigate()
   const users = useQuery({ queryKey: ['users'], queryFn: api.users })
+  const people = (users.data ?? []).filter((u): u is UserAdmin => 'role' in u)
   const invites = useQuery({ queryKey: ['invites'], queryFn: api.invites })
 
   return (
@@ -28,8 +30,9 @@ export function PeoplePage() {
         }
       />
       <CardList
-        rows={users.data}
+        rows={people}
         loading={users.isLoading}
+        error={users.error}
         empty="No people yet."
         rowKey={(u) => u.id}
         render={(u) => <PersonRow user={u} />}
@@ -39,6 +42,7 @@ export function PeoplePage() {
           <h2 className="mb-3 text-sm font-medium">Pending invites</h2>
           <CardList
             rows={invites.data}
+            error={invites.error}
             empty="No pending invites."
             rowKey={(inv) => inv.id}
             render={(inv) => <InviteRow invite={inv} />}
@@ -96,6 +100,11 @@ function PersonRow({ user }: { user: UserAdmin }) {
             .filter(Boolean)
             .join(' · ')}
         </span>
+        {disable.error ? (
+          <span className="block text-xs text-destructive">
+            {errorMessage(disable.error, 'Could not update this person. Try again.')}
+          </span>
+        ) : null}
       </span>
     </ListRow>
   )
@@ -125,6 +134,11 @@ function InviteRow({ invite }: { invite: Invite }) {
         <span className="block truncate text-xs text-muted-foreground">
           {invite.role} · expires {new Date(invite.expires_at).toLocaleDateString()}
         </span>
+        {revoke.error ? (
+          <span className="block text-xs text-destructive">
+            {errorMessage(revoke.error, 'Could not revoke this invite. Try again.')}
+          </span>
+        ) : null}
       </span>
     </ListRow>
   )

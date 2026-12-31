@@ -129,4 +129,10 @@ describe('ProjectDetailPage', () => {
     const heading = await screen.findByRole('heading', { name: 'Project settings' })
     expect(heading.nextElementSibling?.className).not.toMatch(/max-w-/)
   })
+
+  it('shows a load failure separately from not found', async () => {
+    vi.mocked(api.projects).mockRejectedValue(new Error('internal error'))
+    render(wrap(<ProjectDetailPage projectKey="APP" />))
+    expect(await screen.findByText('internal error')).toBeInTheDocument()
+  })
 })

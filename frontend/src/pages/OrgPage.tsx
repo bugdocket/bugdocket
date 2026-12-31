@@ -48,6 +48,7 @@ export function OrgPage() {
   })
 
   if (org.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
+  if (org.isError || !org.data) return <p className="text-sm text-destructive">Could not load organisation.</p>
 
   return (
     <>

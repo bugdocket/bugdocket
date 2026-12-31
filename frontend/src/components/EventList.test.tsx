@@ -79,4 +79,23 @@ describe('EventList', () => {
     renderList([])
     expect(screen.getByText('No events yet.')).toBeInTheDocument()
   })
+
+  it('shows a fetch failure instead of an empty list', () => {
+    render(
+      <TooltipProvider>
+        <EventList empty="No events yet." error={new Error('internal error')} />
+      </TooltipProvider>,
+    )
+    expect(screen.getByText('internal error')).toBeInTheDocument()
+  })
+
+  it('keeps previous rows and shows a banner when a refresh fails', () => {
+    render(
+      <TooltipProvider>
+        <EventList events={[row()]} total={1} empty="No events yet." error={new Error('internal error')} />
+      </TooltipProvider>,
+    )
+    expect(screen.getByText('ValueError: boom')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('internal error')
+  })
 })

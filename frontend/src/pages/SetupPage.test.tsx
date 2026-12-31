@@ -22,6 +22,7 @@ vi.mock('@/lib/api', () => ({
     routingRules: vi.fn(),
     invites: vi.fn(),
     org: vi.fn(),
+    createInvite: vi.fn(),
   },
 }))
 
@@ -123,7 +124,7 @@ describe('SetupPage', () => {
     await screen.findByRole('heading', { name: 'You' })
     fillYou(container, 'password12', 'password99')
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-    expect(await screen.findByText('Passwords do not match')).toBeInTheDocument()
+    expect(await screen.findByText('Passwords do not match.')).toBeInTheDocument()
     expect(api.setup).not.toHaveBeenCalled()
   })
 
@@ -152,6 +153,138 @@ describe('SetupPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Finish and go to Issues' }))
     await waitFor(() => expect(api.completeOnboarding).toHaveBeenCalled())
     expect(navigate).toHaveBeenCalledWith({ to: '/issues' })
+  })
+
+  it('rejects a short password and a long password', async () => {
+    const { container } = render(wrap(<SetupPage />))
+    await screen.findByRole('heading', { name: 'You' })
+    fillYou(container, 'short', 'short')
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByText('Password must be at least 10 characters.')).toBeInTheDocument()
+    fillYou(container, 'a'.repeat(73), 'a'.repeat(73))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByText('Password must be at most 72 characters.')).toBeInTheDocument()
+    expect(api.setup).not.toHaveBeenCalled()
+  })
+
+  it('rejects a project key the database would reject', async () => {
+    const { container } = render(wrap(<SetupPage />))
+    await screen.findByRole('heading', { name: 'You' })
+    fillYou(container, 'password12', 'password12')
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await screen.findByRole('heading', { name: 'Organisation' })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue' }))
+    fillField(container, 'Project key', 'APP-1')
+    fireEvent.click(screen.getByRole('button', { name: 'Create install' }))
+    expect(await screen.findByText('Key must be 2–6 characters, starting with A–Z, then A–Z or 0–9. Example: APP.')).toBeInTheDocument()
+    expect(api.setup).not.toHaveBeenCalled()
+  })
+
+  it('omits the password from the saved draft', async () => {
+    const { container } = render(wrap(<SetupPage />))
+    await screen.findByRole('heading', { name: 'You' })
+    fillYou(container, 'password12', 'password12')
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await screen.findByRole('heading', { name: 'Organisation' })
+    const raw = sessionStorage.getItem('bugdocket-setup-draft') ?? ''
+    expect(raw).not.toContain('password12')
+    expect(JSON.parse(raw).password).toBeUndefined()
+  })
+
+  it('shows a DSN load failure and a finish failure', async () => {
+    vi.mocked(api.bootstrap).mockResolvedValue({
+      needs_setup: false,
+      needs_onboarding: true,
+      onboarding_step: 'dsn',
+      user: owner,
+      version: 'dev',
+      linear_poll_interval_ms: 30_000,
+    })
+    vi.mocked(api.ingestKeys).mockRejectedValue(new Error('internal error'))
+    vi.mocked(api.completeOnboarding).mockRejectedValue(new Error(''))
+    render(wrap(<SetupPage />))
+    expect(await screen.findByText('internal error')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Finish and go to Issues' }))
+    expect(await screen.findByText('Could not finish setup. Try again.')).toBeInTheDocument()
+  })
+
+  it('skips optional panels through Later and Ready', async () => {
+    vi.mocked(api.bootstrap).mockResolvedValue({
+      needs_setup: false,
+      needs_onboarding: true,
+      onboarding_step: 'dsn',
+      user: owner,
+      version: 'dev',
+      linear_poll_interval_ms: 30_000,
+    })
+    vi.mocked(api.ingestKeys).mockResolvedValue([
+      { id: 'k1', name: 'Default', dsn_id: 1, public_key: 'pub', reach: 'external', dsn: 'http://pub:sec@127.0.0.1:8080/1' },
+    ])
+    render(wrap(<SetupPage />))
+    expect(await screen.findByRole('heading', { name: 'Organisation DSN' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByRole('heading', { name: 'More teams' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
+    expect(await screen.findByRole('heading', { name: 'More projects' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
+    expect(await screen.findByRole('heading', { name: 'Routing' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
+    expect(await screen.findByRole('heading', { name: 'People' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
+    expect(await screen.findByRole('heading', { name: 'Notifications' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
+    expect(await screen.findByRole('heading', { name: 'Integrations' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
+    expect(await screen.findByRole('heading', { name: 'Later in Settings' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByRole('heading', { name: 'Ready' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Issues' }))
+    await waitFor(() => expect(api.completeOnboarding).toHaveBeenCalled())
+  })
+
+  it('resumes from the saved onboarding step', async () => {
+    vi.mocked(api.bootstrap).mockResolvedValue({
+      needs_setup: false,
+      needs_onboarding: true,
+      onboarding_step: 'teams',
+      user: owner,
+      version: 'dev',
+      linear_poll_interval_ms: 30_000,
+    })
+    render(wrap(<SetupPage />))
+    expect(await screen.findByRole('heading', { name: 'More teams' })).toBeInTheDocument()
+  })
+
+  it('says the organisation DSN is missing when the key list is empty', async () => {
+    vi.mocked(api.bootstrap).mockResolvedValue({
+      needs_setup: false,
+      needs_onboarding: true,
+      onboarding_step: 'dsn',
+      user: owner,
+      version: 'dev',
+      linear_poll_interval_ms: 30_000,
+    })
+    vi.mocked(api.ingestKeys).mockResolvedValue([])
+    render(wrap(<SetupPage />))
+    expect(await screen.findByText('The organisation DSN is missing. Copy it later from Settings → Ingest keys.')).toBeInTheDocument()
+  })
+
+  it('asks for a team before inviting a member', async () => {
+    vi.mocked(api.bootstrap).mockResolvedValue({
+      needs_setup: false,
+      needs_onboarding: true,
+      onboarding_step: 'people',
+      user: owner,
+      version: 'dev',
+      linear_poll_interval_ms: 30_000,
+    })
+    render(wrap(<SetupPage />))
+    expect(await screen.findByRole('heading', { name: 'People' })).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'jane@example.com' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create invite' }))
+    expect(await screen.findByText('Choose at least one team for this member.')).toBeInTheDocument()
+    expect(api.createInvite).not.toHaveBeenCalled()
   })
 })
 

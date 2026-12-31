@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/dialog'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { api, type Issue, type IssuePatch, type Person, type UserAdmin } from '@/lib/api'
+import { api, type DirectoryPerson, type Issue, type IssuePatch, type Person } from '@/lib/api'
 import { muteChoices, mutedUntilISO, type MuteChoice, type MuteUnit } from '@/lib/mute'
 import { LinearIssueDialog } from '@/components/LinearIssueDialog'
 
@@ -41,7 +41,7 @@ function personChoice(id: string, name: string, email: string, hasAvatar?: boole
   }
 }
 
-function assigneeOptions(issues: Issue[], people: Person[] | undefined, users: UserAdmin[] | undefined) {
+function assigneeOptions(issues: Issue[], people: Person[] | undefined, users: DirectoryPerson[] | undefined) {
   const byId = new Map((users ?? []).map((u) => [u.id, u]))
   const opts = [
     { value: '', label: 'Unassigned', content: <PersonLabel /> },

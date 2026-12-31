@@ -17,6 +17,7 @@ import {
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { api, type Project } from '@/lib/api'
+import { errorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 
 const PAGE_SIZE = 25
@@ -41,7 +42,7 @@ export function ProjectListPage() {
           ) : undefined
         }
       />
-      <ProjectList rows={projects.data} loading={projects.isLoading} owner={!!owner} />
+      <ProjectList rows={projects.data} loading={projects.isLoading} error={projects.error} owner={!!owner} />
       {owner ? <AddProjectDialog open={addOpen} onOpenChange={setAddOpen} /> : null}
     </Shell>
   )
@@ -50,10 +51,12 @@ export function ProjectListPage() {
 function ProjectList({
   rows,
   loading,
+  error,
   owner,
 }: {
   rows?: Project[]
   loading?: boolean
+  error?: unknown
   owner: boolean
 }) {
   const [page, setPage] = useState(0)
@@ -64,6 +67,9 @@ function ProjectList({
   const slice = all.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE)
 
   if (loading) return <p className="text-sm text-muted-foreground">Loading…</p>
+  if (error && !total) {
+    return <p className="text-sm text-destructive">{errorMessage(error, 'Could not load this list. Try again.')}</p>
+  }
   if (!total) return <p className="text-sm text-muted-foreground">No projects yet.</p>
 
   const from = safePage * PAGE_SIZE + 1
