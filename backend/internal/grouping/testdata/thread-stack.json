@@ -1,0 +1,18 @@
+{
+  "event_id": "33333333333333333333333333333333",
+  "platform": "python",
+  "level": "info",
+  "message": "capture_message attach_stacktrace",
+  "threads": {
+    "values": [
+      {
+        "current": true,
+        "stacktrace": {
+          "frames": [
+            {"filename": "probe.py", "function": "main", "in_app": true}
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "event_id": "44444444444444444444444444444444",
+  "platform": "go",
+  "level": "error",
+  "fingerprint": ["checkout", "payment"],
+  "exception": {
+    "values": [
+      {
+        "type": "TimeoutError",
+        "value": "gateway timed out",
+        "stacktrace": {
+          "frames": [
+            {"filename": "pay.go", "function": "Charge", "in_app": true}
+          ]
+        }
+      }
+    ]
+  }
+}

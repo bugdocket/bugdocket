@@ -19,8 +19,33 @@ jobs:
   check:
     uses: ./.github/workflows/ci.yml
 
-  release:
+  smoke:
     needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build amd64 image
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          version="v${VERSION#v}"
+          docker build --build-arg VERSION="$version" -t bugdocket:smoke .
+      - name: Boot image, check health, write upgrade dump
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          version="v${VERSION#v}"
+          chmod +x scripts/release-smoke.sh scripts/seed-upgrade-dump.sh
+          IMAGE=bugdocket:smoke VERSION="$version" OUT="$RUNNER_TEMP/upgrade.sql" scripts/release-smoke.sh
+      - name: Save upgrade dump
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-dump
+          path: ${{ runner.temp }}/upgrade.sql
+          if-no-files-found: error
+
+  release:
+    needs: smoke
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -28,16 +53,19 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: upgrade-dump
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ inputs.version }}
         run: |
           version="${VERSION#v}"
-          gh release create "v${version}" --title "v${version}" --generate-notes
+          gh release create "v${version}" --title "v${version}" --generate-notes upgrade.sql
 
   image:
-    needs: check
+    needs: smoke
     runs-on: ubuntu-latest
     permissions:
       contents: read
