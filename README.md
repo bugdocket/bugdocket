@@ -26,7 +26,7 @@ make dev
 
 The UI is [http://localhost:5173](http://localhost:5173). The API is [http://127.0.0.1:8080](http://127.0.0.1:8080). Sign in as `admin@bugdocket`. The password is printed once, in the API log. The first-run wizard then asks for a new password, the organisation, the first team, and the first project, and shows the organisation DSN. Optional panels can be skipped. `make stop` leaves the local Postgres container running.
 
-[Contributing](CONTRIBUTING.md). Every environment variable is on the [configuration page](https://www.bugdocket.com/docs/config-environment/). `make generate-api` refreshes the UI client after an OpenAPI change. `make erd` refreshes the schema diagram after a migration.
+[Contributing](CONTRIBUTING.md). Every environment variable is on the [configuration page](https://www.bugdocket.com/docs/config-environment/). `TRUSTED_PROXIES` defaults to RFC1918 so a VPC load balancer can pass the client IP. If the API is reachable on those ranges without a proxy that strips `X-Forwarded-For`, set `TRUSTED_PROXIES=none`. Ingest accepts gzip, deflate, Brotli, and zstd, up to 2 MB. `make generate-api` refreshes the UI client after an OpenAPI change. `make erd` refreshes the schema diagram after a migration.
 
 ## Licence
 

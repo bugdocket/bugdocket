@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api, type Organisation, type RuleCondition, type UpdateOrgRequest, type User } from '@/lib/api'
+import { errorMessage, passwordError, PROJECT_KEY_MESSAGE, PROJECT_KEY_RE } from '@/lib/errors'
 import { useDebouncedValue } from '@/lib/use-debounced-value'
 import { linearAdded } from '@/pages/IntegrationsPage'
 import { slackAdded } from '@/pages/NotificationsPage'
@@ -92,8 +93,15 @@ export function SetupPage() {
 
   const setup = useMutation({
     mutationFn: () => {
+      const passwordIssue = passwordError(draft.password)
+      if (passwordIssue) {
+        return Promise.reject(new Error(passwordIssue))
+      }
       if (draft.password !== draft.confirm) {
-        return Promise.reject(new Error('Passwords do not match'))
+        return Promise.reject(new Error('Passwords do not match.'))
+      }
+      if (draft.project_key && !PROJECT_KEY_RE.test(draft.project_key)) {
+        return Promise.reject(new Error(PROJECT_KEY_MESSAGE))
       }
       return api.setup({
         name: draft.name,
@@ -152,12 +160,13 @@ export function SetupPage() {
       <Card>
         {step === 'you' ? (
           <YouStep draft={draft} set={set} error={error} onContinue={() => {
-            if (draft.password.length < 10) {
-              setError('Password must be at least 10 characters')
+            const passwordIssue = passwordError(draft.password)
+            if (passwordIssue) {
+              setError(passwordIssue)
               return
             }
             if (draft.password !== draft.confirm) {
-              setError('Passwords do not match')
+              setError('Passwords do not match.')
               return
             }
             void go('organisation')
@@ -174,7 +183,7 @@ export function SetupPage() {
             draft={draft}
             set={set}
             pending={setup.isPending}
-            error={setup.error?.message}
+            error={setup.error ? errorMessage(setup.error, 'Could not create the install. Try again.') : undefined}
             onBack={() => void go('team')}
             onCreate={() => setup.mutate()}
           />
@@ -212,7 +221,7 @@ export function SetupPage() {
           <ReadyStep
             draft={draft}
             pending={finish.isPending}
-            error={finish.error?.message}
+            error={finish.error ? errorMessage(finish.error, 'Could not finish setup. Try again.') : undefined}
             onBack={() => void go('later')}
             onFinish={() => finish.mutate()}
           />
@@ -220,13 +229,21 @@ export function SetupPage() {
       </Card>
       {error && step !== 'you' ? <p className="mt-3 text-center text-sm text-destructive">{error}</p> : null}
       {canFinish && step !== 'ready' ? (
-        <button
-          type="button"
-          className="mt-4 text-center text-sm text-muted-foreground underline-offset-4 hover:underline"
-          onClick={() => finish.mutate()}
-        >
-          Finish and go to Issues
-        </button>
+        <div className="mt-4 grid gap-2">
+          <button
+            type="button"
+            className="text-center text-sm text-muted-foreground underline-offset-4 hover:underline"
+            disabled={finish.isPending}
+            onClick={() => finish.mutate()}
+          >
+            Finish and go to Issues
+          </button>
+          {finish.error ? (
+            <p className="text-center text-sm text-destructive">
+              {errorMessage(finish.error, 'Could not finish setup. Try again.')}
+            </p>
+          ) : null}
+        </div>
       ) : null}
     </div>
   )
@@ -361,11 +378,17 @@ function ProjectStep({
   onBack: () => void
   onCreate: () => void
 }) {
+  const [keyError, setKeyError] = useState('')
   return (
     <form
       className="grid gap-3"
       onSubmit={(e) => {
         e.preventDefault()
+        if (!PROJECT_KEY_RE.test(draft.project_key)) {
+          setKeyError(PROJECT_KEY_MESSAGE)
+          return
+        }
+        setKeyError('')
         onCreate()
       }}
     >
@@ -377,10 +400,15 @@ function ProjectStep({
         <Input required value={draft.project_name} onChange={(e) => set('project_name', e.target.value)} />
       </Field>
       <Field label="Project key">
-        <Input required value={draft.project_key} onChange={(e) => set('project_key', e.target.value.toUpperCase())} />
+        <Input
+          required
+          maxLength={6}
+          value={draft.project_key}
+          onChange={(e) => set('project_key', e.target.value.toUpperCase())}
+        />
       </Field>
       <p className="text-sm text-muted-foreground">Team · {draft.team_name}</p>
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      {keyError || error ? <p className="text-sm text-destructive">{keyError || error}</p> : null}
       <div className="flex gap-2">
         <Button type="button" variant="outline" onClick={onBack}>
           Back
@@ -394,17 +422,28 @@ function ProjectStep({
 }
 
 function DSNStep({ dsn, projectKey, onContinue }: { dsn: string; projectKey: string; onContinue: () => void }) {
-  const keys = useQuery({ queryKey: ['ingest-keys'], queryFn: api.ingestKeys, enabled: !dsn })
+  const keys = useQuery({ queryKey: ['ingest-keys'], queryFn: api.ingestKeys })
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
-  const value = dsn || keys.data?.[0]?.dsn || ''
+  const value = keys.data?.[0]?.dsn || dsn || ''
   const key = projects.data?.find((p) => p.is_default)?.key || projectKey
+  const loading = keys.isLoading || projects.isLoading
   return (
     <div className="grid gap-3">
       <Header
         title="Organisation DSN"
         body={`Paste this DSN into a Sentry SDK. The DSN does not choose a project. Events arrive on ${key} until a rule matches. You can copy it again later in Settings → Ingest keys → Default. Extra keys, internal reach, and key rotation stay in Settings → Ingest keys.`}
       />
-      {value ? <DSNBlock dsn={value} /> : <p className="text-sm text-muted-foreground">Loading DSN…</p>}
+      {keys.error || projects.error ? (
+        <p className="text-sm text-destructive">
+          {errorMessage(keys.error ?? projects.error, 'Could not load the organisation DSN. Try again.')}
+        </p>
+      ) : loading ? (
+        <p className="text-sm text-muted-foreground">Loading DSN…</p>
+      ) : value ? (
+        <DSNBlock dsn={value} />
+      ) : (
+        <p className="text-sm text-destructive">The organisation DSN is missing. Copy it later from Settings → Ingest keys.</p>
+      )}
       <Button type="button" onClick={onContinue}>
         Continue
       </Button>
@@ -591,7 +630,12 @@ function PeopleStep({ onBack, onContinue, onSkip }: StepNav) {
   const [teamIDs, setTeamIDs] = useState<string[]>([])
   const [inviteURL, setInviteURL] = useState<string | null>(null)
   const create = useMutation({
-    mutationFn: () => api.createInvite({ email, role, team_ids: teamIDs }),
+    mutationFn: () => {
+      if (role === 'member' && teamIDs.length === 0) {
+        return Promise.reject(new Error('Choose at least one team for this member.'))
+      }
+      return api.createInvite({ email, role, team_ids: teamIDs })
+    },
     onSuccess: (inv) => {
       setInviteURL(`${window.location.origin}/invite/${inv.token}`)
       setEmail('')
@@ -1096,5 +1140,6 @@ function readDraft(): Draft {
 }
 
 function writeDraft(draft: Draft) {
-  sessionStorage.setItem(draftKey, JSON.stringify(draft))
+  const { password: _password, confirm: _confirm, ...safe } = draft
+  sessionStorage.setItem(draftKey, JSON.stringify(safe))
 }

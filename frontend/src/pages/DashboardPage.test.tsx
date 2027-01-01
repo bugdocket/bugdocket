@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Dashboard } from '@/lib/api'
 import { DashboardPage } from './DashboardPage'
 
@@ -97,6 +97,8 @@ function renderPage() {
 }
 
 describe('DashboardPage', () => {
+  afterEach(cleanup)
+
   beforeEach(() => {
     navigate.mockReset()
   })
@@ -141,5 +143,13 @@ describe('DashboardPage', () => {
     expect(screen.getByRole('button', { name: 'Open: 0 issues' })).toBeInTheDocument()
     expect(screen.getByLabelText('same as yesterday')).toBeInTheDocument()
     expect(screen.getByText('0 yesterday')).toBeInTheDocument()
+  })
+
+  it('shows a fetch failure and retries', async () => {
+    vi.mocked(api.dashboard).mockRejectedValueOnce(new Error('internal error')).mockResolvedValueOnce(emptyDash())
+    renderPage()
+    expect(await screen.findByText('internal error')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('heading', { name: 'Events ingested' })).toBeInTheDocument()
   })
 })

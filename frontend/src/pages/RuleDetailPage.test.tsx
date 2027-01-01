@@ -87,4 +87,14 @@ describe('RuleDetailPage', () => {
     expect(navigate).toHaveBeenCalledWith({ to: '/settings/rules' })
     expect(api.updateRoutingRule).not.toHaveBeenCalled()
   })
+
+  it('keeps not-found copy for a missing rule and a load sentence for other failures', async () => {
+    vi.mocked(api.routingRule).mockRejectedValue(new Error('not found'))
+    const { unmount } = render(wrap(<RuleDetailPage id="missing" />))
+    expect(await screen.findByText('Rule not found.')).toBeInTheDocument()
+    unmount()
+    vi.mocked(api.routingRule).mockRejectedValue(new Error('internal error'))
+    render(wrap(<RuleDetailPage id="r1" />))
+    expect(await screen.findByText(/Could not load this rule/)).toBeInTheDocument()
+  })
 })

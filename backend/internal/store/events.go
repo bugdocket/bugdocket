@@ -194,7 +194,7 @@ func eventScope(user User) (string, []any) {
 func eventListScope(user User, query EventListQuery) (where string, args []any, err error) {
 	q := strings.TrimSpace(query.Q)
 	if utf8.RuneCountInString(q) > 200 {
-		return "", nil, badRequest("q must be at most 200 characters")
+		return "", nil, badRequest("Search must be at most 200 characters.")
 	}
 	where, args = eventScope(user)
 	n := len(args) + 1

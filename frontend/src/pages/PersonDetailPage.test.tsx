@@ -72,4 +72,24 @@ describe('PersonDetailPage', () => {
     expect(await screen.findByText('at least one owner is required')).toBeInTheDocument()
     expect(navigate).not.toHaveBeenCalled()
   })
+
+  it('asks for a team when a member has none', async () => {
+    vi.mocked(api.user).mockResolvedValue({ ...user, team_ids: [], team_names: [] })
+    render(wrap(<PersonDetailPage id="u1" />))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Choose at least one team for this member.')).toBeInTheDocument()
+    expect(api.updateUser).not.toHaveBeenCalled()
+  })
+
+  it('shows a load failure separately from not found', async () => {
+    vi.mocked(api.user).mockRejectedValue(new Error('internal error'))
+    render(wrap(<PersonDetailPage id="u1" />))
+    expect(await screen.findByText(/Could not load this person/)).toBeInTheDocument()
+  })
+
+  it('keeps the not-found copy for a missing person', async () => {
+    vi.mocked(api.user).mockRejectedValue(new Error('not found'))
+    render(wrap(<PersonDetailPage id="missing" />))
+    expect(await screen.findByText('Person not found.')).toBeInTheDocument()
+  })
 })

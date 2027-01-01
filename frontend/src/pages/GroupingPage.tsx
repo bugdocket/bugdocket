@@ -78,6 +78,7 @@ export function GroupingPage() {
           <CardList
             rows={rewrite.data}
             loading={rewrite.isLoading}
+            error={rewrite.error}
             empty="No rewrite rules."
             rowKey={(r) => r.id}
             render={(r) => {
@@ -94,6 +95,7 @@ export function GroupingPage() {
           <CardList
             rows={fingerprint.data}
             loading={fingerprint.isLoading}
+            error={fingerprint.error}
             empty="No fingerprint rules."
             rowKey={(r) => r.id}
             render={(r) => {

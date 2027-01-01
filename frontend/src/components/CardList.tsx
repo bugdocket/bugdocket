@@ -1,5 +1,7 @@
 import { Fragment, useState, type ReactNode } from 'react'
+import { ListErrorBanner } from '@/components/LoadError'
 import { Button } from '@/components/ui/button'
+import { errorMessage } from '@/lib/errors'
 
 const PAGE_SIZE = 25
 
@@ -7,12 +9,14 @@ export function CardList<T>({
   rows,
   loading,
   empty,
+  error,
   rowKey,
   render,
 }: {
   rows?: T[]
   loading?: boolean
   empty: string
+  error?: unknown
   rowKey: (row: T) => string
   render: (row: T) => ReactNode
 }) {
@@ -24,6 +28,9 @@ export function CardList<T>({
   const slice = all.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE)
 
   if (loading) return <p className="text-sm text-muted-foreground">Loading…</p>
+  if (error && !total) {
+    return <p className="text-sm text-destructive">{errorMessage(error, 'Could not load this list. Try again.')}</p>
+  }
   if (!total) return <p className="text-sm text-muted-foreground">{empty}</p>
 
   const from = safePage * PAGE_SIZE + 1
@@ -31,6 +38,7 @@ export function CardList<T>({
 
   return (
     <div className="grid gap-3">
+      {error ? <ListErrorBanner error={error} /> : null}
       <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-card">
         {slice.map((row) => (
           <Fragment key={rowKey(row)}>{render(row)}</Fragment>

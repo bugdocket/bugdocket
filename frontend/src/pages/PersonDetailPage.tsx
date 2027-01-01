@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { api, type User } from '@/lib/api'
+import { detailStatus } from '@/lib/detail'
 
 export function PersonDetailPage({ id }: { id: string }) {
   const qc = useQueryClient()
@@ -28,7 +29,12 @@ export function PersonDetailPage({ id }: { id: string }) {
   }, [user])
 
   const save = useMutation({
-    mutationFn: () => api.updateUser(id, { role, team_ids: teamIDs }),
+    mutationFn: () => {
+      if (role === 'member' && teamIDs.length === 0) {
+        return Promise.reject(new Error('Choose at least one team for this member.'))
+      }
+      return api.updateUser(id, { role, team_ids: teamIDs })
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['users'] })
       qc.invalidateQueries({ queryKey: ['user', id] })
@@ -43,8 +49,9 @@ export function PersonDetailPage({ id }: { id: string }) {
     },
   })
 
-  if (userQ.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
-  if (!user) return <p className="text-sm text-destructive">Person not found.</p>
+  const status = detailStatus(userQ, 'Person not found.', 'Could not load this person.')
+  if (status.kind === 'loading') return <p className="text-sm text-muted-foreground">{status.text}</p>
+  if (status.kind !== 'ok' || !user) return <p className="text-sm text-destructive">{status.text}</p>
 
   return (
     <div>

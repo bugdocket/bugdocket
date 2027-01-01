@@ -152,6 +152,7 @@ export function EventsPage() {
           setOrder(nextOrder)
         }}
         loading={events.isLoading}
+        error={events.error}
         empty={hasFilters ? 'No events match these filters.' : 'No events yet.'}
       />
     </Shell>

@@ -14,7 +14,7 @@ vi.mock('@/components/Shell', () => ({
 }))
 
 vi.mock('@/components/IssueList', () => ({
-  IssueList: () => <div>list</div>,
+  IssueList: ({ error }: { error?: Error | null }) => <div>{error ? error.message : 'list'}</div>,
   DEFAULT_PAGE_SIZE: 25,
   DEFAULT_SORT: 'last_seen',
   DEFAULT_ORDER: 'desc',
@@ -67,5 +67,14 @@ describe('ProjectIssuesPage badges', () => {
     expect(screen.getByText('Ops')).toBeInTheDocument()
     expect(screen.getByText('Default:')).toBeInTheDocument()
     expect(screen.getByText('yes')).toBeInTheDocument()
+  })
+
+  it('shows a fetch failure instead of an empty list', async () => {
+    vi.mocked(api.projects).mockResolvedValue([
+      project({ key: 'PRD', name: 'Production', team_name: 'Ops', is_default: true }),
+    ])
+    vi.mocked(api.issues).mockRejectedValue(new Error('internal error'))
+    renderPage('PRD')
+    expect(await screen.findByText('internal error')).toBeInTheDocument()
   })
 })

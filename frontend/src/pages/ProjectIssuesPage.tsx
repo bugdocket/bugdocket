@@ -116,7 +116,7 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
               options={[
                 { value: 'unassigned', label: 'Unassigned', content: <PersonLabel /> },
                 ...(people.data ?? [])
-                  .filter((p) => !p.disabled)
+                  .filter((p) => !('disabled' in p && p.disabled))
                   .map((p) => ({
                     value: p.id,
                     label: p.name.trim() || p.email,
@@ -150,6 +150,7 @@ export function ProjectIssuesPage({ projectKey }: { projectKey: string }) {
             setOrder(nextOrder)
           }}
           loading={issues.isLoading}
+          error={issues.error}
           empty={q ? 'No issues match these filters.' : 'No issues on this project.'}
           hideProject
         />

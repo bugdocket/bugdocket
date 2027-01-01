@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/card'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { api, type GroupingFingerprintCondition } from '@/lib/api'
+import { detailStatus } from '@/lib/detail'
 import { splitParts } from './FingerprintRuleNewPage'
 
 export function FingerprintRuleDetailPage({ id }: { id: string }) {
@@ -60,8 +61,9 @@ export function FingerprintRuleDetailPage({ id }: { id: string }) {
     },
   })
 
-  if (ruleQ.isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>
-  if (!rule) return <p className="text-sm text-destructive">Rule not found.</p>
+  const status = detailStatus(ruleQ, 'Rule not found.', 'Could not load this rule.')
+  if (status.kind === 'loading') return <p className="text-sm text-muted-foreground">{status.text}</p>
+  if (status.kind !== 'ok' || !rule) return <p className="text-sm text-destructive">{status.text}</p>
 
   return (
     <div>

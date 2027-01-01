@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
+import { passwordError } from '@/lib/errors'
 
 function pictureErrorMessage(err: Error | null) {
   const msg = err?.message.trim()
@@ -44,12 +45,14 @@ export function AccountPage() {
   const emailChanged = !!user && email.trim().toLowerCase() !== user.email.toLowerCase()
 
   const saveProfile = useMutation({
-    mutationFn: () =>
-      api.updateMe({
+    mutationFn: () => {
+      if (!name.trim()) return Promise.reject(new Error('Enter a name.'))
+      return api.updateMe({
         name,
         email,
         ...(emailChanged ? { current_password: emailPassword } : {}),
-      }),
+      })
+    },
     onSuccess: () => {
       if (emailChanged) setEmailPassword('')
       qc.invalidateQueries({ queryKey: ['bootstrap'] })
@@ -58,8 +61,10 @@ export function AccountPage() {
 
   const savePassword = useMutation({
     mutationFn: () => {
+      const issue = passwordError(newPassword)
+      if (issue) return Promise.reject(new Error(issue))
       if (newPassword !== confirmPassword) {
-        return Promise.reject(new Error('Passwords do not match'))
+        return Promise.reject(new Error('Passwords do not match.'))
       }
       return api.updateMe({ name, email, current_password: currentPassword, new_password: newPassword })
     },
@@ -146,7 +151,7 @@ export function AccountPage() {
         }}
       >
         <Field label="Name">
-          <Input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
+          <Input value={name} onChange={(e) => setName(e.target.value)} required autoComplete="name" />
         </Field>
         <Field label="Email">
           <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />

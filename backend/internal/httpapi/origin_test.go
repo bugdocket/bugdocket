@@ -149,6 +149,23 @@ func TestCSRFCookieOrigin(t *testing.T) {
 		t.Fatalf("no cookie: %d", code)
 	}
 
+	login := func(origin string) (int, string) {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(`{"email":"a@b.c","password":"password12"}`))
+		req.Header.Set("Content-Type", "application/json")
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		h.ServeHTTP(w, req)
+		return w.Code, w.Body.String()
+	}
+	if code, body := login("https://evil.example"); code != http.StatusForbidden || !strings.Contains(body, "This request did not come from the bugdocket site") {
+		t.Fatalf("login evil origin: %d %s", code, body)
+	}
+	if code, body := login(""); code != http.StatusForbidden || !strings.Contains(body, "Open the app and try again.") {
+		t.Fatalf("login missing origin: %d %s", code, body)
+	}
+
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/1/envelope/", strings.NewReader("{}"))
 	req.AddCookie(&http.Cookie{Name: "bugdocket_session", Value: "sess"})

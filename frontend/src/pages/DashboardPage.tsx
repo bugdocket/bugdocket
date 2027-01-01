@@ -9,7 +9,9 @@ import { UserAvatar } from '@/components/UserAvatar'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
+import { Button } from '@/components/ui/button'
 import { api, type Dashboard, type DashboardAssignee, type DashboardProject, type TrendBucket } from '@/lib/api'
+import { errorMessage } from '@/lib/errors'
 import { formatDay } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
@@ -27,8 +29,15 @@ export function DashboardPage() {
   return (
     <Shell>
       <PageToolbar title="Dashboard" onRefresh={() => dash.refetch()} refreshing={dash.isFetching} />
-      {dash.isLoading || !d ? (
+      {dash.isLoading ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
+      ) : dash.isError || !d ? (
+        <div className="grid gap-3">
+          <p className="text-sm text-destructive">{errorMessage(dash.error, 'Could not load the dashboard. Try again.')}</p>
+          <Button type="button" variant="outline" className="w-fit" onClick={() => void dash.refetch()}>
+            Retry
+          </Button>
+        </div>
       ) : (
         <DashboardBody data={d} />
       )}

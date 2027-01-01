@@ -46,6 +46,7 @@ export function RulesPage() {
       <CardList
         rows={rules.data}
         loading={rules.isLoading}
+        error={rules.error}
         empty="No routing rules."
         rowKey={(r) => r.id}
         render={(r) => {

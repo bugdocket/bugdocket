@@ -16,7 +16,9 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { api, type Issue, type IssueBulkActionResult } from '@/lib/api'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatCompactWhen, formatWhen } from '@/lib/time'
+import { errorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
+import { ListErrorBanner } from '@/components/LoadError'
 
 export const DEFAULT_PAGE_SIZE = 25
 export const DEFAULT_SORT = 'last_seen'
@@ -92,6 +94,7 @@ export function IssueList({
   onSortChange,
   loading,
   empty,
+  error,
   hideProject,
 }: {
   issues?: Issue[]
@@ -105,6 +108,7 @@ export function IssueList({
   onSortChange?: (sort: string, order: string) => void
   loading?: boolean
   empty: string
+  error?: unknown
   hideProject?: boolean
 }) {
   const navigate = useNavigate()
@@ -190,6 +194,9 @@ export function IssueList({
   }
 
   if (loading) return <p className="text-sm text-muted-foreground">Loading…</p>
+  if (error && !total) {
+    return <p className="text-sm text-destructive">{errorMessage(error, 'Could not load this list. Try again.')}</p>
+  }
   if (!total) return <p className="text-sm text-muted-foreground">{empty}</p>
 
   const from = (page - 1) * pageSize + 1
@@ -199,6 +206,7 @@ export function IssueList({
 
   return (
     <div className="grid gap-3">
+      {error ? <ListErrorBanner error={error} /> : null}
       {selectedIssues.length ? (
         <div className="grid gap-1">
           <IssueBulkActions

@@ -98,7 +98,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sign in */
+        /**
+         * Sign in
+         * @description Requires an Origin or Referer from the bugdocket site, even when no session cookie is present.
+         */
         post: operations["postLogin"];
         delete?: never;
         options?: never;
@@ -223,7 +226,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List people */
+        /**
+         * List people
+         * @description Owners receive the full directory. Members receive only id, name, email, and has_avatar.
+         */
         get: operations["getUsers"];
         put?: never;
         post?: never;
@@ -257,7 +263,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get a person */
+        /**
+         * Get a person
+         * @description Owners only.
+         */
         get: operations["getUser"];
         put?: never;
         post?: never;
@@ -296,7 +305,10 @@ export interface paths {
         /** Preview invite */
         get: operations["getInvite"];
         put?: never;
-        /** Accept invite */
+        /**
+         * Accept invite
+         * @description Requires an Origin or Referer from the bugdocket site, even when no session cookie is present.
+         */
         post: operations["postInvite"];
         /** Revoke unused invite */
         delete: operations["deleteInvite"];
@@ -884,7 +896,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sentry envelope ingest */
+        /**
+         * Sentry envelope ingest
+         * @description Accepts Content-Encoding gzip, x-gzip, deflate, br, or zstd. Bodies larger than 2 MiB before or after decompression are rejected. The DSN is checked before the payload is parsed. Session and transaction items are dropped after a valid DSN.
+         */
         post: operations["postEnvelope"];
         delete?: never;
         options?: never;
@@ -901,7 +916,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sentry store ingest */
+        /**
+         * Sentry store ingest
+         * @description Accepts Content-Encoding gzip, x-gzip, deflate, br, or zstd. Bodies larger than 2 MiB before or after decompression are rejected. The DSN is checked before the payload is parsed.
+         */
         post: operations["postStore"];
         delete?: never;
         options?: never;
@@ -1055,6 +1073,12 @@ export interface components {
             team_names: string[];
             /** Format: date-time */
             created_at: string;
+        };
+        UserPublic: {
+            id: string;
+            name: string;
+            email: string;
+            has_avatar: boolean;
         };
         UpdateUserRequest: {
             /** @enum {string} */
@@ -1758,6 +1782,7 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
         };
     };
     postLogin: {
@@ -1782,7 +1807,10 @@ export interface operations {
                     "application/json": components["schemas"]["LoginResponse"];
                 };
             };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            413: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };
@@ -1852,6 +1880,7 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
         };
     };
     getMeAvatar: {
@@ -2064,7 +2093,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserAdmin"][];
+                    "application/json": (components["schemas"]["UserAdmin"] | components["schemas"]["UserPublic"])[];
                 };
             };
             401: components["responses"]["Error"];
@@ -2118,6 +2147,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
         };
     };
@@ -2251,8 +2281,11 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };
@@ -3822,7 +3855,9 @@ export interface operations {
                 sentry_key?: string;
                 sentry_secret?: string;
             };
-            header?: never;
+            header?: {
+                "Content-Encoding"?: "gzip" | "x-gzip" | "deflate" | "br" | "zstd";
+            };
             path: {
                 dsn_id: number;
             };
@@ -3843,7 +3878,7 @@ export interface operations {
                     "application/json": components["schemas"]["SentryIngestResponse"];
                 };
             };
-            /** @description Bad request */
+            /** @description The envelope is incomplete, the payload could not be decompressed, or the event is not valid JSON */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3857,6 +3892,27 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Event is too large (2 MB max). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This server accepts gzip, deflate, br, or zstd. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many events. Try again shortly. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     postStore: {
@@ -3865,7 +3921,9 @@ export interface operations {
                 sentry_key?: string;
                 sentry_secret?: string;
             };
-            header?: never;
+            header?: {
+                "Content-Encoding"?: "gzip" | "x-gzip" | "deflate" | "br" | "zstd";
+            };
             path: {
                 dsn_id: number;
             };
@@ -3888,7 +3946,7 @@ export interface operations {
                     "application/json": components["schemas"]["SentryIngestResponse"];
                 };
             };
-            /** @description Bad request */
+            /** @description The event payload is not valid JSON, or it could not be decompressed */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3897,6 +3955,27 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Event is too large (2 MB max). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This server accepts gzip, deflate, br, or zstd. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many events. Try again shortly. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

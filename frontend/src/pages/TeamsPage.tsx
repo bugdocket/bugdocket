@@ -27,6 +27,7 @@ export function TeamsPage() {
       <CardList
         rows={teams.data}
         loading={teams.isLoading}
+        error={teams.error}
         empty="No teams yet."
         rowKey={(t) => t.id}
         render={(t) => <TeamRow team={t} />}

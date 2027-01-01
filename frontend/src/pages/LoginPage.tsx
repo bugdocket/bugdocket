@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api } from '@/lib/api'
+import { errorMessage } from '@/lib/errors'
 
 export function LoginPage() {
   const navigate = useNavigate()
@@ -32,6 +33,11 @@ export function LoginPage() {
         <BrandMark tone="page" />
         <h1 className="text-[22px] leading-7 font-semibold tracking-tight">bugdocket</h1>
       </div>
+      {boot.error ? (
+        <p className="mb-3 text-center text-sm text-destructive">
+          {errorMessage(boot.error, 'Could not load sign-in details. You can still sign in.')}
+        </p>
+      ) : null}
       <Card>
         <form
           className="grid gap-3"

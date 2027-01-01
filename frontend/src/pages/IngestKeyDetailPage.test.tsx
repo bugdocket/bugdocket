@@ -143,4 +143,16 @@ describe('IngestKeyDetailPage', () => {
     expect(await screen.findByText('reach is invalid')).toBeInTheDocument()
     expect(navigate).not.toHaveBeenCalled()
   })
+
+  it('shows a load failure separately from not found', async () => {
+    vi.mocked(api.ingestKey).mockRejectedValue(new Error('internal error'))
+    render(wrap(<IngestKeyDetailPage id="k1" />))
+    expect(await screen.findByText(/Could not load this ingest key/)).toBeInTheDocument()
+  })
+
+  it('keeps the not-found copy for a missing ingest key', async () => {
+    vi.mocked(api.ingestKey).mockRejectedValue(new Error('not found'))
+    render(wrap(<IngestKeyDetailPage id="missing" />))
+    expect(await screen.findByText('Ingest key not found.')).toBeInTheDocument()
+  })
 })

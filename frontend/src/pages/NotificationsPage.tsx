@@ -37,6 +37,7 @@ export function NotificationsPage() {
       <CardList
         rows={services}
         loading={org.isLoading}
+        error={org.error}
         empty="No notification services yet. Add Slack to post to a channel."
         rowKey={(s) => s.id}
         render={(s) => <SlackServiceRow channel={s.channel} />}

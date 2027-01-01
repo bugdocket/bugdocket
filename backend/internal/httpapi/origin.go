@@ -91,6 +91,16 @@ func ingestPath(path string) bool {
 	return strings.HasSuffix(path, "/envelope/") || strings.HasSuffix(path, "/store/")
 }
 
+func loginOrInviteAccept(r *http.Request) bool {
+	if r.Method != http.MethodPost {
+		return false
+	}
+	if r.URL.Path == "/api/login" {
+		return true
+	}
+	return strings.HasPrefix(r.URL.Path, "/api/invites/") && r.URL.Path != "/api/invites/"
+}
+
 func logPath(path string) string {
 	if strings.HasPrefix(path, "/api/invites/") {
 		return "/api/invites/…"
@@ -110,13 +120,15 @@ func (s *Server) csrfCookie() gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		if _, err := c.Cookie("bugdocket_session"); err != nil {
+		_, cookieErr := c.Cookie("bugdocket_session")
+		needsOrigin := cookieErr == nil || loginOrInviteAccept(c.Request)
+		if !needsOrigin {
 			c.Next()
 			return
 		}
 		origin := requestOrigin(c.Request)
 		if _, ok := allow[origin]; !ok {
-			writeJSON(c, http.StatusForbidden, gin.H{"error": "origin not allowed"})
+			writeJSON(c, http.StatusForbidden, gin.H{"error": "This request did not come from the bugdocket site. Open the app and try again."})
 			c.Abort()
 			return
 		}

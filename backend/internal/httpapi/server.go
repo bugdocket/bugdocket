@@ -36,6 +36,11 @@ type Server struct {
 	slackOnce  sync.Once
 	outbound   *slack.Sender
 	linearBusy sync.Map
+
+	// IngestRateLimit is events per key and per IP per minute. Zero uses 600.
+	IngestRateLimit int
+	ingestOnce      sync.Once
+	ingestLim       *ingestLimiter
 }
 
 func (s *Server) slackBot() *slack.Client {
@@ -312,6 +317,9 @@ func (s *Server) bootstrap(c *gin.Context) {
 		return
 	}
 	body["user"] = u
+	if u.Role != "owner" {
+		body["needs_onboarding"] = false
+	}
 	body["linear_poll_interval_ms"] = s.linearPollInterval(c, u.OrganisationID).Milliseconds()
 	writeJSON(c, http.StatusOK, body)
 }

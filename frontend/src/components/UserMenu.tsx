@@ -18,6 +18,7 @@ import {
 import { UserAvatar } from '@/components/UserAvatar'
 import { applyTheme, getStoredTheme, setTheme, type Theme } from '@/lib/theme'
 import { api } from '@/lib/api'
+import { errorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 
 export function UserMenu({
@@ -114,6 +115,11 @@ export function UserMenu({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {logout.error ? (
+        <p className="px-2 text-xs text-destructive">
+          {errorMessage(logout.error, 'Could not sign out. Try again.')}
+        </p>
+      ) : null}
       <Dialog open={aboutOpen} onOpenChange={setAboutOpen}>
         <DialogContent>
           <div className="flex flex-col items-center gap-2 py-2 text-center">

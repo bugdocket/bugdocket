@@ -52,6 +52,7 @@ export function TokensPage() {
       <DataTable
         rows={tokens.data}
         loading={tokens.isLoading}
+        error={tokens.error}
         empty="No API tokens yet."
         rowKey={(t) => t.id}
         columns={[

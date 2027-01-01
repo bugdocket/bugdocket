@@ -7,7 +7,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { EventListItem } from '@/lib/api'
 import { formatCompactWhen, formatWhen } from '@/lib/time'
+import { errorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
+import { ListErrorBanner } from '@/components/LoadError'
 
 export const DEFAULT_PAGE_SIZE = 25
 export const DEFAULT_SORT = 'timestamp'
@@ -79,6 +81,7 @@ export function EventList({
   onSortChange,
   loading,
   empty,
+  error,
 }: {
   events?: EventListItem[]
   total?: number
@@ -91,6 +94,7 @@ export function EventList({
   onSortChange?: (sort: string, order: string) => void
   loading?: boolean
   empty: string
+  error?: unknown
 }) {
   const navigate = useNavigate()
   const rows = events ?? EMPTY
@@ -106,6 +110,9 @@ export function EventList({
   }
 
   if (loading) return <p className="text-sm text-muted-foreground">Loading…</p>
+  if (error && !total) {
+    return <p className="text-sm text-destructive">{errorMessage(error, 'Could not load this list. Try again.')}</p>
+  }
   if (!total) return <p className="text-sm text-muted-foreground">{empty}</p>
 
   const from = (page - 1) * pageSize + 1
@@ -115,6 +122,7 @@ export function EventList({
 
   return (
     <div className="grid gap-3">
+      {error ? <ListErrorBanner error={error} /> : null}
       <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-card">
         <Table className="table-fixed">
           <TableHeader className="bg-background">

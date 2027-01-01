@@ -137,6 +137,15 @@ func (s *Server) users(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if u.Role != "owner" {
+		list, err := s.Store.ListUserDirectory(c.Request.Context(), u.OrganisationID)
+		if err != nil {
+			writeErr(c, err)
+			return
+		}
+		writeJSON(c, http.StatusOK, list)
+		return
+	}
 	list, err := s.Store.ListUsers(c.Request.Context(), u.OrganisationID)
 	if err != nil {
 		writeErr(c, err)
@@ -146,7 +155,7 @@ func (s *Server) users(c *gin.Context) {
 }
 
 func (s *Server) getUser(c *gin.Context) {
-	u, ok := s.requireUser(c)
+	u, ok := s.requireOwner(c)
 	if !ok {
 		return
 	}
@@ -242,13 +251,19 @@ func (s *Server) acceptInvite(c *gin.Context) {
 		return
 	}
 	ip := c.ClientIP()
+	inviteToken := c.Param("token")
 	if err := s.Store.CheckAuthAttempts(c.Request.Context(), "invite-ip", ip); err != nil {
 		writeErr(c, err)
 		return
 	}
-	u, token, err := s.Store.AcceptInvite(c.Request.Context(), c.Param("token"), body.Password)
-	if errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrConflict) {
+	if err := s.Store.CheckAuthAttempts(c.Request.Context(), "invite-token", inviteToken); err != nil {
+		writeErr(c, err)
+		return
+	}
+	u, token, err := s.Store.AcceptInvite(c.Request.Context(), inviteToken, body.Password)
+	if errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrConflict) || errors.Is(err, store.ErrUnauthorized) {
 		s.Store.RecordAuthFailure(c.Request.Context(), "invite-ip", ip)
+		s.Store.RecordAuthFailure(c.Request.Context(), "invite-token", inviteToken)
 		writeErr(c, err)
 		return
 	}
@@ -257,6 +272,7 @@ func (s *Server) acceptInvite(c *gin.Context) {
 		return
 	}
 	s.Store.ClearAuthAttempts(c.Request.Context(), "invite-ip", ip)
+	s.Store.ClearAuthAttempts(c.Request.Context(), "invite-token", inviteToken)
 	s.setSession(c, token)
 	writeJSON(c, http.StatusOK, gin.H{"user": u})
 }

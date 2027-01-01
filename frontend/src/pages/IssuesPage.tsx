@@ -112,7 +112,7 @@ export function IssuesPage({
               options={[
                 { value: 'unassigned', label: 'Unassigned', content: <PersonLabel /> },
                 ...(people.data ?? [])
-                  .filter((p) => !p.disabled)
+                  .filter((p) => !('disabled' in p && p.disabled))
                   .map((p) => ({
                     value: p.id,
                     label: p.name.trim() || p.email,
@@ -161,6 +161,7 @@ export function IssuesPage({
           setOrder(nextOrder)
         }}
         loading={issues.isLoading}
+        error={issues.error}
         empty={
           defaultFilters && projectsFilter.length === 0 && assigneeFilter.length === 0 && !q
             ? 'No issues yet. Paste the org DSN into a Sentry SDK and throw. The DSN is under Settings → Ingest keys.'
