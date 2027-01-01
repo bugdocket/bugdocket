@@ -38,7 +38,7 @@ jobs:
           chmod +x scripts/release-smoke.sh scripts/seed-upgrade-dump.sh
           IMAGE=bugdocket:smoke VERSION="$version" OUT="$RUNNER_TEMP/upgrade.sql" scripts/release-smoke.sh
       - name: Save upgrade dump
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: upgrade-dump
           path: ${{ runner.temp }}/upgrade.sql
@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: upgrade-dump
       - name: Create GitHub Release
