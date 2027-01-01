@@ -13,8 +13,8 @@
     "generate:api": "npx --yes -p typescript@5.9.3 -p openapi-typescript@7.13.0 openapi-typescript ../backend/docs/openapi.yaml -o src/lib/api-schema.ts"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.108.9",
-    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-query": "^5.109.0",
+    "@tanstack/react-router": "^1.172.1",
     "@tiptap/extension-link": "^3.35.3",
     "@tiptap/markdown": "^3.35.3",
     "@tiptap/pm": "^3.35.3",
@@ -22,8 +22,8 @@
     "@tiptap/starter-kit": "^3.35.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "lucide-react": "^1.95.0",
-    "radix-ui": "^1.9.1",
+    "lucide-react": "^1.96.0",
+    "radix-ui": "^1.10.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "recharts": "^3.11.3",
@@ -40,11 +40,11 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
     "jsdom": "^31.3.0",
-    "oxlint": "^1.99.0",
+    "oxlint": "^1.100.0",
     "tailwindcss": "^4.3.5",
     "tw-animate-css": "^1.5.0",
     "typescript": "~7.1.2",
-    "vite": "^8.4.5",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }
